@@ -291,8 +291,7 @@ TEST_CASE("CudaVelocityVerletIntegratorVelocitiesSatisfyTheConstraints") {
       apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
   const std::vector<Double4> velocities =
       apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
-  const std::vector<Int4> waters =
-      apo_test::CopyToHost<Int4>(ctx->getWaterMolecules());
+  const std::vector<Int4> &waters = ctx->getWaterMolecules();
   REQUIRE(!waters.empty());
 
   for (const Int4 &water : waters) {
