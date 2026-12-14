@@ -10,7 +10,7 @@ it.
 ## Install apoCHARMM
 
 Build apoCHARMM and set up Python as described in the
-[Installation section of the README](https://github.com/samarjeet/apocharmm#installation).
+[Installation section of the README](https://github.com/apocharmm/apocharmm#installation).
 Its last step sets `APOCHARMM_LIBRARY_PATH` and `PYTHONPATH`, so that
 `import apocharmm` finds the package and the library. Run the scripts from the
 repository root, because they read `toppar/` and `test/data/` by relative path.

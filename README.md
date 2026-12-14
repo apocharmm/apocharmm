@@ -9,7 +9,7 @@ the working unit tests (cf. run_tests.sh) can be used for performing molecular
 dynamics simulations. The Python API is under active development, and some
 apoCHARMM features may not yet be available through Python.
 
-The [apoCHARMM documentation site](https://jeg7.github.io/apocharmm/) has
+The [apoCHARMM documentation site](https://apocharmm.github.io/apocharmm/) has
 worked examples, a user guide, the API reference, and developer documentation.
 
 Any work that uses apoCHARMM should cite the following publication:
@@ -21,7 +21,7 @@ methods," J. Chem. Phys. 162, 182501
 
 The examples in that paper use the earlier pybind11-based Python interface. The
 last version of the repository with that interface is tagged
-`pre-merge-2026-12`.
+`pre-merge-2026-12`. [CHANGELOG.md](CHANGELOG.md) lists the changes since then.
 
 ## License
 
@@ -68,7 +68,7 @@ Other versions may work.
 ### 0. Clone this repository
 
 ```
-git clone https://github.com/samarjeet/apocharmm.git
+git clone https://github.com/apocharmm/apocharmm.git
 cd apocharmm/
 ```
 
@@ -206,10 +206,10 @@ Examples section of the documentation site explains each one.
 ## Getting Help, Feature Requests, and Contributing
 
 Please report bugs and request features through the
-[issue tracker](https://github.com/samarjeet/apocharmm/issues).
+[issue tracker](https://github.com/apocharmm/apocharmm/issues).
 
-Please contact <james.gonzales@nih.gov> for any of the following:
+Code and documentation contributions are made through pull requests, as
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) describes.
 
-* Trouble installing
-* Trouble using
-* Code/feature contributions
+For trouble installing or using apoCHARMM, you can also contact
+<james.gonzales@nih.gov>.

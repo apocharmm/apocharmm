@@ -22,6 +22,12 @@ conventions, the C ABI, and the internals of each subsystem.
 - @subpage api_reference
 - @subpage developer_guide
 
+**Source Code and Help**
+
+The source code is at https://github.com/apocharmm/apocharmm. Bugs, feature
+requests, and questions go to its
+[issue tracker](https://github.com/apocharmm/apocharmm/issues).
+
 **Citing apoCHARMM**
 
 Any work that uses apoCHARMM should cite:
