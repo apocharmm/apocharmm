@@ -42,8 +42,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   different toolkits or build types no longer overwrite each other, and
   `APOCHARMM_LIBRARY_PATH` points to `<build directory>/lib/libapocharmm_c.so`.
   (#PR)
-- `run_tests.sh` tests `build-cuda12` or `build-cuda13` to match the `nvcc` on
-  the `PATH`, and `build` otherwise. (#PR)
+- `run_tests.sh` tests the first of `build-cuda<N>-release`,
+  `build-cuda<N>-debug`, and `build-cuda<N>` that exists, where `N` is the major
+  version of the `nvcc` on the `PATH`, and `build` otherwise. (#PR)
 - The code names CUDA's vector types through aliases such as `Float4` and
   `Double4`, and builds them with functions such as `MakeDouble3()`, all in
   `include/cuda_utils.h`. With CUDA 13, `Double4` and `LongLong4` are CUDA's

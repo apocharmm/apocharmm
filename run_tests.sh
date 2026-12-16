@@ -15,18 +15,24 @@ show_usage() {
     echo "  -p, --python  Run only the Python API tests"
     echo "  -h, --help    Show this help message"
     echo
-    echo "With no option, all tests are run. The tests come from build-cuda12"
-    echo "or build-cuda13 when the nvcc on the PATH has that major version and"
-    echo "the directory exists, and from build otherwise."
+    echo "With no option, all tests are run. The tests come from the first of"
+    echo "build-cuda<N>-release, build-cuda<N>-debug, and build-cuda<N> that"
+    echo "exists, where N is the major version of the nvcc on the PATH, and"
+    echo "from build otherwise."
 }
 
-# Test build-cuda<N>, where N is the major version of the nvcc on the PATH (the
-# names the README's two-build example uses), or build when that directory
-# doesn't exist. ctest prints the directory it tests.
+# Test the first of build-cuda<N>-release, build-cuda<N>-debug, and
+# build-cuda<N> that exists, where N is the major version of the nvcc on the
+# PATH, or build when none does. ctest prints the directory it tests.
 cuda_major="$(nvcc --version 2> /dev/null | sed -n 's/.*release \([0-9]*\)\..*/\1/p' || true)"
 BUILD_DIR="build"
-if [ -n "${cuda_major}" ] && [ -d "build-cuda${cuda_major}" ]; then
-    BUILD_DIR="build-cuda${cuda_major}"
+if [ -n "${cuda_major}" ]; then
+    for dir in "build-cuda${cuda_major}-release" "build-cuda${cuda_major}-debug" "build-cuda${cuda_major}"; do
+        if [ -d "${dir}" ]; then
+            BUILD_DIR="${dir}"
+            break
+        fi
+    done
 fi
 
 if [ "$#" -eq 0 ]; then

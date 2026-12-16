@@ -237,8 +237,9 @@ test suite:
 ./run_tests.sh
 ```
 
-It tests `build-cuda12` or `build-cuda13` when the `nvcc` on the `PATH` has that
-major version and the directory exists, and `build` otherwise.
+It tests the first of `build-cuda<N>-release`, `build-cuda<N>-debug`, and
+`build-cuda<N>` that exists, where `N` is the major version of the `nvcc` on the
+`PATH`, and `build` otherwise.
 
 Example scripts for common tasks are in the [example directory](examples). The
 Examples section of the documentation site explains each one.
