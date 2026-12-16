@@ -1183,7 +1183,7 @@ void ForceManager::initializeHolonomicConstraintsVariables(void) {
       shakeAtoms.push_back({group[0], group[1], group[2], group[3]});
 
       Float4 p = MakeFloat4(1.0f / static_cast<float>(atomMasses[i]), avgMass,
-                             bondValue.b0 * bondValue.b0, 1.0f / hydrogenMass);
+                            bondValue.b0 * bondValue.b0, 1.0f / hydrogenMass);
       shakeParams.push_back(p);
     }
   }

@@ -347,9 +347,9 @@ TEST_CASE("CapiMinimizationExitReasonConversion") {
   apo_minimization_exit_reason reason =
       APO_MINIMIZATION_EXIT_REASON_ENERGY_TOLERANCE;
 
-  CHECK(apo_c::from_minimization_exit_reason(
-            &reason, MinimizationExitReason::STEP_LIMIT, functionName) ==
-        APO_STATUS_OK);
+  CHECK(apo_c::from_minimization_exit_reason(&reason,
+                                             MinimizationExitReason::STEP_LIMIT,
+                                             functionName) == APO_STATUS_OK);
   CHECK(reason == APO_MINIMIZATION_EXIT_REASON_STEP_LIMIT);
 
   CHECK(apo_c::from_minimization_exit_reason(

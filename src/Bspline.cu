@@ -235,9 +235,10 @@ void Bspline<T>::fill_bspline(const Float4 *xyzq, const int ncoord) {
         thetay, thetaz, dthetax, dthetay, dthetaz);
     break;
   default:
-    //std::cerr << "Bspline::fill_bspline: order != 4 not implemented"
-    //          << std::endl;
-    throw std::invalid_argument("Bspline::fill_bspline: order != 4 not implemented\n");
+    // std::cerr << "Bspline::fill_bspline: order != 4 not implemented"
+    //           << std::endl;
+    throw std::invalid_argument(
+        "Bspline::fill_bspline: order != 4 not implemented\n");
     exit(1);
   }
 

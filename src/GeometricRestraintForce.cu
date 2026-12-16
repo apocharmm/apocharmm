@@ -908,8 +908,8 @@ void GeometricRestraintForce<AT, CT>::appendTerm(
     }
 
     normal = MakeDouble3(direction[0] / scale / scaledNorm,
-                          direction[1] / scale / scaledNorm,
-                          direction[2] / scale / scaledNorm);
+                         direction[1] / scale / scaledNorm,
+                         direction[2] / scale / scaledNorm);
   }
 
   APOCHARMM_REQUIRE((selectionMode == SelectionMode::ATOMWISE) ||
@@ -945,9 +945,9 @@ void GeometricRestraintForce<AT, CT>::appendTerm(
   indices.insert(indices.end(), atomIndices.begin(), atomIndices.end());
   termOffsets.push_back(indices.size());
   types.push_back(MakeInt4(static_cast<int>(geometry),
-                            static_cast<int>(activation),
-                            static_cast<int>(selectionMode),
-                            static_cast<int>(PotentialType::HARMONIC)));
+                           static_cast<int>(activation),
+                           static_cast<int>(selectionMode),
+                           static_cast<int>(PotentialType::HARMONIC)));
   origins.push_back(MakeDouble3(origin[0], origin[1], origin[2]));
   directions.push_back(normal);
   offsets.push_back(offset);

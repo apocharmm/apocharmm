@@ -157,8 +157,7 @@ __global__ void calc_z_column_pos_kernel(
     __syncthreads();
 
     for (int d = 1; d < blockDim.x; d *= 2) {
-      Int2 posd =
-          (threadIdx.x >= d) ? sh_pos[threadIdx.x - d] : MakeInt2(0, 0);
+      Int2 posd = (threadIdx.x >= d) ? sh_pos[threadIdx.x - d] : MakeInt2(0, 0);
       __syncthreads();
       Int2 pos0 = sh_pos[threadIdx.x];
       pos0.x += posd.x;

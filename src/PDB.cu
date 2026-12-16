@@ -89,8 +89,8 @@ void PDB::readPDBFile(const std::string &fileName) {
   this->setNumAtoms(tmp.size());
   for (int i = 0; i < m_NumAtoms; i++) {
     m_CoordinatesDP[i] = MakeDouble3(static_cast<double>(tmp[i].x),
-                                      static_cast<double>(tmp[i].y),
-                                      static_cast<double>(tmp[i].z));
+                                     static_cast<double>(tmp[i].y),
+                                     static_cast<double>(tmp[i].z));
     m_CoordinatesSP[i] = tmp[i];
   }
 

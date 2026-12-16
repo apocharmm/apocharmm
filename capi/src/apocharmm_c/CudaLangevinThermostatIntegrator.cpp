@@ -124,8 +124,8 @@ apo_cuda_langevin_thermostat_integrator_get_thermostat_rng_seed(
                                     apo_cuda_langevin_thermostat_integrator>(
             integrator, function_name, "CudaLangevinThermostatIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<uint64_t>(
-            seed, function_name, "seed"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<uint64_t>(seed, function_name, "seed"));
 
         *seed = integrator->object->getThermostatRngSeed();
 

@@ -23,9 +23,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_create(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::prepare_output_pointer<
-                                    apo_cuda_langevin_piston_integrator>(
-            out, function_name, "out"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::prepare_output_pointer<apo_cuda_langevin_piston_integrator>(
+                out, function_name, "out"));
 
         std::unique_ptr<apo_cuda_langevin_piston_integrator> handle(
             new apo_cuda_langevin_piston_integrator());
@@ -60,9 +60,9 @@ apo_cuda_langevin_piston_integrator_use_nose_hoover_thermostat(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->useNoseHooverThermostat(flag);
 
@@ -78,9 +78,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_set_thermostat_mass(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->setThermostatMass(mass);
 
@@ -98,9 +98,9 @@ apo_cuda_langevin_piston_integrator_set_reference_pressure_tensor(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             pressure_tensor, function_name, "pressure_tensor"));
@@ -128,9 +128,9 @@ apo_cuda_langevin_piston_integrator_use_constant_surface_tension(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->useConstantSurfaceTension(flag);
 
@@ -147,9 +147,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_set_surface_tension(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->setSurfaceTension(surface_tension);
 
@@ -165,9 +165,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_set_num_surfaces(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->setNumSurfaces(num_surfaces);
 
@@ -184,9 +184,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_set_piston_mass(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_pointer<double>(mass, function_name, "mass"));
@@ -213,9 +213,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_set_piston_rng_seed(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->setPistonRngSeed(seed);
 
@@ -231,9 +231,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_set_piston_friction(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         integrator->object->setPistonFriction(friction);
 
@@ -250,9 +250,9 @@ apo_cuda_langevin_piston_integrator_using_nose_hoover_thermostat(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_pointer<bool>(flag, function_name, "flag"));
@@ -271,9 +271,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_thermostat_mass(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_pointer<double>(mass, function_name, "mass"));
@@ -293,9 +293,9 @@ apo_cuda_langevin_piston_integrator_get_thermostat_position(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             position, function_name, "position"));
@@ -315,9 +315,9 @@ apo_cuda_langevin_piston_integrator_get_reference_pressure_tensor(
       "apo_cuda_langevin_piston_integrator_get_reference_pressure_tensor";
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         constexpr size_t req_len = 9;
 
@@ -344,9 +344,9 @@ apo_cuda_langevin_piston_integrator_using_constant_surface_tension(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_pointer<bool>(flag, function_name, "flag"));
@@ -366,9 +366,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_surface_tension(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             surface_tension, function_name, "surface_tension"));
@@ -387,9 +387,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_num_surfaces(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
             num_surfaces, function_name, "num_surfaces"));
@@ -409,13 +409,12 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_crystal_type(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
-
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_pointer<apo_crystal_type>(
-                crystal_type, function_name, "crystal_type"));
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
+
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<apo_crystal_type>(
+            crystal_type, function_name, "crystal_type"));
 
         return apo_c::from_crystal_type(
             crystal_type, integrator->object->getCrystalType(), function_name);
@@ -436,9 +435,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_piston_mass(
 
         *num_mass = 0;
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         const CudaContainer<double> &piston_mass =
             integrator->object->getPistonMass();
@@ -466,9 +465,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_piston_friction(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             friction, function_name, "friction"));
@@ -487,12 +486,12 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_get_piston_rng_seed(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<uint64_t>(
-            seed, function_name, "seed"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<uint64_t>(seed, function_name, "seed"));
 
         *seed = integrator->object->getPistonRngSeed();
 
@@ -509,12 +508,12 @@ apo_cuda_langevin_piston_integrator_get_crystal_total_energy(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            energy, function_name, "energy"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(energy, function_name, "energy"));
 
         *energy = integrator->object->getCrystalTotalEnergy();
 
@@ -531,12 +530,12 @@ apo_cuda_langevin_piston_integrator_get_crystal_potential_energy(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            energy, function_name, "energy"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(energy, function_name, "energy"));
 
         *energy = integrator->object->getCrystalPotentialEnergy();
 
@@ -554,9 +553,9 @@ apo_cuda_langevin_piston_integrator_get_crystal_temperature(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             temperature, function_name, "temperature"));
@@ -576,9 +575,9 @@ apo_cuda_langevin_piston_integrator_estimate_thermostat_mass(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_pointer<double>(mass, function_name, "mass"));
@@ -597,9 +596,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_estimate_piston_mass(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_pointer<double>(mass, function_name, "mass"));
@@ -623,9 +622,9 @@ extern "C" apo_status apo_cuda_langevin_piston_integrator_as_cuda_integrator(
             apo_c::prepare_output_pointer<apo_cuda_integrator>(
                 out, function_name, "out"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_langevin_piston_integrator>(
-            integrator, function_name, "CudaLangevinPistonIntegrator"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_langevin_piston_integrator>(
+                integrator, function_name, "CudaLangevinPistonIntegrator"));
 
         *out = &integrator->base;
 

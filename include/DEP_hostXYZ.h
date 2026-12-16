@@ -66,7 +66,7 @@ public:
       reallocate_host<T>(array, capacity, size, fac);
     } else {
       if (*array != NULL && *capacity < size) {
-        delete[] * array;
+        delete[] *array;
         *array = NULL;
       }
       if (*array == NULL) {
@@ -89,7 +89,7 @@ public:
       if (*array != NULL && *capacity < size) {
         old = new T[size];
         memcpy(old, *array, size * sizeof(T));
-        delete[] * array;
+        delete[] *array;
         *array = NULL;
       }
       if (*array == NULL) {

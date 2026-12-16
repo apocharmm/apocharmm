@@ -71,14 +71,13 @@ void apo_c::clear_last_error(void) noexcept {
 }
 
 apo_status apo_c::set_last_error(apo_status status,
-                                       const char *message) noexcept {
+                                 const char *message) noexcept {
   return set_last_error(status, (message != nullptr) ? std::string_view(message)
                                                      : std::string_view());
 }
 
-apo_status
-apo_c::set_last_error(apo_status status,
-                            const std::string_view message) noexcept {
+apo_status apo_c::set_last_error(apo_status status,
+                                 const std::string_view message) noexcept {
   const std::string_view safe_message =
       message.empty() ? UNKNOWN_ERROR_MESSAGE : message;
 
@@ -93,9 +92,8 @@ apo_c::set_last_error(apo_status status,
   return status;
 }
 
-apo_status
-apo_c::set_last_error(apo_status status, const char *function_name,
-                            const std::string_view message) noexcept {
+apo_status apo_c::set_last_error(apo_status status, const char *function_name,
+                                 const std::string_view message) noexcept {
   const std::string_view safe_function_name = get_function_name(function_name);
   const std::string_view safe_message =
       message.empty() ? UNKNOWN_ERROR_MESSAGE : message;
@@ -134,7 +132,7 @@ apo_c::set_last_error(apo_status status, const char *function_name,
 }
 
 apo_status apo_c::ensure_last_error(apo_status status,
-                                          const char *function_name) noexcept {
+                                    const char *function_name) noexcept {
   const std::string_view safe_function_name = get_function_name(function_name);
   const std::string_view diagnostic = g_last_error.message;
 

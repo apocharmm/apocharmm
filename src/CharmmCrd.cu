@@ -106,7 +106,7 @@ void CharmmCrd::readCharmmCrdFile(const std::filesystem::path &filePath) {
     m_CoordinatesDP[i] = MakeDouble3(xyz[0], xyz[1], xyz[2]);
     m_CoordinatesSP[i] =
         MakeFloat3(static_cast<float>(xyz[0]), static_cast<float>(xyz[1]),
-                    static_cast<float>(xyz[2]));
+                   static_cast<float>(xyz[2]));
   }
 
   return;

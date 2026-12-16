@@ -20,9 +20,9 @@ extern "C" apo_status apo_cuda_steepest_descent_minimizer_create(
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::prepare_output_pointer<
-                                    apo_cuda_steepest_descent_minimizer>(
-            out, function_name, "out"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::prepare_output_pointer<apo_cuda_steepest_descent_minimizer>(
+                out, function_name, "out"));
 
         std::unique_ptr<apo_cuda_steepest_descent_minimizer> handle(
             new apo_cuda_steepest_descent_minimizer());
@@ -61,9 +61,9 @@ extern "C" apo_status apo_cuda_steepest_descent_minimizer_as_cuda_minimizer(
             apo_c::prepare_output_pointer<apo_cuda_minimizer>(
                 out, function_name, "out"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<
-                                    apo_cuda_steepest_descent_minimizer>(
-            minimizer, function_name, "CudaSteepestDescentMinimizer"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_handle_object<apo_cuda_steepest_descent_minimizer>(
+                minimizer, function_name, "CudaSteepestDescentMinimizer"));
 
         *out = &minimizer->base;
 

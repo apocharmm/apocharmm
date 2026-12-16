@@ -220,8 +220,8 @@ inline apo_status require_flat_array_length(const size_t length,
                                             const char *argument_name,
                                             const char *function_name) {
   if (length == 0) {
-    return apo_c::invalid_argument(
-        function_name, std::string(argument_name) + " must not be empty");
+    return apo_c::invalid_argument(function_name, std::string(argument_name) +
+                                                      " must not be empty");
   }
 
   if ((stride == 0) || (length % stride != 0)) {
@@ -249,9 +249,9 @@ inline apo_status require_flat_array_length(const size_t length,
  */
 #define APOCHARMM_C_RETURN_IF_ERROR(expression)                                \
   do {                                                                         \
-    const apo_status apo_c_status__ = (expression);                      \
-    if (apo_c_status__ != APO_STATUS_OK)                                 \
-      return apo_c_status__;                                             \
+    const apo_status apo_c_status__ = (expression);                            \
+    if (apo_c_status__ != APO_STATUS_OK)                                       \
+      return apo_c_status__;                                                   \
   } while (false);
 
 #endif

@@ -27,12 +27,12 @@ apo_force_manager_create(apo_force_manager **out, const apo_charmm_psf *psf,
   return apo_c::guard(
       [&](void) -> apo_status {
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::prepare_output_pointer<apo_force_manager>(
-                out, function_name, "out"));
+            apo_c::prepare_output_pointer<apo_force_manager>(out, function_name,
+                                                             "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_psf>(
-                psf, function_name, "CharmmPsf handle"));
+            apo_c::require_handle_object<apo_charmm_psf>(psf, function_name,
+                                                         "CharmmPsf handle"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_handle_object<apo_charmm_parameters>(
@@ -273,8 +273,8 @@ apo_force_manager_get_num_atoms(int *num_atoms,
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
-            num_atoms, function_name, "num_atoms"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<int>(num_atoms, function_name, "num_atoms"));
 
         *num_atoms = 0;
 
@@ -286,8 +286,7 @@ apo_force_manager_get_num_atoms(int *num_atoms,
 
         if (psf == nullptr) {
           return apo_c::set_last_error(APO_STATUS_NOT_INITIALIZED,
-                                             function_name,
-                                             "CharmmPSF is not set");
+                                       function_name, "CharmmPSF is not set");
         }
 
         *num_atoms = psf->getNumAtoms();
@@ -356,8 +355,8 @@ apo_force_manager_get_kappa(double *kappa,
             apo_c::require_handle_object<apo_force_manager>(
                 force_manager, function_name, "ForceManager"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            kappa, function_name, "kappa"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(kappa, function_name, "kappa"));
 
         *kappa = static_cast<double>(force_manager->object->getKappa());
 
@@ -377,8 +376,8 @@ apo_force_manager_get_cutoff(double *cutoff,
             apo_c::require_handle_object<apo_force_manager>(
                 force_manager, function_name, "ForceManager"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            cutoff, function_name, "cutoff"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(cutoff, function_name, "cutoff"));
 
         *cutoff = static_cast<double>(force_manager->object->getCutoff());
 
@@ -398,8 +397,8 @@ apo_force_manager_get_ctonnb(double *ctonnb,
             apo_c::require_handle_object<apo_force_manager>(
                 force_manager, function_name, "ForceManager"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            ctonnb, function_name, "ctonnb"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(ctonnb, function_name, "ctonnb"));
 
         *ctonnb = static_cast<double>(force_manager->object->getCtonnb());
 
@@ -419,8 +418,8 @@ apo_force_manager_get_ctofnb(double *ctofnb,
             apo_c::require_handle_object<apo_force_manager>(
                 force_manager, function_name, "ForceManager"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            ctofnb, function_name, "ctofnb"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(ctofnb, function_name, "ctofnb"));
 
         *ctofnb = static_cast<double>(force_manager->object->getCtofnb());
 
@@ -506,8 +505,8 @@ apo_force_manager_get_vdw_type(int *vdw_type,
             apo_c::require_handle_object<apo_force_manager>(
                 force_manager, function_name, "ForceManager"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
-            vdw_type, function_name, "vdw_type"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<int>(vdw_type, function_name, "vdw_type"));
 
         *vdw_type = force_manager->object->getVdwType();
 
@@ -548,8 +547,8 @@ apo_force_manager_get_potential_energy(double *energy,
             apo_c::require_handle_object<apo_force_manager>(
                 force_manager, function_name, "ForceManager"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            energy, function_name, "energy"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(energy, function_name, "energy"));
 
         CudaContainer<double> &potential_energy =
             force_manager->object->getPotentialEnergy();

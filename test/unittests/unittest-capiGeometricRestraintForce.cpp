@@ -1118,8 +1118,8 @@ ManagerOutput EvaluateManager(
       REQUIRE(static_cast<double>(static_cast<float>(value)) == value);
 
     xyzq.push_back(MakeFloat4(static_cast<float>(position[0]),
-                               static_cast<float>(position[1]),
-                               static_cast<float>(position[2]), 0.0f));
+                              static_cast<float>(position[1]),
+                              static_cast<float>(position[2]), 0.0f));
   }
 
   CudaContainer<Float4> deviceCoordinates(xyzq);

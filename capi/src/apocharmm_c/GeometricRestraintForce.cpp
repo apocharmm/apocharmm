@@ -29,13 +29,13 @@ inline static apo_status copy_cartesian_vector(std::array<double, 3> *out,
                                                const size_t values_len,
                                                const char *function_name,
                                                const char *argument_name) {
-  APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-      values, function_name, argument_name));
+  APOCHARMM_C_RETURN_IF_ERROR(
+      apo_c::require_pointer<double>(values, function_name, argument_name));
 
   if (values_len != 3) {
-    return apo_c::invalid_argument(
-        function_name,
-        std::string(argument_name) + " must contain exactly 3 elements");
+    return apo_c::invalid_argument(function_name,
+                                   std::string(argument_name) +
+                                       " must contain exactly 3 elements");
   }
 
   *out = {values[0], values[1], values[2]};
@@ -55,8 +55,8 @@ apo_geometric_restraint_force_create(apo_geometric_restraint_force **out,
                 out, function_name, "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_psf>(
-                psf, function_name, "CharmmPsf"));
+            apo_c::require_handle_object<apo_charmm_psf>(psf, function_name,
+                                                         "CharmmPsf"));
 
         std::unique_ptr<apo_geometric_restraint_force> handle(
             new apo_geometric_restraint_force());
@@ -118,9 +118,8 @@ extern "C" apo_status apo_geometric_restraint_force_add_plane_from_selection(
         GeometricRestraintForce<long long int,
                                 float>::Activation cpp_activation =
             GeometricRestraintForce<long long int, float>::Activation::INSIDE;
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::to_geometric_restraint_activation(
-                &cpp_activation, activation, function_name));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::to_geometric_restraint_activation(
+            &cpp_activation, activation, function_name));
 
         GeometricRestraintForce<long long int, float>::SelectionMode
             cpp_selection_mode =
@@ -171,9 +170,8 @@ apo_geometric_restraint_force_add_plane_from_atom_reference(
         GeometricRestraintForce<long long int,
                                 float>::Activation cpp_activation =
             GeometricRestraintForce<long long int, float>::Activation::INSIDE;
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::to_geometric_restraint_activation(
-                &cpp_activation, activation, function_name));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::to_geometric_restraint_activation(
+            &cpp_activation, activation, function_name));
 
         GeometricRestraintForce<long long int, float>::SelectionMode
             cpp_selection_mode =
@@ -224,9 +222,8 @@ extern "C" apo_status apo_geometric_restraint_force_add_cylinder_from_selection(
         GeometricRestraintForce<long long int,
                                 float>::Activation cpp_activation =
             GeometricRestraintForce<long long int, float>::Activation::INSIDE;
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::to_geometric_restraint_activation(
-                &cpp_activation, activation, function_name));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::to_geometric_restraint_activation(
+            &cpp_activation, activation, function_name));
 
         GeometricRestraintForce<long long int, float>::SelectionMode
             cpp_selection_mode =
@@ -277,9 +274,8 @@ apo_geometric_restraint_force_add_cylinder_from_atom_reference(
         GeometricRestraintForce<long long int,
                                 float>::Activation cpp_activation =
             GeometricRestraintForce<long long int, float>::Activation::INSIDE;
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::to_geometric_restraint_activation(
-                &cpp_activation, activation, function_name));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::to_geometric_restraint_activation(
+            &cpp_activation, activation, function_name));
 
         GeometricRestraintForce<long long int, float>::SelectionMode
             cpp_selection_mode =
@@ -324,9 +320,8 @@ extern "C" apo_status apo_geometric_restraint_force_add_sphere_from_selection(
         GeometricRestraintForce<long long int,
                                 float>::Activation cpp_activation =
             GeometricRestraintForce<long long int, float>::Activation::INSIDE;
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::to_geometric_restraint_activation(
-                &cpp_activation, activation, function_name));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::to_geometric_restraint_activation(
+            &cpp_activation, activation, function_name));
 
         GeometricRestraintForce<long long int, float>::SelectionMode
             cpp_selection_mode =
@@ -371,9 +366,8 @@ apo_geometric_restraint_force_add_sphere_from_atom_reference(
         GeometricRestraintForce<long long int,
                                 float>::Activation cpp_activation =
             GeometricRestraintForce<long long int, float>::Activation::INSIDE;
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::to_geometric_restraint_activation(
-                &cpp_activation, activation, function_name));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::to_geometric_restraint_activation(
+            &cpp_activation, activation, function_name));
 
         GeometricRestraintForce<long long int, float>::SelectionMode
             cpp_selection_mode =
@@ -403,8 +397,8 @@ extern "C" apo_status apo_geometric_restraint_force_set_masses(
             apo_c::require_handle_object<apo_geometric_restraint_force>(
                 restraint, function_name, "GeometricRestraintForce"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            masses, function_name, "masses"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(masses, function_name, "masses"));
 
         std::vector<double> cpp_masses(masses_len);
         for (size_t i = 0; i < masses_len; i++)

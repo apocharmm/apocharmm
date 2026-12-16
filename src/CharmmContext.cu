@@ -339,7 +339,7 @@ void CharmmContext::setCoordinatesCharges(
     const Double4 &xyzq = coordinatesCharges[i];
     m_CoordinatesChargesSP[i] =
         MakeFloat4(static_cast<float>(xyzq.x), static_cast<float>(xyzq.y),
-                    static_cast<float>(xyzq.z), static_cast<float>(xyzq.w));
+                   static_cast<float>(xyzq.z), static_cast<float>(xyzq.w));
     m_CoordinatesChargesDP[i] = xyzq;
   }
 
@@ -480,7 +480,7 @@ void CharmmContext::setCoordinates(const std::vector<double> &coordinates) {
 
   for (std::size_t i = 0; i < natom; i++) {
     coords[i] = MakeDouble3(coordinates[i * 3 + 0], coordinates[i * 3 + 1],
-                             coordinates[i * 3 + 2]);
+                            coordinates[i * 3 + 2]);
   }
 
   this->setCoordinates(coords);
@@ -656,7 +656,7 @@ void CharmmContext::setVelocities(const std::vector<double> &velocities) {
 
   for (std::size_t i = 0; i < natom; i++) {
     vels[i] = MakeDouble3(velocities[i * 3 + 0], velocities[i * 3 + 1],
-                           velocities[i * 3 + 2]);
+                          velocities[i * 3 + 2]);
   }
 
   this->setVelocities(vels);

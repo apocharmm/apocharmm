@@ -245,10 +245,9 @@ TEST_CASE("CharmmContextCoordinateAndChargeValidation") {
 
     apo_test::CheckApoCharmmError(
         [&context](void) {
-          context->setCoordinatesCharges(
-              std::vector<Double4>{MakeDouble4(0.0, 0.0, 0.0, 0.0),
-                                   MakeDouble4(1.0, 0.0, 0.0, 0.0),
-                                   MakeDouble4(2.0, 0.0, 0.0, 0.0)});
+          context->setCoordinatesCharges(std::vector<Double4>{
+              MakeDouble4(0.0, 0.0, 0.0, 0.0), MakeDouble4(1.0, 0.0, 0.0, 0.0),
+              MakeDouble4(2.0, 0.0, 0.0, 0.0)});
         },
         ApoCharmmErrorCode::InvalidArgument,
         "Coordinate and charge count mismatch with ForceManager; expected 2, "

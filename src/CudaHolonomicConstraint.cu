@@ -523,7 +523,7 @@ __global__ static void RemoveVelocityAlongConstraintsKernel(
       const int j = atoms[pairs[c].y];
       bonds[c] =
           MakeDouble3(coords[i].x - coords[j].x, coords[i].y - coords[j].y,
-                       coords[i].z - coords[j].z);
+                      coords[i].z - coords[j].z);
       multipliers[c] = -(bonds[c].x * (velocities[i].x - velocities[j].x) +
                          bonds[c].y * (velocities[i].y - velocities[j].y) +
                          bonds[c].z * (velocities[i].z - velocities[j].z));

@@ -28,10 +28,10 @@ cmake --build build --target docs
 
 Every pull request also runs the CI workflow on GitHub. It builds the library,
 the C ABI, and the tests with CUDA 12.8 and CUDA 13.2, each in Release and in
-Debug, and compiles every Python file with Python 3.11. GitHub's runners have
-no GPU, so CI doesn't run the tests. The ctest summary in the pull request
-comes from your own GPU machine. The CI checks must pass before a pull request
-is merged.
+Debug, compiles every Python file with Python 3.11, and checks the formatting
+that the Formatting section describes. GitHub's runners have no GPU, so CI
+doesn't run the tests. The ctest summary in the pull request comes from your
+own GPU machine. The CI checks must pass before a pull request is merged.
 
 ## Pull Requests
 
@@ -52,7 +52,7 @@ template asks for:
 ## Formatting
 
 C, C++, and CUDA files follow the repository's [.clang-format](/.clang-format),
-applied with clang-format 19.1.7. Python files follow Black 25.1.0 with
+applied with clang-format 21.1.8. Python files follow Black 26.3.1 with
 [.github/black.toml](/.github/black.toml). clang-format finds `.clang-format`
 by itself. Black finds a project's settings only in a `pyproject.toml`, so pass
 the file with `--config`:
@@ -62,8 +62,22 @@ clang-format -i src/CharmmContext.cu include/CharmmContext.h
 black --config .github/black.toml python/apocharmm/charmm_context.py
 ```
 
-`test/unittests/catch.hpp` is a vendored copy of Catch2 and is not
-reformatted.
+`test/unittests/catch.hpp` is a vendored copy of Catch2 and is not reformatted.
+
+The Formatting job of the CI workflow runs both tools on every C, C++, CUDA,
+and Python file and fails when either would change one. These commands run
+the same check from the repository root:
+
+```bash
+find include src capi test/unittests -type f \
+  \( -name "*.h" -o -name "*.hpp" -o -name "*.cu" -o -name "*.cpp" \) \
+  -not -name catch.hpp -exec clang-format --dry-run --Werror {} +
+black --check --diff --config .github/black.toml python test/pytest examples
+```
+
+CI installs the exact versions listed in `.github/workflows/ci.yml`. Use the
+same versions locally. A newer release of either tool comes in through a pull
+request of its own, which updates the versions and reformats every file.
 
 ## Coding Conventions
 

@@ -519,7 +519,7 @@ __global__ static void TrialPointKernel(Double4 *__restrict__ trial,
 
   for (int i = index; i < numAtoms; i += stride) {
     trial[i] = MakeDouble4(best[i].x - step[i].x, best[i].y - step[i].y,
-                            best[i].z - step[i].z, best[i].w);
+                           best[i].z - step[i].z, best[i].w);
   }
 
   return;
@@ -1058,7 +1058,7 @@ __global__ static void CopyGradientKernel(Double4 *__restrict__ gradient,
   for (int i = index; i < numAtoms; i += stride) {
     gradient[i] =
         MakeDouble4(forces[0 * forceStride + i], forces[1 * forceStride + i],
-                     forces[2 * forceStride + i], 0.0);
+                    forces[2 * forceStride + i], 0.0);
   }
 
   return;

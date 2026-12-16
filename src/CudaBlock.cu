@@ -18,10 +18,10 @@
 #include "CudaDirectForceKernels.h"
 #endif
 
-//#ifndef USE_TEXTURE_OBJECTS
-// VdW parameter texture reference
-// texture<float, 1, cudaReadModeElementType> blockParamTexRef;
-//#endif
+// #ifndef USE_TEXTURE_OBJECTS
+//  VdW parameter texture reference
+//  texture<float, 1, cudaReadModeElementType> blockParamTexRef;
+// #endif
 
 //
 // Class creator

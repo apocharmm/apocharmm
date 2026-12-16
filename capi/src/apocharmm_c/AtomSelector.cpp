@@ -29,12 +29,12 @@ extern "C" apo_status apo_atom_selector_create(apo_atom_selector **out,
   return apo_c::guard(
       [&](void) -> apo_status {
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::prepare_output_pointer<apo_atom_selector>(
-                out, function_name, "out"));
+            apo_c::prepare_output_pointer<apo_atom_selector>(out, function_name,
+                                                             "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_psf>(
-                psf, function_name, "CharmmPsf"));
+            apo_c::require_handle_object<apo_charmm_psf>(psf, function_name,
+                                                         "CharmmPsf"));
 
         std::unique_ptr<apo_atom_selector> handle(new apo_atom_selector());
         handle->object = std::make_shared<AtomSelector>(psf->object);

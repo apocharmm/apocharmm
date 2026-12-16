@@ -12,11 +12,11 @@
 #include <iostream>
 
 NonEquilibriumForceManager::NonEquilibriumForceManager() {
-//  lambdaIncrement = 0.001;
-//  setLambda(0.0);
+  //  lambdaIncrement = 0.001;
+  //  setLambda(0.0);
 }
 //
-//float NonEquilibriumForceManager::calc_force(const Float4 *xyzq, bool reset,
+// float NonEquilibriumForceManager::calc_force(const Float4 *xyzq, bool reset,
 //                                              bool calcEnergy,
 //                                              bool calcVirial) {
 //  std::cout << "NEW calc_force : lambda " << getLambda() << "\n\n";

@@ -84,8 +84,8 @@ apo_dcd_subscriber_as_subscriber(apo_subscriber **out,
   return apo_c::guard(
       [&](void) -> apo_status {
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::prepare_output_pointer<apo_subscriber>(
-                out, function_name, "out"));
+            apo_c::prepare_output_pointer<apo_subscriber>(out, function_name,
+                                                          "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_handle_object<apo_dcd_subscriber>(

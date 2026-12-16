@@ -1692,7 +1692,7 @@ void CudaBondedForce<AT, CT>::setup_coef(
     std::vector<Float4> h_dihecoef(ndihecoef);
     for (int i = 0; i < ndihecoef; ++i) {
       h_dihecoef[i] = MakeFloat4(val[pos + i][0], val[pos + i][1],
-                                  val[pos + i][2], val[pos + i][3]);
+                                 val[pos + i][2], val[pos + i][3]);
     }
     reallocate<Float4>(&dihecoef, &dihecoef_len, ndihecoef, 1.2f);
     copy_HtoD<Float4>(h_dihecoef.data(), dihecoef, ndihecoef);
@@ -1703,7 +1703,7 @@ void CudaBondedForce<AT, CT>::setup_coef(
     std::vector<Float4> h_imdihecoef(nimdihecoef);
     for (int i = 0; i < nimdihecoef; i++) {
       h_imdihecoef[i] = MakeFloat4(val[pos + i][0], val[pos + i][1],
-                                    val[pos + i][2], val[pos + i][3]);
+                                   val[pos + i][2], val[pos + i][3]);
     }
     reallocate<Float4>(&imdihecoef, &imdihecoef_len, nimdihecoef, 1.2f);
     copy_HtoD<Float4>(h_imdihecoef.data(), imdihecoef, nimdihecoef);

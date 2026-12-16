@@ -233,8 +233,8 @@ extern "C" apo_status apo_cuda_integrator_get_nonbonded_list_update_frequency(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
-            frequency, function_name, "frequency"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<int>(frequency, function_name, "frequency"));
 
         *frequency = integrator->object->getNonbondedListUpdateFrequency();
 
@@ -253,8 +253,8 @@ extern "C" apo_status apo_cuda_integrator_get_image_update_frequency(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
-            frequency, function_name, "frequency"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<int>(frequency, function_name, "frequency"));
 
         *frequency = integrator->object->getImageUpdateFrequency();
 
@@ -274,8 +274,8 @@ extern "C" apo_status apo_cuda_integrator_get_remove_center_of_mass_frequency(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
-            frequency, function_name, "frequency"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<int>(frequency, function_name, "frequency"));
 
         *frequency = integrator->object->getRemoveCenterOfMassFrequency();
 
@@ -294,8 +294,8 @@ extern "C" apo_status apo_cuda_integrator_get_pressure_frequency(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<int>(
-            frequency, function_name, "frequency"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<int>(frequency, function_name, "frequency"));
 
         *frequency = integrator->object->getPressureFrequency();
 
@@ -478,8 +478,8 @@ apo_cuda_integrator_get_high_frequency_corrected_kinetic_energy(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            energy, function_name, "energy"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(energy, function_name, "energy"));
 
         *energy = integrator->object->getHighFrequencyCorrectedKineticEnergy();
 
@@ -499,8 +499,8 @@ extern "C" apo_status apo_cuda_integrator_get_high_frequency_correction(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            energy, function_name, "energy"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(energy, function_name, "energy"));
 
         *energy = integrator->object->getHighFrequencyCorrection();
 
@@ -521,8 +521,8 @@ apo_cuda_integrator_get_high_frequency_corrected_total_energy(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            energy, function_name, "energy"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(energy, function_name, "energy"));
 
         *energy = integrator->object->getHighFrequencyCorrectedTotalEnergy();
 
@@ -720,8 +720,8 @@ extern "C" apo_status apo_cuda_integrator_initialize_from_restart_file(
             apo_c::require_handle_object<apo_cuda_integrator>(
                 integrator, function_name, "CudaIntegrator"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer(
-            path, function_name, "Restart file path"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer(path, function_name, "Restart file path"));
 
         integrator->object->initializeFromRestartFile(
             std::filesystem::path(path));

@@ -38,10 +38,9 @@ __global__ void volumePistonLeapfrogDriftKernel(
     Double3 *new_box,     /**< Device pointer to save post drift box lengths*/
     Double3 *new_box_dot, /**< Device pointer to save post drift box length time
                              dirivatives*/
-    Double3
-        *__restrict__ com_momentum_scale, /**< Device pointer to final pressure
-     group momentum scale. This is the total scale from predrift p group
-     momentum to post drift p group momentum.*/
+    Double3 *__restrict__ com_momentum_scale,    /**< Device pointer to final
+            pressure group momentum scale. This is the total scale from predrift
+            p group momentum to post drift p group momentum.*/
     Double3 *__restrict__ com_momentum_prescale, /**< Device pointer to initial
          pressure group momentum scale. This is the scaleing of momentum that
          happens before the pressure group centers of mass are moved.*/
@@ -58,7 +57,7 @@ __global__ void volumePistonLeapfrogDriftKernel(
  * drift*/
 class VolumePistonLeapfrogDrift : public CudaIntegratorGraph {
 public:
-  /** 
+  /**
    * @brief Create a graph that calculates the effect of constant pressure
    */
   VolumePistonLeapfrogDrift(
@@ -74,24 +73,23 @@ public:
       Double3 *new_box,    /**< Device pointer to save post drift box lengths*/
       Double3 *new_box_dot, /**< Device pointer to save post drift box length
                                time dirivatives*/
-      Double3
-          *__restrict__ com_momentum_scale, /**< Device pointer to final
-       pressure group momentum scale. This is the total scale from predrift p
-       group momentum to post drift p group momentum.*/
+      Double3 *__restrict__ com_momentum_scale, /**< Device pointer to final
+           pressure group momentum scale. This is the total scale from predrift
+           p group momentum to post drift p group momentum.*/
       Double3
           *__restrict__ com_momentum_prescale, /**< Device pointer to initial
        pressure group momentum scale. This is the scaleing of momentum that
        happens before the pressure group centers of mass are moved.*/
-      Double3
-          *__restrict__ com_position_prescale, /**< Device pointer to initial
-       pressure group COM scale. This is the scaling p group centers of mass
-       before the are moved by their prescaled momenentums.*/
+      Double3 *__restrict__ com_position_prescale, /**< Device pointer to
+           initial pressure group COM scale. This is the scaling p group centers
+           of mass before the are moved by their prescaled momenentums.*/
       // parameters
       double ref_pressure, /**< Reference pressure, units are not atms, it is SI
                               compatible with other units.*/
       double timestep,     /**< Time step.*/
-      double piston_mass /**< Piston Mass, dimensions of mass/length^4. */
-         );
+      double piston_mass   /**< Piston Mass, dimensions of mass/length^4. */
+  );
+
 private:
   void initializeGraph(void);
   cudaKernelNodeParams myparams;

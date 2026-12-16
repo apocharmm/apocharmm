@@ -224,8 +224,8 @@ void MPIDForce<AT, CT>::printSphericalDipoles(void) {
   std::cout << "Printing spherical dipoles" << std::endl;
   sphericalDipoles.transferFromDevice();
   for (int i = 0; i < numAtoms; i++) {
-      std::cout << sphericalDipoles[3*i] << " " << sphericalDipoles[3*i+1] << " "
-                << sphericalDipoles[3*i+2] << std::endl;    
+    std::cout << sphericalDipoles[3 * i] << " " << sphericalDipoles[3 * i + 1]
+              << " " << sphericalDipoles[3 * i + 2] << std::endl;
   }
 }
 
@@ -234,9 +234,11 @@ void MPIDForce<AT, CT>::printSphericalQuadrupoles(void) {
   std::cout << "Printing spherical quadrupoles" << std::endl;
   sphericalQuadrupoles.transferFromDevice();
   for (int i = 0; i < numAtoms; i++) {
-      std::cout << sphericalQuadrupoles[5*i] << " " << sphericalQuadrupoles[5*i+1] << " "
-                << sphericalQuadrupoles[5*i+2] << " " << sphericalQuadrupoles[5*i+3] << " "
-                << sphericalQuadrupoles[5*i+4] << std::endl;    
+    std::cout << sphericalQuadrupoles[5 * i] << " "
+              << sphericalQuadrupoles[5 * i + 1] << " "
+              << sphericalQuadrupoles[5 * i + 2] << " "
+              << sphericalQuadrupoles[5 * i + 3] << " "
+              << sphericalQuadrupoles[5 * i + 4] << std::endl;
   }
 }
 

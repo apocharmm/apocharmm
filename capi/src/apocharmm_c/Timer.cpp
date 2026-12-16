@@ -22,9 +22,8 @@ extern "C" apo_status apo_timer_create(apo_timer **out) {
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::prepare_output_pointer<apo_timer>(out, function_name,
-                                                           "out"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::prepare_output_pointer<apo_timer>(
+            out, function_name, "out"));
 
         std::unique_ptr<apo_timer> handle(new apo_timer());
         handle->object = std::make_shared<Timer>();
@@ -52,9 +51,8 @@ extern "C" apo_status apo_timer_start(apo_timer *timer) {
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
         timer->object->start();
 
@@ -68,9 +66,8 @@ extern "C" apo_status apo_timer_stop(apo_timer *timer) {
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
         timer->object->stop();
 
@@ -84,9 +81,8 @@ extern "C" apo_status apo_timer_reset(apo_timer *timer) {
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
         timer->object->reset();
 
@@ -101,12 +97,11 @@ extern "C" apo_status apo_timer_is_running(bool *running,
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<bool>(
-            running, function_name, "running"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<bool>(running, function_name, "running"));
 
         *running = timer->object->isRunning();
 
@@ -121,9 +116,8 @@ extern "C" apo_status apo_timer_get_elapsed_time(double *elapsed_time,
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             elapsed_time, function_name, "elapsed_time"));
@@ -141,9 +135,8 @@ extern "C" apo_status apo_timer_get_cpu_time(double *cpu_time,
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
         APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
             cpu_time, function_name, "cpu_time"));
@@ -161,9 +154,8 @@ extern "C" apo_status apo_timer_print(const apo_timer *timer,
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_timer>(timer, function_name,
-                                                          "Timer"));
+        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_handle_object<apo_timer>(
+            timer, function_name, "Timer"));
 
         // A NULL label prints the line without a label, as an empty one does.
         timer->object->print((label == nullptr) ? std::string()

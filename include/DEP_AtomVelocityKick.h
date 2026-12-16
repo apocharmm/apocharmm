@@ -36,8 +36,7 @@ __global__ void atomVelocityKickSimpleKernel(
 
 /** Create a graph that updates the atom velocities based on the forces.*/
 class AtomVelocityKick(
-    public
-    : AtomVelocityKick(
+    public : AtomVelocityKick(
         // inputs
         const double4
             *old_vel_mass, /**< Device pointer to atom velocity and mass.*/
@@ -50,10 +49,8 @@ class AtomVelocityKick(
         int numAtoms,   /**< Number of atoms.*/
         double timestep /**< Time step.*/
     );
-    private
-    : void initializeGraph(void);
-    cudaKernelNodeParams myparams; std::array<void *, 8> kernelArgs;
-    cudaGraphNode_t mynode;
+    private : void initializeGraph(void); cudaKernelNodeParams myparams;
+    std::array<void *, 8> kernelArgs; cudaGraphNode_t mynode;
     // inputs
     const double4
         *old_vel_mass; /**< Device pointer to atom velocity and mass.*/

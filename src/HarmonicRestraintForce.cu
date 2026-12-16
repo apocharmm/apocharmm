@@ -204,7 +204,7 @@ void HarmonicRestraintForce<AT, CT>::setReferenceCoordinates(
 
     convertedCoordinates[i] =
         MakeDouble3(referenceCoordinates[i][0], referenceCoordinates[i][1],
-                     referenceCoordinates[i][2]);
+                    referenceCoordinates[i][2]);
   }
 
   this->setReferenceCoordinates(convertedCoordinates);

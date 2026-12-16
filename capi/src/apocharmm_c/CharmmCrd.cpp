@@ -25,8 +25,8 @@ extern "C" apo_status apo_charmm_crd_create(apo_charmm_crd **out,
   return apo_c::guard(
       [&](void) -> apo_status {
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::prepare_output_pointer<apo_charmm_crd>(
-                out, function_name, "out"));
+            apo_c::prepare_output_pointer<apo_charmm_crd>(out, function_name,
+                                                          "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
             apo_c::require_c_string(path, function_name, "path"));
@@ -65,8 +65,8 @@ extern "C" apo_status apo_charmm_crd_get_num_atoms(size_t *num_atoms,
         *num_atoms = 0;
 
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_crd>(
-                crd, function_name, "CharmmCrd"));
+            apo_c::require_handle_object<apo_charmm_crd>(crd, function_name,
+                                                         "CharmmCrd"));
 
         const int n = crd->object->getNumAtoms();
 
@@ -92,8 +92,8 @@ apo_charmm_crd_get_coordinates(double *xyz, const size_t xyz_len,
   return apo_c::guard(
       [&](void) -> apo_status {
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_crd>(
-                crd, function_name, "CharmmCrd"));
+            apo_c::require_handle_object<apo_charmm_crd>(crd, function_name,
+                                                         "CharmmCrd"));
 
         const std::vector<Double3> &coordinates =
             crd->object->getCoordinatesDP();

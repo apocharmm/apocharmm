@@ -49,17 +49,15 @@ struct VolumePiston {
       Double3 *__restrict__ com_momentum_scale, /**< Pointer to final pressure
            group momentum scale. This is the total scale from predrift p group
            momentum to post drift p group momentum.*/
-      Double3
-          *__restrict__ com_momentum_prescale, /**< Pointer to initial pressure
-       group momentum scale. This is the scaleing of momentum that happens
-       before the pressure group centers of mass are moved.*/
-      Double3
-          *__restrict__ com_position_prescale, /**< Pointer to initial pressure
-       group COM scale. This is the scaling p group centers of mass before the
-       are moved by their prescaled momenentums.*/
+      Double3 *__restrict__ com_momentum_prescale, /**< Pointer to initial
+           pressure group momentum scale. This is the scaleing of momentum that
+           happens before the pressure group centers of mass are moved.*/
+      Double3 *__restrict__ com_position_prescale, /**< Pointer to initial
+           pressure group COM scale. This is the scaling p group centers of mass
+           before the are moved by their prescaled momenentums.*/
       // parameters
       double timestep /**< Time step.*/
-      ) const {
+  ) const {
     Double3 box = *old_box;
     Double3 box_dot = *old_box_dot;
     Double3 com_ke = *old_com_ke;
@@ -105,7 +103,7 @@ struct VolumePiston {
                                dirivatives*/
       // parameters
       double timestep /**< Time step.*/
-      ) const {
+  ) const {
     Double3 b = *box;
     Double3 box_dot = *old_box_dot;
     double volume_dot =
@@ -127,7 +125,7 @@ struct VolumePiston {
                                dirivatives*/
       // parameters
       double timestep /**< Time step.*/
-      ) const {
+  ) const {
     Double3 b = *box;
     Double3 box_dot = *old_box_dot;
     double volume = b.x * b.y * b.z;
@@ -152,7 +150,7 @@ struct VolumePiston {
                                dirivatives*/
       // parameters
       double timestep /**< Time step.*/
-      ) const {
+  ) const {
     Double3 b = *box;
     Double3 box_dot = *old_box_dot;
     double ke = com_ke->x + com_ke->y + com_ke->z;
