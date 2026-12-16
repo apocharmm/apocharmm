@@ -1,3 +1,12 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)"
+            srcset="docs/images/apocharmm_logo_dark.png">
+    <img src="docs/images/apocharmm_logo_light.png" alt="apoCHARMM"
+         width="600">
+  </picture>
+</p>
+
 apoCHARMM: High-performance molecular dynamics simulations on GPUs for advanced
 simulation methods
 ================================================================================
