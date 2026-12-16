@@ -59,7 +59,7 @@ public:
     return;
   }
 
-  void calcForce(const float4 *xyzq, const bool calcEnergy,
+  void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial) {
     calcForceCalls++;
     lastXYZQ = xyzq;
@@ -86,7 +86,7 @@ public:
   int calcForceCalls;
   int setBoxDimensionsCalls;
   int initializeNumAtoms;
-  const float4 *lastXYZQ;
+  const Float4 *lastXYZQ;
   bool lastCalcEnergy;
   bool lastCalcVirial;
   std::vector<double> lastBoxDimensions;
@@ -419,8 +419,8 @@ TEST_CASE("ForceManagerRebuildRejectsUnorderedSwitchingDistances") {
   fm.setBoxDimensions({30.0, 30.0, 30.0});
   REQUIRE_NOTHROW(fm.initialize());
 
-  CudaContainer<float4> xyzq(
-      std::vector<float4>(2, make_float4(0.0f, 0.0f, 0.0f, 0.0f)));
+  CudaContainer<Float4> xyzq(
+      std::vector<Float4>(2, MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)));
   fm.setCtonnb(13.0f);
   REQUIRE(fm.isDirectForceDirty() == true);
 
@@ -520,7 +520,7 @@ TEST_CASE("ForceManagerRejectsOperationsBeforeInitialization") {
 
 TEST_CASE("ForceManagerRejectsChildPotentialEnergyEvaluation") {
   ForceManager fm;
-  float4 xyzq{};
+  Float4 xyzq{};
 
   apo_test::CheckApoCharmmError(
       [&fm](void) { (void)fm.computeAllChildrenPotentialEnergy(nullptr); },
@@ -1043,7 +1043,7 @@ TEST_CASE("ForceManagerComputesCmapEnergyForcesAndVirial") {
     REQUIRE(crossTerms.empty() == false);
     const int atom = crossTerms.front().iatom1;
 
-    const std::vector<double3> originalCoordinates = crd->getCoordinatesDP();
+    const std::vector<Double3> originalCoordinates = crd->getCoordinatesDP();
     REQUIRE(atom >= 0);
     REQUIRE(static_cast<std::size_t>(atom) < originalCoordinates.size());
 
@@ -1054,7 +1054,7 @@ TEST_CASE("ForceManagerComputesCmapEnergyForcesAndVirial") {
 
     constexpr double displacement = 1.0e-3;
 
-    std::vector<double3> displacedCoordinates = originalCoordinates;
+    std::vector<Double3> displacedCoordinates = originalCoordinates;
     displacedCoordinates[atom].x += displacement;
     ctx->setCoordinates(displacedCoordinates);
     ctx->calculateForces(false, true, false);
@@ -1325,7 +1325,7 @@ TEST_CASE("ForceManagerComputesCmapEnergyForcesAndVirial") {
     Force<long long int> cmapForceValues(psf->getNumAtoms());
     cmapForceValues.clear(*bondedStream);
 
-    const float4 *xyzq = ctx->getCoordinatesChargesSP().getDeviceArray().data();
+    const Float4 *xyzq = ctx->getCoordinatesChargesSP().getDeviceArray().data();
     cmapForce.calc_force(xyzq, 50.0f, 50.0f, 50.0f, false, false,
                          cmapForceValues.stride(), cmapForceValues.xyz(), false,
                          false, false, false, false, true, *bondedStream);
@@ -1373,7 +1373,7 @@ TEST_CASE("ForceManagerComputesCmapEnergyForcesAndVirial") {
           cmapForceValues.clear(*bondedStream);
           energyVirial.clear(*bondedStream);
 
-          const float4 *xyzq =
+          const Float4 *xyzq =
               ctx->getCoordinatesChargesSP().getDeviceArray().data();
           cmapForce.calc_force(xyzq, 50.0f, 50.0f, 50.0f, false, true,
                                cmapForceValues.stride(), cmapForceValues.xyz(),
@@ -1413,7 +1413,7 @@ TEST_CASE("ForceManagerComputesCmapEnergyForcesAndVirial") {
     // coordinates below.
     bondedData.listVal[cmapOffset][9] = 12;
 
-    std::vector<double3> imagedCoordinates = crd->getCoordinatesDP();
+    std::vector<Double3> imagedCoordinates = crd->getCoordinatesDP();
     imagedCoordinates[atom].x += 50.0;
     ctx->setCoordinates(imagedCoordinates);
 

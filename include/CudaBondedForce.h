@@ -14,6 +14,8 @@
 #include "Bonded_struct.h"
 #include "CudaEnergyVirial.h"
 #include "Force.h"
+#include "cuda_utils.h"
+
 #include <memory>
 #include <string>
 
@@ -62,7 +64,7 @@ private:
   bondlist_t *bondlist;
 
   int bondcoef_len;
-  float2 *bondcoef;
+  Float2 *bondcoef;
 
   // -------------
   // Urey-Bradley
@@ -74,7 +76,7 @@ private:
   bondlist_t *ureyblist;
 
   int ureybcoef_len;
-  float2 *ureybcoef;
+  Float2 *ureybcoef;
 
   // -------
   // Angles
@@ -86,7 +88,7 @@ private:
   anglelist_t *anglelist;
 
   int anglecoef_len;
-  float2 *anglecoef;
+  Float2 *anglecoef;
 
   // ----------
   // Dihedrals
@@ -98,7 +100,7 @@ private:
   dihelist_t *dihelist;
 
   int dihecoef_len;
-  float4 *dihecoef;
+  Float4 *dihecoef;
 
   // -------------------
   // Improper Dihedrals
@@ -110,7 +112,7 @@ private:
   dihelist_t *imdihelist;
 
   int imdihecoef_len;
-  float4 *imdihecoef;
+  Float4 *imdihecoef;
 
   // ------
   // CMAPs
@@ -145,11 +147,11 @@ public:
                   const std::vector<std::vector<int>> &bondedListVal,
                   cudaStream_t stream = 0);
 
-  void setup_coef(const int nbondcoef, const float2 *h_bondcoef,
-                  const int nureybcoef, const float2 *h_ureybcoef,
-                  const int nanglecoef, const float2 *h_anglecoef,
-                  const int ndihecoef, const float4 *h_dihecoef,
-                  const int nimdihecoef, const float4 *h_imdihecoef,
+  void setup_coef(const int nbondcoef, const Float2 *h_bondcoef,
+                  const int nureybcoef, const Float2 *h_ureybcoef,
+                  const int nanglecoef, const Float2 *h_anglecoef,
+                  const int ndihecoef, const Float4 *h_dihecoef,
+                  const int nimdihecoef, const Float4 *h_imdihecoef,
                   const int ncmapcoef, const float *h_cmapcoef);
 
   void setup_list(const int nbondlist, const bondlist_t *h_bondlist,
@@ -161,7 +163,7 @@ public:
                   cudaStream_t stream = 0);
 
   void
-  setup_list(const float4 *xyzq, const CT boxx, const CT boxy, const CT boxz,
+  setup_list(const Float4 *xyzq, const CT boxx, const CT boxy, const CT boxz,
              const int *glo2loc_ind, const int nbond_tbl, const int *bond_tbl,
              const bond_t *bond, const int nureyb_tbl, const int *ureyb_tbl,
              const bond_t *ureyb, const int nangle_tbl, const int *angle_tbl,
@@ -180,7 +182,7 @@ public:
    *
    * Energy terms are stored in CudaEnergyVirial object
    */
-  void calc_force(const float4 *xyzq, const CT boxx, const CT boxy,
+  void calc_force(const Float4 *xyzq, const CT boxx, const CT boxy,
                   const CT boxz, const bool calc_energy, const bool calc_virial,
                   const int stride, AT *force, const bool calc_bond,
                   const bool calc_ureyb, const bool calc_angle,
@@ -190,7 +192,7 @@ public:
   void print();
   void setForce(std::shared_ptr<Force<long long int>> &forceValIn);
   void setStream(std::shared_ptr<cudaStream_t> streamIn);
-  void calc_force(const float4 *xyzq, bool calcEnergy, bool calcVirial);
+  void calc_force(const Float4 *xyzq, bool calcEnergy, bool calcVirial);
   void setBoxDimensions(const std::vector<double> &dim) { boxDimensions = dim; }
 
   std::shared_ptr<Force<long long int>> getForce(void);

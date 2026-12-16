@@ -23,7 +23,7 @@
 /** calculate the total kinetic energy*/
 __global__ void kineticEnergySimpleKernel(
     // inputs
-    const double4
+    const Double4
         *__restrict__ vel_mass, /**< The device pointer to the array of velocity
                                    and mass of every atom.*/
     // outputs
@@ -39,7 +39,7 @@ public:
    */
   KineticEnergyGraph(
       // inputs
-      const double4 *__restrict__ vel_mass,
+      const Double4 *__restrict__ vel_mass,
       // outputs
       double *__restrict__ total_kinetic_energy,
       // parameters
@@ -53,7 +53,7 @@ private:
   std::array<void *, 3> kernelArgs;
   cudaGraphNode_t mynode;
   // inputs
-  const double4 *__restrict__ vel_mass;
+  const Double4 *__restrict__ vel_mass;
   // outputs
   double *__restrict__ total_kinetic_energy;
   // parameters

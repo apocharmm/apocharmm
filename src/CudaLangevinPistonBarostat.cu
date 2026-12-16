@@ -449,8 +449,8 @@ __global__ static void UpdatePressureDifferenceTensorKernel(
 template <int blockSize>
 __global__ static void ComputePredictedKineticPressurePartialSumsKernel(
     double *__restrict__ kineticPressurePartialSums,
-    const double4 *__restrict__ velMass,
-    const double4 *__restrict__ coordsDelta, const int numAtoms,
+    const Double4 *__restrict__ velMass,
+    const Double4 *__restrict__ coordsDelta, const int numAtoms,
     const double volumeFactor, const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -489,8 +489,8 @@ __global__ static void ComputeStaticPressureDifferenceKernel(
 
 void CudaLangevinPistonBarostat::computePressureDifference(
     const CudaContainer<double> &pressureTensor,
-    const CudaContainer<double4> &velMass,
-    const CudaContainer<double4> &coordsDelta, const double volume,
+    const CudaContainer<Double4> &velMass,
+    const CudaContainer<Double4> &coordsDelta, const double volume,
     const double timeStep) {
   constexpr int numThreads = 256;
   const int numBlocks = (m_NumAtoms + numThreads - 1) / numThreads;
@@ -710,8 +710,8 @@ __global__ static void UpdatePressureDifferenceKernel(
 }
 
 void CudaLangevinPistonBarostat::updatePressureDifference(
-    const CudaContainer<double4> &velMass,
-    const CudaContainer<double4> &coordsDeltaPredicted, const double volume,
+    const CudaContainer<Double4> &velMass,
+    const CudaContainer<Double4> &coordsDeltaPredicted, const double volume,
     const double timeStep) {
   constexpr int numThreads = 256;
   const int numBlocks = (m_NumAtoms + numThreads - 1) / numThreads;

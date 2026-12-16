@@ -67,8 +67,8 @@ follow the arrays and their sizes. The rule holds for kernels, device and host
 functions, and methods alike; `Shake2Kernel` shows the layout:
 
 ```cpp
-Shake2Kernel(double4 *coords, const double4 *coordsRef, const int4 *shakeAtoms,
-             const float4 *shakeParams, const int numShakes)
+Shake2Kernel(Double4 *coords, const Double4 *coordsRef, const Int4 *shakeAtoms,
+             const Float4 *shakeParams, const int numShakes)
 ```
 
 A class lists its constructors and destructor first, then its setters, then its
@@ -110,7 +110,12 @@ next calculation. The four restraints share this layout, and a new force copies
 it.
 
 Type helpers that both host and device code use, such as `CudaVectorType`, go
-in `include/cuda_utils.h`; `include/gpu_utils.h` holds device-only code.
+in `include/cuda_utils.h`. `include/gpu_utils.h` holds device-only code. Name
+CUDA's vector types through the aliases in `include/cuda_utils.h` (`Float4`,
+`Double4`, `Int2`, and so on) and build them with its `Make` functions
+(`MakeDouble3()`), not with CUDA's own names. With CUDA 13, `Double4` and
+`LongLong4` are the 16-byte-aligned types that replace the deprecated `double4`
+and `longlong4`.
 
 ## Documentation
 

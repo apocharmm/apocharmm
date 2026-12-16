@@ -50,10 +50,10 @@ void ForceManagerComposite::addForceManager(std::shared_ptr<ForceManager> fm) {
 
   // add xyzq as well
   // we only need the charges but it is available only along with xyz
-  std::vector<float4> coords(numAtoms);
+  std::vector<Float4> coords(numAtoms);
   const std::vector<double> &charges = fm->getPsf()->getCharges();
   for (int i = 0; i < numAtoms; i++)
-    coords[i] = make_float4(0.0f, 0.0f, 0.0f, static_cast<float>(charges[i]));
+    coords[i] = MakeFloat4(0.0f, 0.0f, 0.0f, static_cast<float>(charges[i]));
 
   // auto tmpxyzq = std::make_shared<XYZQ>();
   // tmpxyzq->set_ncoord(numAtoms);
@@ -303,14 +303,14 @@ void ForceManagerComposite::initialize(void) {
   return;
 }
 
-void ForceManagerComposite::resetNeighborList(const float4 *xyzq) {
+void ForceManagerComposite::resetNeighborList(const Float4 *xyzq) {
   for (auto child : m_Children)
     child->resetNeighborList(xyzq);
   return;
 }
 
 CudaContainer<double>
-ForceManagerComposite::computeAllChildrenPotentialEnergy(const float4 *xyzq) {
+ForceManagerComposite::computeAllChildrenPotentialEnergy(const Float4 *xyzq) {
   // Compute potential energy for each child
   for (std::size_t i = 0; i < m_Children.size(); i++) {
     m_Children[i]->calcForce(xyzq, false, true, false);
@@ -333,8 +333,8 @@ ForceManagerComposite::computeAllChildrenPotentialEnergy(const float4 *xyzq) {
 }
 
 // Given two XYZ pointers, copies coordinates from "src" to "dest"
-__global__ static void copyXYZKernel(float4 *__restrict__ dest,
-                                     const float4 *__restrict__ src,
+__global__ static void copyXYZKernel(Float4 *__restrict__ dest,
+                                     const Float4 *__restrict__ src,
                                      const int numAtoms) {
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -348,7 +348,7 @@ __global__ static void copyXYZKernel(float4 *__restrict__ dest,
   return;
 }
 
-void ForceManagerComposite::calcForce(const float4 *xyzq, const bool reset,
+void ForceManagerComposite::calcForce(const Float4 *xyzq, const bool reset,
                                       const bool calcEnergy,
                                       const bool calcVirial) {
   const int numChildren = static_cast<int>(m_Children.size());

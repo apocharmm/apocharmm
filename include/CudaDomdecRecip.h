@@ -20,7 +20,7 @@
 // class CudaDomdecRecip : public DomdecRecip {
 class CudaDomdecRecip  {
    private:
-    CudaPMERecip<int, float, float2> PMErecip;
+    CudaPMERecip<int, float, Float2> PMErecip;
     int nfftx, nffty, nfftz;
     int order;
     double kappa;
@@ -35,7 +35,7 @@ class CudaDomdecRecip  {
     // Energy and virial
     CudaEnergyVirial& energyVirial;
 
-    void solvePoisson(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void solvePoisson(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
                       const int ncoord, const bool calc_energy, const bool calc_virial, double* recip) {
         for (int i = 0; i < 9; i++) recip[i] = 0.0;
         recip[0] = inv_boxx;
@@ -47,7 +47,7 @@ class CudaDomdecRecip  {
         PMErecip.c2r_fft();
     }
 
-    void solvePoissonBlock(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void solvePoissonBlock(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
                            const int ncoord, const bool calc_energy, const bool calc_virial, const float* bixlam,
                            const int* blockIndexes, double* recip) {
         for (int i = 0; i < 9; i++) recip[i] = 0.0;
@@ -94,7 +94,7 @@ class CudaDomdecRecip  {
     //
     // Strided add into Force<long long int>
     //
-    void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
               const int ncoord, const bool calc_energy, const bool calc_virial, Force<long long int>& force) {
         double recip[9];
         solvePoisson(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy, calc_virial, recip);
@@ -105,7 +105,7 @@ class CudaDomdecRecip  {
     //
     // Strided store into Force<float>
     //
-    void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
               const int ncoord, const bool calc_energy, const bool calc_virial, Force<float>& force) {
         double recip[9];
         solvePoisson(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy, calc_virial, recip);
@@ -117,8 +117,8 @@ class CudaDomdecRecip  {
     //
     // Non-strided store info XYZQ
     //
-    void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
-              const int ncoord, const bool calc_energy, const bool calc_virial, float3* force) {
+    void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
+              const int ncoord, const bool calc_energy, const bool calc_virial, Float3* force) {
         double recip[9];
         solvePoisson(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy, calc_virial, recip);
         PMErecip.gather_force(coord, ncoord, recip, 1, force);
@@ -128,7 +128,7 @@ class CudaDomdecRecip  {
     // begin block calc
 
     // Strided add into Force<long long int>
-    void calc_block(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void calc_block(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
                     const int ncoord, const float* bixlam, const bool calc_energy, const bool calc_virial,
                     Force<long long int>& force, double* biflam,  // outputs
                     const int* blockIndexes) {
@@ -142,7 +142,7 @@ class CudaDomdecRecip  {
     }
 
     // Strided store into Force<float>
-    void calc_block(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void calc_block(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
                     const int ncoord, const float* bixlam, const bool calc_energy, const bool calc_virial,
                     Force<float>& force, double* biflam,  // outputs
                     const int* blockIndexes) {
@@ -156,9 +156,9 @@ class CudaDomdecRecip  {
     }
 
     // Non-strided store info XYZQ
-    void calc_block(const double inv_boxx, const double inv_boxy, const double inv_boxz, const float4* coord,
+    void calc_block(const double inv_boxx, const double inv_boxy, const double inv_boxz, const Float4* coord,
                     const int ncoord, const float* bixlam, const bool calc_energy, const bool calc_virial,
-                    float3* force, double* biflam,  // outputs
+                    Float3* force, double* biflam,  // outputs
                     const int* blockIndexes) {
         double recip[9];
         solvePoissonBlock(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy, calc_virial, bixlam, blockIndexes,
@@ -190,7 +190,7 @@ class CudaDomdecRecip  {
       boxDimensions = dim;
     }
 
-    void calc_force(const float4* xyzq){
+    void calc_force(const Float4* xyzq){
       set_stream(*recipStream);
       calc(1.0/boxDimensions[0] , 1.0/boxDimensions[1], 1.0/boxDimensions[2], xyzq, numAtoms, true, true, *forceVal );
       cudaCheck(cudaDeviceSynchronize()); 

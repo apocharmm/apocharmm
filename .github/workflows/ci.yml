@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: CUDA ${{ matrix.toolkit.version }} ${{ matrix.build-type }}
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolkit:
+          - version: "12.8"
+            package-suffix: "12-8"
+          - version: "13.2"
+            package-suffix: "13-2"
+        build-type:
+          - Release
+          - Debug
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Install CUDA ${{ matrix.toolkit.version }}
+        run: |
+          wget --quiet https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg --install cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            cuda-nvcc-${{ matrix.toolkit.package-suffix }} \
+            cuda-cudart-dev-${{ matrix.toolkit.package-suffix }} \
+            cuda-driver-dev-${{ matrix.toolkit.package-suffix }} \
+            cuda-cccl-${{ matrix.toolkit.package-suffix }} \
+            cuda-nvtx-${{ matrix.toolkit.package-suffix }} \
+            libcufft-dev-${{ matrix.toolkit.package-suffix }} \
+            libcurand-dev-${{ matrix.toolkit.package-suffix }}
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build-type }} \
+            -DCMAKE_C_COMPILER=gcc-14 \
+            -DCMAKE_CXX_COMPILER=g++-14 \
+            -DCMAKE_CUDA_HOST_COMPILER=g++-14 \
+            -DCMAKE_CUDA_COMPILER=/usr/local/cuda-${{ matrix.toolkit.version }}/bin/nvcc
+
+      - name: Build
+        run: cmake --build build --parallel "$(nproc)"
+
+  python:
+    name: Python syntax
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Compile every Python file
+        run: find python test/pytest examples -name "*.py" -exec python -m py_compile {} +

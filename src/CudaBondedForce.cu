@@ -84,7 +84,7 @@ __forceinline__ __device__ double sqrt_template(const T x) {
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __device__ void calc_bond_force_device(
     const int pos, const bondlist_t *__restrict__ bondlist,
-    const float2 *__restrict__ bondcoef, const float4 *__restrict__ xyzq,
+    const Float2 *__restrict__ bondcoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double &epot, Virial_t *__restrict__ virial) {
   int ii = bondlist[pos].i;
@@ -96,8 +96,8 @@ __device__ void calc_bond_force_device(
   CT shx, shy, shz;
   calc_box_shift<CT>(ish, boxx, boxy, boxz, shx, shy, shz);
 
-  float4 xyzqi = xyzq[ii];
-  float4 xyzqj = xyzq[jj];
+  Float4 xyzqi = xyzq[ii];
+  Float4 xyzqj = xyzq[jj];
 
   CT dx = xyzqi.x + shx - xyzqj.x;
   CT dy = xyzqi.y + shy - xyzqj.y;
@@ -105,7 +105,7 @@ __device__ void calc_bond_force_device(
 
   CT r = sqrt_template<CT>(dx * dx + dy * dy + dz * dz);
 
-  float2 bondcoef_val = bondcoef[ic];
+  Float2 bondcoef_val = bondcoef[ic];
   CT db = r - (CT)bondcoef_val.x;
   CT fij = db * (CT)bondcoef_val.y;
 
@@ -152,7 +152,7 @@ __device__ void calc_bond_force_device(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __global__ void calc_bond_force_kernel(
     const int nbondlist, const bondlist_t *__restrict__ bondlist,
-    const float2 *__restrict__ bondcoef, const float4 *__restrict__ xyzq,
+    const Float2 *__restrict__ bondcoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double *__restrict__ energy_bond,
     Virial_t *__restrict__ virial) {
@@ -191,7 +191,7 @@ __global__ void calc_bond_force_kernel(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __global__ void calc_ureyb_force_kernel(
     const int nureyblist, const bondlist_t *__restrict__ ureyblist,
-    const float2 *__restrict__ ureybcoef, const float4 *__restrict__ xyzq,
+    const Float2 *__restrict__ ureybcoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double *__restrict__ energy_ureyb,
     Virial_t *__restrict__ virial) {
@@ -222,7 +222,7 @@ __global__ void calc_ureyb_force_kernel(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __device__ void calc_angle_force_device(
     const int pos, const anglelist_t *__restrict__ anglelist,
-    const float2 *__restrict__ anglecoef, const float4 *__restrict__ xyzq,
+    const Float2 *__restrict__ anglecoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double &epot, Virial_t *__restrict__ virial) {
   int ii = anglelist[pos].i;
@@ -264,7 +264,7 @@ __device__ void calc_angle_force_device(
 
   // anglecoef.x = ctb
   // anglecoef.y = ctc
-  float2 anglecoef_val = anglecoef[ic];
+  Float2 anglecoef_val = anglecoef[ic];
   // printf("%d %d %d %d %f %f\n", pos, ii, jj, kk, anglecoef_val.x*57.295,
   // anglecoef_val.y);
 
@@ -346,7 +346,7 @@ __device__ void calc_angle_force_device(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __global__ void calc_angle_force_kernel(
     const int nanglelist, const anglelist_t *__restrict__ anglelist,
-    const float2 *__restrict__ anglecoef, const float4 *__restrict__ xyzq,
+    const Float2 *__restrict__ anglecoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double *__restrict__ energy_angle,
     Virial_t *__restrict__ virial) {
@@ -384,7 +384,7 @@ __global__ void calc_angle_force_kernel(
 // Out: df, e
 //
 template <typename T, bool calc_energy>
-__forceinline__ __device__ void dihe_pot(const float4 *dihecoef,
+__forceinline__ __device__ void dihe_pot(const Float4 *dihecoef,
                                          const int ic_in, const T st,
                                          const T ct, T &df, double &e) {
   df = (T)0;
@@ -394,7 +394,7 @@ __forceinline__ __device__ void dihe_pot(const float4 *dihecoef,
 
   bool lrep = true;
   while (lrep) {
-    float4 dihecoef_val = dihecoef[ic];
+    Float4 dihecoef_val = dihecoef[ic];
     // printf("%d %d %.2f %.1f %.1f\n", threadIdx.x,
     // dihecoef_val.x,dihecoef_val.y ,dihecoef_val.z,   dihecoef_val.w );
 
@@ -442,14 +442,14 @@ __forceinline__ __device__ void dihe_pot(const float4 *dihecoef,
 // Out: df, e
 //
 template <typename T, bool calc_energy>
-__forceinline__ __device__ void imdihe_pot(const float4 *dihecoef,
+__forceinline__ __device__ void imdihe_pot(const Float4 *dihecoef,
                                            const int ic_in, const T st,
                                            const T ct, T &df, double &e) {
   df = (T)0;
   if (calc_energy)
     e = 0.0;
 
-  float4 dihecoef_val = dihecoef[ic_in];
+  Float4 dihecoef_val = dihecoef[ic_in];
 
   if ((int)dihecoef_val.x != 0) {
     int ic = ic_in;
@@ -594,7 +594,7 @@ template <typename AT, typename CT, bool q_dihe, bool calc_energy,
           bool calc_virial>
 __device__ void calc_dihe_force_device(
     const int pos, const dihelist_t *__restrict__ dihelist,
-    const float4 *__restrict__ dihecoef, const float4 *__restrict__ xyzq,
+    const Float4 *__restrict__ dihecoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double &epot, Virial_t *__restrict__ virial) {
   int ii = dihelist[pos].i;
@@ -771,7 +771,7 @@ __device__ void calc_dihe_force_device(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __global__ void calc_dihe_force_kernel(
     const int ndihelist, const dihelist_t *__restrict__ dihelist,
-    const float4 *__restrict__ dihecoef, const float4 *__restrict__ xyzq,
+    const Float4 *__restrict__ dihecoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double *__restrict__ energy_dihe,
     Virial_t *__restrict__ virial) {
@@ -812,7 +812,7 @@ __global__ void calc_dihe_force_kernel(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __global__ void calc_imdihe_force_kernel(
     const int nimdihelist, const dihelist_t *__restrict__ imdihelist,
-    const float4 *__restrict__ imdihecoef, const float4 *__restrict__ xyzq,
+    const Float4 *__restrict__ imdihecoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double *__restrict__ energy_imdihe,
     Virial_t *__restrict__ virial) {
@@ -842,7 +842,7 @@ __global__ void calc_imdihe_force_kernel(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __device__ void calc_cmap_force_device(
     const int pos, const cmaplist_t *__restrict__ cmaplist,
-    const float *__restrict__ cmapcoef, const float4 *__restrict__ xyzq,
+    const float *__restrict__ cmapcoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double &epot, Virial_t *__restrict__ virial) {
 
@@ -1138,7 +1138,7 @@ __device__ void calc_cmap_force_device(
 template <typename AT, typename CT, bool calc_energy, bool calc_virial>
 __global__ void calc_cmap_force_kernel(
     const int ncmaplist, const cmaplist_t *__restrict__ cmaplist,
-    const float *__restrict__ cmapcoef, const float4 *__restrict__ xyzq,
+    const float *__restrict__ cmapcoef, const Float4 *__restrict__ xyzq,
     const int stride, const CT boxx, const CT boxy, const CT boxz,
     AT *__restrict__ force, double *__restrict__ energy_cmap,
     Virial_t *__restrict__ virial) {
@@ -1227,21 +1227,21 @@ d_setup.nbondlist,
 template <typename AT, typename CT, bool calc_virial>
 __global__ void calc_all_forces_kernel(
     const int nbondlist, const bondlist_t *__restrict__ bondlist,
-    const float2 *__restrict__ bondcoef,
+    const Float2 *__restrict__ bondcoef,
 
     const int nureyblist, const bondlist_t *__restrict__ ureyblist,
-    const float2 *__restrict__ ureybcoef,
+    const Float2 *__restrict__ ureybcoef,
 
     const int nanglelist, const anglelist_t *__restrict__ anglelist,
-    const float2 *__restrict__ anglecoef,
+    const Float2 *__restrict__ anglecoef,
 
     const int ndihelist, const dihelist_t *__restrict__ dihelist,
-    const float4 *__restrict__ dihecoef,
+    const Float4 *__restrict__ dihecoef,
 
     const int nimdihelist, const dihelist_t *__restrict__ imdihelist,
-    const float4 *__restrict__ imdihecoef,
+    const Float4 *__restrict__ imdihecoef,
 
-    const float4 *__restrict__ xyzq, const int stride, const CT boxx,
+    const Float4 *__restrict__ xyzq, const int stride, const CT boxx,
     const CT boxy, const CT boxz, AT *__restrict__ force,
     Virial_t *__restrict__ virial) {
   int pos = threadIdx.x + blockIdx.x * blockDim.x;
@@ -1282,8 +1282,8 @@ __device__ void setup_bondlist_kernel(const int i,
                                       const int *__restrict__ bond_tbl,
                                       const bond_t *__restrict__ bond,
                                       bondlist_t *__restrict__ bondlist,
-                                      const float4 *__restrict__ xyzq,
-                                      const float3 half_box,
+                                      const Float4 *__restrict__ xyzq,
+                                      const Float3 half_box,
                                       const int *__restrict__ glo2loc_ind) {
   int j = bond_tbl[i];
   bond_t bondv = bond[j];
@@ -1291,8 +1291,8 @@ __device__ void setup_bondlist_kernel(const int i,
   bondlistv.i = glo2loc_ind[bondv.i];
   bondlistv.j = glo2loc_ind[bondv.j];
   bondlistv.itype = bondv.itype;
-  float4 xyzq_i = xyzq[bondlistv.i];
-  float4 xyzq_j = xyzq[bondlistv.j];
+  Float4 xyzq_i = xyzq[bondlistv.i];
+  Float4 xyzq_j = xyzq[bondlistv.j];
   bondlistv.ishift = calc_ishift(xyzq_i, xyzq_j, half_box);
   bondlist[i] = bondlistv;
 }
@@ -1301,8 +1301,8 @@ __device__ void setup_anglelist_kernel(const int i,
                                        const int *__restrict__ angle_tbl,
                                        const angle_t *__restrict__ angle,
                                        anglelist_t *__restrict__ anglelist,
-                                       const float4 *__restrict__ xyzq,
-                                       const float3 half_box,
+                                       const Float4 *__restrict__ xyzq,
+                                       const Float3 half_box,
                                        const int *__restrict__ glo2loc_ind) {
   int j = angle_tbl[i];
   angle_t anglev = angle[j];
@@ -1311,9 +1311,9 @@ __device__ void setup_anglelist_kernel(const int i,
   anglelistv.j = glo2loc_ind[anglev.j];
   anglelistv.k = glo2loc_ind[anglev.k];
   anglelistv.itype = anglev.itype;
-  float4 xyzq_i = xyzq[anglelistv.i];
-  float4 xyzq_j = xyzq[anglelistv.j];
-  float4 xyzq_k = xyzq[anglelistv.k];
+  Float4 xyzq_i = xyzq[anglelistv.i];
+  Float4 xyzq_j = xyzq[anglelistv.j];
+  Float4 xyzq_k = xyzq[anglelistv.k];
   anglelistv.ishift1 = calc_ishift(xyzq_i, xyzq_j, half_box);
   anglelistv.ishift2 = calc_ishift(xyzq_k, xyzq_j, half_box);
   anglelist[i] = anglelistv;
@@ -1323,8 +1323,8 @@ __device__ void setup_dihelist_kernel(const int i,
                                       const int *__restrict__ dihe_tbl,
                                       const dihe_t *__restrict__ dihe,
                                       dihelist_t *__restrict__ dihelist,
-                                      const float4 *__restrict__ xyzq,
-                                      const float3 half_box,
+                                      const Float4 *__restrict__ xyzq,
+                                      const Float3 half_box,
                                       const int *__restrict__ glo2loc_ind) {
   int j = dihe_tbl[i];
   dihe_t dihev = dihe[j];
@@ -1334,10 +1334,10 @@ __device__ void setup_dihelist_kernel(const int i,
   dihelistv.k = glo2loc_ind[dihev.k];
   dihelistv.l = glo2loc_ind[dihev.l];
   dihelistv.itype = dihev.itype;
-  float4 xyzq_i = xyzq[dihelistv.i];
-  float4 xyzq_j = xyzq[dihelistv.j];
-  float4 xyzq_k = xyzq[dihelistv.k];
-  float4 xyzq_l = xyzq[dihelistv.l];
+  Float4 xyzq_i = xyzq[dihelistv.i];
+  Float4 xyzq_j = xyzq[dihelistv.j];
+  Float4 xyzq_k = xyzq[dihelistv.k];
+  Float4 xyzq_l = xyzq[dihelistv.l];
   dihelistv.ishift1 = calc_ishift(xyzq_i, xyzq_k, half_box);
   dihelistv.ishift2 = calc_ishift(xyzq_j, xyzq_k, half_box);
   dihelistv.ishift3 = calc_ishift(xyzq_l, xyzq_k, half_box);
@@ -1348,8 +1348,8 @@ __device__ void setup_cmaplist_kernel(const int i,
                                       const int *__restrict__ cmap_tbl,
                                       const cmap_t *__restrict__ cmap,
                                       cmaplist_t *__restrict__ cmaplist,
-                                      const float4 *__restrict__ xyzq,
-                                      const float3 half_box,
+                                      const Float4 *__restrict__ xyzq,
+                                      const Float3 half_box,
                                       const int *__restrict__ glo2loc_ind) {
   int j = cmap_tbl[i];
   cmap_t cmapv = cmap[j];
@@ -1363,14 +1363,14 @@ __device__ void setup_cmaplist_kernel(const int i,
   cmaplistv.k2 = glo2loc_ind[cmapv.k2];
   cmaplistv.l2 = glo2loc_ind[cmapv.l2];
   cmaplistv.itype = cmapv.itype;
-  float4 xyzq_i1 = xyzq[cmaplistv.i1];
-  float4 xyzq_j1 = xyzq[cmaplistv.j1];
-  float4 xyzq_k1 = xyzq[cmaplistv.k1];
-  float4 xyzq_l1 = xyzq[cmaplistv.l1];
-  float4 xyzq_i2 = xyzq[cmaplistv.i2];
-  float4 xyzq_j2 = xyzq[cmaplistv.j2];
-  float4 xyzq_k2 = xyzq[cmaplistv.k2];
-  float4 xyzq_l2 = xyzq[cmaplistv.l2];
+  Float4 xyzq_i1 = xyzq[cmaplistv.i1];
+  Float4 xyzq_j1 = xyzq[cmaplistv.j1];
+  Float4 xyzq_k1 = xyzq[cmaplistv.k1];
+  Float4 xyzq_l1 = xyzq[cmaplistv.l1];
+  Float4 xyzq_i2 = xyzq[cmaplistv.i2];
+  Float4 xyzq_j2 = xyzq[cmaplistv.j2];
+  Float4 xyzq_k2 = xyzq[cmaplistv.k2];
+  Float4 xyzq_l2 = xyzq[cmaplistv.l2];
   // JM260901: We can probably get away with less ishift calculations
   cmaplistv.ishift1 = calc_ishift(xyzq_i1, xyzq_k1, half_box);
   cmaplistv.ishift2 = calc_ishift(xyzq_j1, xyzq_k1, half_box);
@@ -1394,7 +1394,7 @@ __global__ void setup_list_kernel(
     const dihe_t *__restrict__ imdihe, dihelist_t *__restrict__ imdihelist,
     const int ncmap_tbl, const int *__restrict__ cmap_tbl,
     const cmap_t *__restrict__ cmap, cmaplist_t *__restrict__ cmaplist,
-    const float4 *__restrict__ xyzq, const float3 half_box,
+    const Float4 *__restrict__ xyzq, const Float3 half_box,
     const int *__restrict__ glo2loc_ind) {
   int pos = threadIdx.x + blockIdx.x * blockDim.x;
 
@@ -1621,19 +1621,19 @@ CudaBondedForce<AT, CT>::CudaBondedForce(CudaBondedForce &&other)
 template <typename AT, typename CT>
 CudaBondedForce<AT, CT>::~CudaBondedForce() noexcept {
   deallocate_noexcept<bondlist_t>(&bondlist);
-  deallocate_noexcept<float2>(&bondcoef);
+  deallocate_noexcept<Float2>(&bondcoef);
 
   deallocate_noexcept<bondlist_t>(&ureyblist);
-  deallocate_noexcept<float2>(&ureybcoef);
+  deallocate_noexcept<Float2>(&ureybcoef);
 
   deallocate_noexcept<anglelist_t>(&anglelist);
-  deallocate_noexcept<float2>(&anglecoef);
+  deallocate_noexcept<Float2>(&anglecoef);
 
   deallocate_noexcept<dihelist_t>(&dihelist);
-  deallocate_noexcept<float4>(&dihecoef);
+  deallocate_noexcept<Float4>(&dihecoef);
 
   deallocate_noexcept<dihelist_t>(&imdihelist);
-  deallocate_noexcept<float4>(&imdihecoef);
+  deallocate_noexcept<Float4>(&imdihecoef);
 
   deallocate_noexcept<cmaplist_t>(&cmaplist);
   deallocate_noexcept<float>(&cmapcoef);
@@ -1656,57 +1656,57 @@ void CudaBondedForce<AT, CT>::setup_coef(
   ncmapcoef = size[5];
   size_t pos = 0;
   if (nbondcoef > 0) {
-    float2 *h_bondcoef;
-    h_bondcoef = (float2 *)malloc(nbondcoef * sizeof(float2));
+    Float2 *h_bondcoef;
+    h_bondcoef = (Float2 *)malloc(nbondcoef * sizeof(Float2));
     for (int i = 0; i < nbondcoef; ++i) {
-      float2 elem;
+      Float2 elem;
       elem.x = val[i][0];
       elem.y = val[i][1];
       h_bondcoef[i] = elem;
     }
-    reallocate<float2>(&bondcoef, &bondcoef_len, nbondcoef, 1.2f);
-    copy_HtoD<float2>(h_bondcoef, bondcoef, nbondcoef);
+    reallocate<Float2>(&bondcoef, &bondcoef_len, nbondcoef, 1.2f);
+    copy_HtoD<Float2>(h_bondcoef, bondcoef, nbondcoef);
     pos += nbondcoef;
     free(h_bondcoef);
   }
 
   if (nureybcoef > 0) {
-    std::vector<float2> h_ureybcoef(nureybcoef);
+    std::vector<Float2> h_ureybcoef(nureybcoef);
     for (int i = 0; i < nureybcoef; i++)
-      h_ureybcoef[i] = make_float2(val[pos + i][0], val[pos + i][1]);
-    reallocate<float2>(&ureybcoef, &ureybcoef_len, nureybcoef, 1.2f);
-    copy_HtoD<float2>(h_ureybcoef.data(), ureybcoef, nureybcoef);
+      h_ureybcoef[i] = MakeFloat2(val[pos + i][0], val[pos + i][1]);
+    reallocate<Float2>(&ureybcoef, &ureybcoef_len, nureybcoef, 1.2f);
+    copy_HtoD<Float2>(h_ureybcoef.data(), ureybcoef, nureybcoef);
     pos += nureybcoef;
   }
 
   if (nanglecoef > 0) {
-    std::vector<float2> h_anglecoef(nanglecoef);
+    std::vector<Float2> h_anglecoef(nanglecoef);
     for (int i = 0; i < nanglecoef; i++)
-      h_anglecoef[i] = make_float2(val[pos + i][0], val[pos + i][1]);
-    reallocate<float2>(&anglecoef, &anglecoef_len, nanglecoef, 1.2f);
-    copy_HtoD<float2>(h_anglecoef.data(), anglecoef, nanglecoef);
+      h_anglecoef[i] = MakeFloat2(val[pos + i][0], val[pos + i][1]);
+    reallocate<Float2>(&anglecoef, &anglecoef_len, nanglecoef, 1.2f);
+    copy_HtoD<Float2>(h_anglecoef.data(), anglecoef, nanglecoef);
     pos += nanglecoef;
   }
 
   if (ndihecoef > 0) {
-    std::vector<float4> h_dihecoef(ndihecoef);
+    std::vector<Float4> h_dihecoef(ndihecoef);
     for (int i = 0; i < ndihecoef; ++i) {
-      h_dihecoef[i] = make_float4(val[pos + i][0], val[pos + i][1],
+      h_dihecoef[i] = MakeFloat4(val[pos + i][0], val[pos + i][1],
                                   val[pos + i][2], val[pos + i][3]);
     }
-    reallocate<float4>(&dihecoef, &dihecoef_len, ndihecoef, 1.2f);
-    copy_HtoD<float4>(h_dihecoef.data(), dihecoef, ndihecoef);
+    reallocate<Float4>(&dihecoef, &dihecoef_len, ndihecoef, 1.2f);
+    copy_HtoD<Float4>(h_dihecoef.data(), dihecoef, ndihecoef);
     pos += ndihecoef;
   }
 
   if (nimdihecoef > 0) {
-    std::vector<float4> h_imdihecoef(nimdihecoef);
+    std::vector<Float4> h_imdihecoef(nimdihecoef);
     for (int i = 0; i < nimdihecoef; i++) {
-      h_imdihecoef[i] = make_float4(val[pos + i][0], val[pos + i][1],
+      h_imdihecoef[i] = MakeFloat4(val[pos + i][0], val[pos + i][1],
                                     val[pos + i][2], val[pos + i][3]);
     }
-    reallocate<float4>(&imdihecoef, &imdihecoef_len, nimdihecoef, 1.2f);
-    copy_HtoD<float4>(h_imdihecoef.data(), imdihecoef, nimdihecoef);
+    reallocate<Float4>(&imdihecoef, &imdihecoef_len, nimdihecoef, 1.2f);
+    copy_HtoD<Float4>(h_imdihecoef.data(), imdihecoef, nimdihecoef);
     pos += nimdihecoef;
   }
 
@@ -1728,40 +1728,40 @@ void CudaBondedForce<AT, CT>::setup_coef(
 //
 template <typename AT, typename CT>
 void CudaBondedForce<AT, CT>::setup_coef(
-    const int nbondcoef, const float2 *h_bondcoef, const int nureybcoef,
-    const float2 *h_ureybcoef, const int nanglecoef, const float2 *h_anglecoef,
-    const int ndihecoef, const float4 *h_dihecoef, const int nimdihecoef,
-    const float4 *h_imdihecoef, const int ncmapcoef, const float *h_cmapcoef) {
+    const int nbondcoef, const Float2 *h_bondcoef, const int nureybcoef,
+    const Float2 *h_ureybcoef, const int nanglecoef, const Float2 *h_anglecoef,
+    const int ndihecoef, const Float4 *h_dihecoef, const int nimdihecoef,
+    const Float4 *h_imdihecoef, const int ncmapcoef, const float *h_cmapcoef) {
   assert((nureybcoef == 0) || (nureybcoef > 0 && nureybcoef == nanglecoef));
 
   this->nbondcoef = nbondcoef;
   if (nbondcoef > 0) {
-    reallocate<float2>(&bondcoef, &bondcoef_len, nbondcoef, 1.2f);
-    copy_HtoD<float2>(h_bondcoef, bondcoef, nbondcoef);
+    reallocate<Float2>(&bondcoef, &bondcoef_len, nbondcoef, 1.2f);
+    copy_HtoD<Float2>(h_bondcoef, bondcoef, nbondcoef);
   }
 
   this->nureybcoef = nureybcoef;
   if (nureybcoef > 0) {
-    reallocate<float2>(&ureybcoef, &ureybcoef_len, nureybcoef, 1.2f);
-    copy_HtoD<float2>(h_ureybcoef, ureybcoef, nureybcoef);
+    reallocate<Float2>(&ureybcoef, &ureybcoef_len, nureybcoef, 1.2f);
+    copy_HtoD<Float2>(h_ureybcoef, ureybcoef, nureybcoef);
   }
 
   this->nanglecoef = nanglecoef;
   if (nanglecoef > 0) {
-    reallocate<float2>(&anglecoef, &anglecoef_len, nanglecoef, 1.2f);
-    copy_HtoD<float2>(h_anglecoef, anglecoef, nanglecoef);
+    reallocate<Float2>(&anglecoef, &anglecoef_len, nanglecoef, 1.2f);
+    copy_HtoD<Float2>(h_anglecoef, anglecoef, nanglecoef);
   }
 
   this->ndihecoef = ndihecoef;
   if (ndihecoef > 0) {
-    reallocate<float4>(&dihecoef, &dihecoef_len, ndihecoef, 1.2f);
-    copy_HtoD<float4>(h_dihecoef, dihecoef, ndihecoef);
+    reallocate<Float4>(&dihecoef, &dihecoef_len, ndihecoef, 1.2f);
+    copy_HtoD<Float4>(h_dihecoef, dihecoef, ndihecoef);
   }
 
   this->nimdihecoef = nimdihecoef;
   if (nimdihecoef > 0) {
-    reallocate<float4>(&imdihecoef, &imdihecoef_len, nimdihecoef, 1.2f);
-    copy_HtoD<float4>(h_imdihecoef, imdihecoef, nimdihecoef);
+    reallocate<Float4>(&imdihecoef, &imdihecoef_len, nimdihecoef, 1.2f);
+    copy_HtoD<Float4>(h_imdihecoef, imdihecoef, nimdihecoef);
   }
 
   this->ncmapcoef = ncmapcoef;
@@ -1945,7 +1945,7 @@ void CudaBondedForce<AT, CT>::setup_list(
 //
 template <typename AT, typename CT>
 void CudaBondedForce<AT, CT>::setup_list(
-    const float4 *xyzq, const CT boxx, const CT boxy, const CT boxz,
+    const Float4 *xyzq, const CT boxx, const CT boxy, const CT boxz,
     const int *glo2loc_ind, const int nbond_tbl, const int *bond_tbl,
     const bond_t *bond, const int nureyb_tbl, const int *ureyb_tbl,
     const bond_t *ureyb, const int nangle_tbl, const int *angle_tbl,
@@ -1977,7 +1977,7 @@ void CudaBondedForce<AT, CT>::setup_list(
   if (ncmaplist > 0)
     reallocate<cmaplist_t>(&cmaplist, &cmaplist_len, ncmaplist, 1.2f);
 
-  float3 half_box;
+  Float3 half_box;
   half_box.x = boxx * 0.5f;
   half_box.y = boxy * 0.5f;
   half_box.z = boxz * 0.5f;
@@ -2035,7 +2035,7 @@ template <typename AT, typename CT> void CudaBondedForce<AT, CT>::clear(void) {
 //
 template <typename AT, typename CT>
 void CudaBondedForce<AT, CT>::calc_force(
-    const float4 *xyzq, const CT boxx, const CT boxy, const CT boxz,
+    const Float4 *xyzq, const CT boxx, const CT boxy, const CT boxz,
     const bool calc_energy, const bool calc_virial, const int stride, AT *force,
     const bool calc_bond, const bool calc_ureyb, const bool calc_angle,
     const bool calc_dihe, const bool calc_imdihe, const bool calc_cmap,
@@ -2233,7 +2233,7 @@ void CudaBondedForce<AT, CT>::setStream(
 }
 
 template <typename AT, typename CT>
-void CudaBondedForce<AT, CT>::calc_force(const float4 *xyzq, bool calcEnergy,
+void CudaBondedForce<AT, CT>::calc_force(const Float4 *xyzq, bool calcEnergy,
                                          bool calcVirial) {
 
   calc_force(xyzq, boxDimensions[0], boxDimensions[1], boxDimensions[2],

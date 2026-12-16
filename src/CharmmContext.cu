@@ -285,17 +285,17 @@ void CharmmContext::setNumAtoms(const int numAtoms) {
 
   if (m_CoordinatesChargesSP.size() != static_cast<std::size_t>(numAtoms)) {
     m_CoordinatesChargesSP.resize(numAtoms);
-    m_CoordinatesChargesSP.setToValue(make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    m_CoordinatesChargesSP.setToValue(MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   }
 
   if (m_CoordinatesChargesDP.size() != static_cast<std::size_t>(numAtoms)) {
     m_CoordinatesChargesDP.resize(numAtoms);
-    m_CoordinatesChargesDP.setToValue(make_double4(0.0, 0.0, 0.0, 0.0));
+    m_CoordinatesChargesDP.setToValue(MakeDouble4(0.0, 0.0, 0.0, 0.0));
   }
 
   if (m_VelocitiesInverseMasses.size() != static_cast<std::size_t>(numAtoms)) {
     m_VelocitiesInverseMasses.resize(numAtoms);
-    m_VelocitiesInverseMasses.setToValue(make_double4(0.0, 0.0, 0.0, 0.0));
+    m_VelocitiesInverseMasses.setToValue(MakeDouble4(0.0, 0.0, 0.0, 0.0));
   }
 
   // A new atom count frees every atom.
@@ -310,7 +310,7 @@ void CharmmContext::setNumAtoms(const int numAtoms) {
 }
 
 void CharmmContext::setCoordinatesCharges(
-    const std::vector<double4> &coordinatesCharges) {
+    const std::vector<Double4> &coordinatesCharges) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
   APOCHARMM_REQUIRE(
@@ -336,9 +336,9 @@ void CharmmContext::setCoordinatesCharges(
   }
 
   for (int i = 0; i < m_NumAtoms; i++) {
-    const double4 &xyzq = coordinatesCharges[i];
+    const Double4 &xyzq = coordinatesCharges[i];
     m_CoordinatesChargesSP[i] =
-        make_float4(static_cast<float>(xyzq.x), static_cast<float>(xyzq.y),
+        MakeFloat4(static_cast<float>(xyzq.x), static_cast<float>(xyzq.y),
                     static_cast<float>(xyzq.z), static_cast<float>(xyzq.w));
     m_CoordinatesChargesDP[i] = xyzq;
   }
@@ -367,7 +367,7 @@ void CharmmContext::setCoordinatesCharges(
     const std::vector<std::vector<double>> &coordinatesCharges) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
-  std::vector<double4> coordsCharges;
+  std::vector<Double4> coordsCharges;
   coordsCharges.reserve(coordinatesCharges.size());
 
   for (const std::vector<double> &xyzq : coordinatesCharges) {
@@ -375,7 +375,7 @@ void CharmmContext::setCoordinatesCharges(
         xyzq.size() == 4, ApoCharmmErrorCode::InvalidArgument,
         "Each coordinate and charge entry must contain exactly 4 values");
 
-    coordsCharges.push_back(make_double4(xyzq[0], xyzq[1], xyzq[2], xyzq[3]));
+    coordsCharges.push_back(MakeDouble4(xyzq[0], xyzq[1], xyzq[2], xyzq[3]));
   }
 
   this->setCoordinatesCharges(coordsCharges);
@@ -393,10 +393,10 @@ void CharmmContext::setCoordinatesCharges(
           std::to_string(coordinatesCharges.size()));
 
   const std::size_t natom = coordinatesCharges.size() / 4;
-  std::vector<double4> coordsCharges(natom);
+  std::vector<Double4> coordsCharges(natom);
 
   for (std::size_t i = 0; i < natom; i++) {
-    coordsCharges[i] = make_double4(
+    coordsCharges[i] = MakeDouble4(
         coordinatesCharges[i * 4 + 0], coordinatesCharges[i * 4 + 1],
         coordinatesCharges[i * 4 + 2], coordinatesCharges[i * 4 + 3]);
   }
@@ -406,7 +406,7 @@ void CharmmContext::setCoordinatesCharges(
   return;
 }
 
-void CharmmContext::setCoordinates(const std::vector<double3> &coordinates) {
+void CharmmContext::setCoordinates(const std::vector<Double3> &coordinates) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
@@ -452,14 +452,14 @@ void CharmmContext::setCoordinates(
     const std::vector<std::vector<double>> &coordinates) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
-  std::vector<double3> coords;
+  std::vector<Double3> coords;
   coords.reserve(coordinates.size());
 
   for (const std::vector<double> &xyz : coordinates) {
     APOCHARMM_REQUIRE(xyz.size() == 3, ApoCharmmErrorCode::InvalidArgument,
                       "Each coordinate entry must contain exactly 3 values");
 
-    coords.push_back(make_double3(xyz[0], xyz[1], xyz[2]));
+    coords.push_back(MakeDouble3(xyz[0], xyz[1], xyz[2]));
   }
 
   this->setCoordinates(coords);
@@ -476,10 +476,10 @@ void CharmmContext::setCoordinates(const std::vector<double> &coordinates) {
           std::to_string(coordinates.size()));
 
   const std::size_t natom = coordinates.size() / 3;
-  std::vector<double3> coords(natom);
+  std::vector<Double3> coords(natom);
 
   for (std::size_t i = 0; i < natom; i++) {
-    coords[i] = make_double3(coordinates[i * 3 + 0], coordinates[i * 3 + 1],
+    coords[i] = MakeDouble3(coordinates[i * 3 + 0], coordinates[i * 3 + 1],
                              coordinates[i * 3 + 2]);
   }
 
@@ -529,7 +529,7 @@ void CharmmContext::setCharges(const std::vector<double> &charges) {
 }
 
 void CharmmContext::setVelocitiesInverseMasses(
-    const std::vector<double4> &velocitiesInverseMasses) {
+    const std::vector<Double4> &velocitiesInverseMasses) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
   APOCHARMM_REQUIRE(
@@ -558,7 +558,7 @@ void CharmmContext::setVelocitiesInverseMasses(
     const std::vector<std::vector<double>> &velocitiesInverseMasses) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
-  std::vector<double4> velMass;
+  std::vector<Double4> velMass;
   velMass.reserve(velocitiesInverseMasses.size());
 
   for (const std::vector<double> &xyzm : velocitiesInverseMasses) {
@@ -566,7 +566,7 @@ void CharmmContext::setVelocitiesInverseMasses(
         xyzm.size() == 4, ApoCharmmErrorCode::InvalidArgument,
         "Each velocity and inverse-mass entry must contain exactly 4 values");
 
-    velMass.push_back(make_double4(xyzm[0], xyzm[1], xyzm[2], xyzm[3]));
+    velMass.push_back(MakeDouble4(xyzm[0], xyzm[1], xyzm[2], xyzm[3]));
   }
 
   this->setVelocitiesInverseMasses(velMass);
@@ -585,10 +585,10 @@ void CharmmContext::setVelocitiesInverseMasses(
                         std::to_string(velocitiesInverseMasses.size()));
 
   const std::size_t natom = velocitiesInverseMasses.size() / 4;
-  std::vector<double4> velMass(natom);
+  std::vector<Double4> velMass(natom);
 
   for (std::size_t i = 0; i < natom; i++) {
-    velMass[i] = make_double4(
+    velMass[i] = MakeDouble4(
         velocitiesInverseMasses[i * 4 + 0], velocitiesInverseMasses[i * 4 + 1],
         velocitiesInverseMasses[i * 4 + 2], velocitiesInverseMasses[i * 4 + 3]);
   }
@@ -598,7 +598,7 @@ void CharmmContext::setVelocitiesInverseMasses(
   return;
 }
 
-void CharmmContext::setVelocities(const std::vector<double3> &velocities) {
+void CharmmContext::setVelocities(const std::vector<Double3> &velocities) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
@@ -628,14 +628,14 @@ void CharmmContext::setVelocities(
     const std::vector<std::vector<double>> &velocities) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
-  std::vector<double3> vels;
+  std::vector<Double3> vels;
   vels.reserve(velocities.size());
 
   for (const std::vector<double> &xyz : velocities) {
     APOCHARMM_REQUIRE(xyz.size() == 3, ApoCharmmErrorCode::InvalidArgument,
                       "Each velocity entry must contain exactly 3 values");
 
-    vels.push_back(make_double3(xyz[0], xyz[1], xyz[2]));
+    vels.push_back(MakeDouble3(xyz[0], xyz[1], xyz[2]));
   }
 
   this->setVelocities(vels);
@@ -652,10 +652,10 @@ void CharmmContext::setVelocities(const std::vector<double> &velocities) {
                         std::to_string(velocities.size()));
 
   const std::size_t natom = velocities.size() / 3;
-  std::vector<double3> vels(natom);
+  std::vector<Double3> vels(natom);
 
   for (std::size_t i = 0; i < natom; i++) {
-    vels[i] = make_double3(velocities[i * 3 + 0], velocities[i * 3 + 1],
+    vels[i] = MakeDouble3(velocities[i * 3 + 0], velocities[i * 3 + 1],
                            velocities[i * 3 + 2]);
   }
 
@@ -880,7 +880,7 @@ void CharmmContext::useHolonomicConstraints(
 
   // A constraint counts when it involves at least one free atom.
   if (m_UsingHolonomicConstraints) {
-    for (const int4 &water : this->getWaterMolecules().getHostArray()) {
+    for (const Int4 &water : this->getWaterMolecules().getHostArray()) {
       const bool oxygenFree = (fixed[water.x] == 0);
       const bool hydrogen1Free = (fixed[water.y] == 0);
       const bool hydrogen2Free = (fixed[water.z] == 0);
@@ -889,7 +889,7 @@ void CharmmContext::useHolonomicConstraints(
       ndegf -= static_cast<int>(hydrogen1Free || hydrogen2Free);
     }
 
-    for (const int4 &group : m_ForceManager->getShakeAtoms().getHostArray()) {
+    for (const Int4 &group : m_ForceManager->getShakeAtoms().getHostArray()) {
       const bool heavyAtomFree = (fixed[group.x] == 0);
       for (const int hydrogen : {group.y, group.z, group.w}) {
         if (hydrogen != -1 && (heavyAtomFree || fixed[hydrogen] == 0))
@@ -981,17 +981,17 @@ int CharmmContext::getNumDegreesOfFreedom(void) const {
   return m_NumDegreesOfFreedom;
 }
 
-const CudaContainer<float4> &
+const CudaContainer<Float4> &
 CharmmContext::getCoordinatesChargesSP(void) const {
   return m_CoordinatesChargesSP;
 }
 
-const CudaContainer<double4> &
+const CudaContainer<Double4> &
 CharmmContext::getCoordinatesChargesDP(void) const {
   return m_CoordinatesChargesDP;
 }
 
-const CudaContainer<double4> &
+const CudaContainer<Double4> &
 CharmmContext::getVelocitiesInverseMasses(void) const {
   return m_VelocitiesInverseMasses;
 }
@@ -1051,17 +1051,17 @@ const std::vector<Bond> &CharmmContext::getBonds(void) const {
   return m_Psf->getBonds();
 }
 
-const CudaContainer<int4> &CharmmContext::getWaterMolecules(void) const {
+const CudaContainer<Int4> &CharmmContext::getWaterMolecules(void) const {
   this->requirePsf();
   return m_Psf->getWaterMolecules();
 }
 
-const CudaContainer<int4> &CharmmContext::getShakeAtoms(void) const {
+const CudaContainer<Int4> &CharmmContext::getShakeAtoms(void) const {
   this->requireInitializedForceManager();
   return m_ForceManager->getShakeAtoms();
 }
 
-const CudaContainer<float4> &CharmmContext::getShakeParams(void) const {
+const CudaContainer<Float4> &CharmmContext::getShakeParams(void) const {
   this->requireInitializedForceManager();
   return m_ForceManager->getShakeParams();
 }
@@ -1106,15 +1106,15 @@ int CharmmContext::getForceStride(void) const {
   return m_ForceManager->getForceStride();
 }
 
-CudaContainer<float4> &CharmmContext::getCoordinatesChargesSP(void) {
+CudaContainer<Float4> &CharmmContext::getCoordinatesChargesSP(void) {
   return m_CoordinatesChargesSP;
 }
 
-CudaContainer<double4> &CharmmContext::getCoordinatesChargesDP(void) {
+CudaContainer<Double4> &CharmmContext::getCoordinatesChargesDP(void) {
   return m_CoordinatesChargesDP;
 }
 
-CudaContainer<double4> &CharmmContext::getVelocitiesInverseMasses(void) {
+CudaContainer<Double4> &CharmmContext::getVelocitiesInverseMasses(void) {
   return m_VelocitiesInverseMasses;
 }
 
@@ -1155,17 +1155,17 @@ std::vector<Bond> &CharmmContext::getBonds(void) {
   return m_Psf->getBonds();
 }
 
-CudaContainer<int4> &CharmmContext::getWaterMolecules(void) {
+CudaContainer<Int4> &CharmmContext::getWaterMolecules(void) {
   this->requirePsf();
   return m_Psf->getWaterMolecules();
 }
 
-CudaContainer<int4> &CharmmContext::getShakeAtoms(void) {
+CudaContainer<Int4> &CharmmContext::getShakeAtoms(void) {
   this->requireInitializedForceManager();
   return m_ForceManager->getShakeAtoms();
 }
 
-CudaContainer<float4> &CharmmContext::getShakeParams(void) {
+CudaContainer<Float4> &CharmmContext::getShakeParams(void) {
   this->requireInitializedForceManager();
   return m_ForceManager->getShakeParams();
 }
@@ -1214,7 +1214,7 @@ void CharmmContext::assignVelocitiesAtTemperature(const double temperature) {
 /**
  * @brief Images contiguous PSF groups on device storage.
  *
- * Each `int2` group is interpreted as an inclusive atom-index range. The
+ * Each `Int2` group is interpreted as an inclusive atom-index range. The
  * kernel computes the arithmetic coordinate center of the range and translates
  * every member by one box length when that center lies outside a half-box
  * boundary. It updates both coordinate precisions in place.
@@ -1227,16 +1227,16 @@ void CharmmContext::assignVelocitiesAtTemperature(const double temperature) {
  * device-wide synchronization. Host mirrors are intentionally not updated.
  */
 __global__ static void ImageCenteringKernel(
-    double4 *__restrict__ coordinatesChargesDP,
-    float4 *__restrict__ coordinatesChargesSP,
-    double4 *__restrict__ velocitiesInverseMasses, double *__restrict__ forces,
-    const int forceStride, const int2 *__restrict__ groups, const int numGroups,
+    Double4 *__restrict__ coordinatesChargesDP,
+    Float4 *__restrict__ coordinatesChargesSP,
+    Double4 *__restrict__ velocitiesInverseMasses, double *__restrict__ forces,
+    const int forceStride, const Int2 *__restrict__ groups, const int numGroups,
     const double boxX, const double boxY, const double boxZ, const PBC pbc) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numGroups; i += stride) {
-    const int2 group = groups[i];
+    const Int2 group = groups[i];
 
     double gx = 0.0;
     double gy = 0.0;
@@ -1340,7 +1340,7 @@ void CharmmContext::imageCentering(void) {
   double *forces = this->getForces()->xyz();
   const int forceStride = this->getForceStride();
 
-  const CudaContainer<int2> &groups = m_Psf->getGroups();
+  const CudaContainer<Int2> &groups = m_Psf->getGroups();
   const int numGroups = groups.size();
 
   if (numGroups == 0)
@@ -1413,7 +1413,7 @@ void CharmmContext::writeCoordinates(
                     "Coordinates must be set before they are written");
 
   m_CoordinatesChargesDP.transferToHost(cudaStreamLegacy);
-  const std::vector<double4> &xyzq = m_CoordinatesChargesDP.getHostArray();
+  const std::vector<Double4> &xyzq = m_CoordinatesChargesDP.getHostArray();
 
   const std::vector<std::string> &segmentIdentifiers =
       m_Psf->getSegmentIdentifiers();

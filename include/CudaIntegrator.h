@@ -16,6 +16,7 @@
 #include "CudaPressureCalculator.h"
 #include "Subscriber.h"
 #include "Timer.h"
+#include "cuda_utils.h"
 
 #include <array>
 #include <cstdint>
@@ -1128,13 +1129,13 @@ protected:
    * mass-weighted components and the masses, one block that adds them, and
    * the subtraction. Nothing runs when no motion is removed.
    *
-   * @param[in,out] values One `double4` record per context atom whose `x`,
+   * @param[in,out] values One `Double4` record per context atom whose `x`,
    * `y`, and `z` components are corrected.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a launch
    * fails.
    */
-  void subtractCenterOfMassMotion(CudaContainer<double4> &values);
+  void subtractCenterOfMassMotion(CudaContainer<Double4> &values);
 
   /**
    * @brief Reports whether subscriber `i` reports after a coming step.
@@ -1337,13 +1338,13 @@ protected:
   /**
    * @brief Stores the reference coordinates of the holonomic constraints.
    *
-   * The container has one `double4` record per context atom. A step copies
+   * The container has one `Double4` record per context atom. A step copies
    * here the coordinates its constraints start from, which for the leapfrog
    * integrators are the ones it evaluates the forces at; the constraint
    * corrections act along the bond vectors of these coordinates. Kernels use
    * the `x`, `y`, and `z` components in angstroms.
    */
-  CudaContainer<double4> m_CoordsRef;
+  CudaContainer<Double4> m_CoordsRef;
 
   /**
    * @brief Owns the CUDA stream used by concrete integrator work.
@@ -1499,9 +1500,9 @@ protected:
 
   /**
    * @brief Stores the coordinates of the latest neighbor-list rebuild, one
-   * `double4` record per atom.
+   * `Double4` record per atom.
    */
-  CudaContainer<double4> m_NeighborListCoords;
+  CudaContainer<Double4> m_NeighborListCoords;
 
   /** @brief Receives the result of the nonbonded-list heuristic test. */
   CudaContainer<int> m_NeighborListUpdateFlag;

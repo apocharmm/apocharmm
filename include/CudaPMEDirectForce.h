@@ -20,6 +20,7 @@
 #include "CudaTopExcl.h"
 #include "Force.h"
 #include "PBC.h"
+#include "cuda_utils.h"
 #include <cuda.h>
 #include <memory>
 #include <string>
@@ -76,25 +77,25 @@ public:
   virtual void set_14_list(int nin14list, int nex14list, xx14list_t *h_in14list,
                            xx14list_t *h_ex14list, cudaStream_t stream = 0) = 0;
 
-  virtual void set_14_list(const float4 *xyzq, const float boxx,
+  virtual void set_14_list(const Float4 *xyzq, const float boxx,
                            const float boxy, const float boxz,
                            const int *glo2loc_ind, const int nin14_tbl,
                            const int *in14_tbl, const xx14_t *in14,
                            const int nex14_tbl, const int *ex14_tbl,
                            const xx14_t *ex14, cudaStream_t stream = 0) = 0;
 
-  virtual void calc_14_force(const float4 *xyzq, const bool calc_energy,
+  virtual void calc_14_force(const Float4 *xyzq, const bool calc_energy,
                              const bool calc_virial, const int stride,
                              AT *force, cudaStream_t stream = 0) = 0;
 
   virtual void clear(void) = 0;
 
-  virtual void calc_force(const int whichlist, const float4 *xyzq,
+  virtual void calc_force(const int whichlist, const Float4 *xyzq,
                           const CudaNeighborListBuild<32> &nlist,
                           const bool calc_energy, const bool calc_virial,
                           const int stride, AT *force,
                           cudaStream_t stream = 0) = 0;
-  /*virtual void calc_force(const int whichlist, const float4 *xyzq,
+  /*virtual void calc_force(const int whichlist, const Float4 *xyzq,
                           const CudaP21NeighborListBuild &nlist,
                           const bool calc_energy, const bool calc_virial,
                           const int stride, AT *force,
@@ -182,7 +183,7 @@ protected:
   // void load_vdwparam(const char *filename, const int nvdwparam, CT
   // **h_vdwparam);
 
-  CudaContainer<float4> xyzq_sorted;
+  CudaContainer<Float4> xyzq_sorted;
   /**
    * @brief Topological exclusion
    */
@@ -222,7 +223,7 @@ public:
   /** @brief Sets box size from three numbers */
   void set_box_size(const CT boxx, const CT boxy, const CT boxz);
   /** @brief Sets box size from box size in global memory */
-  void set_box_size(const double3 *d_boxSize);
+  void set_box_size(const Double3 *d_boxSize);
 
   void set_calc_vdw(const bool calc_vdw);
   void set_calc_elec(const bool calc_elec);
@@ -254,13 +255,13 @@ public:
                    cudaStream_t stream = 0);
   void set_14_list(const std::vector<int> &size, const std::vector<int> &val,
                    cudaStream_t stream = 0);
-  void set_14_list(const float4 *xyzq, const float boxx, const float boxy,
+  void set_14_list(const Float4 *xyzq, const float boxx, const float boxy,
                    const float boxz, const int *glo2loc_ind,
                    const int nin14_tbl, const int *in14_tbl, const xx14_t *in14,
                    const int nex14_tbl, const int *ex14_tbl, const xx14_t *ex14,
                    cudaStream_t stream = 0);
 
-  void calc_14_force(const float4 *xyzq, const bool calc_energy,
+  void calc_14_force(const Float4 *xyzq, const bool calc_energy,
                      const bool calc_virial, const int stride, AT *force,
                      cudaStream_t stream = 0);
 
@@ -268,7 +269,7 @@ public:
 
   /** @brief Calculates direct force
    * @todo */
-  void calc_force(const int whichlist, const float4 *xyzq,
+  void calc_force(const int whichlist, const Float4 *xyzq,
                   const CudaNeighborListBuild<32> &nlist,
                   const bool calc_energy, const bool calc_virial,
                   const int stride, AT *force, cudaStream_t stream = 0);
@@ -278,7 +279,7 @@ public:
    * @todo uses cuda function "setSortedCoords", noted "TODO:testing for now"
    */
 
-  void calc_force(const float4 *xyzq, bool calcEnergy, bool calcVirial);
+  void calc_force(const Float4 *xyzq, bool calcEnergy, bool calcVirial);
   // void resetNeighborList() {}
   void setupSorted(int numAtoms);
 
@@ -288,7 +289,7 @@ public:
   void setupTopologicalExclusions(int numAtoms, std::vector<int> &iblo14,
                                   std::vector<int> &inb14);
   void setupNeighborList(int numAtoms);
-  void resetNeighborList(const float4 *xyzq, int numAtoms);
+  void resetNeighborList(const Float4 *xyzq, int numAtoms);
   void setBoxDimensions(const std::vector<double> &dim);
   void setStream(std::shared_ptr<cudaStream_t> streamIn) {
     directStream = streamIn;

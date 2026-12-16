@@ -13,10 +13,10 @@
 #include "CudaIntegrator.h"
 
 #include "CudaContainer.h"
+#include "cuda_utils.h"
 
 #include <filesystem>
 #include <string>
-#include <vector_types.h>
 
 namespace apo {
 struct RestartSnapshot;
@@ -98,7 +98,7 @@ public:
    * @brief Returns the displacements to the next coordinates, which the next
    * step applies.
    *
-   * @return Borrowed const alias to one `double4` record per context atom
+   * @return Borrowed const alias to one `Double4` record per context atom
    * whose host values are refreshed from the device. Components `x`, `y`, and
    * `z` are displacements in angstroms; `w` has no meaning.
    *
@@ -107,12 +107,12 @@ public:
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the copy
    * fails.
    */
-  const CudaContainer<double4> &getCoordsDelta(void) const;
+  const CudaContainer<Double4> &getCoordsDelta(void) const;
 
   /**
    * @brief Returns the displacements into the current coordinates.
    *
-   * @return Borrowed const alias to one `double4` record per context atom
+   * @return Borrowed const alias to one `Double4` record per context atom
    * whose host values are refreshed from the device. Components `x`, `y`, and
    * `z` are displacements in angstroms; `w` has no meaning.
    *
@@ -121,7 +121,7 @@ public:
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the copy
    * fails.
    */
-  const CudaContainer<double4> &getCoordsDeltaOld(void) const;
+  const CudaContainer<Double4> &getCoordsDeltaOld(void) const;
 
 protected:
   /**
@@ -330,7 +330,7 @@ protected:
    * @ref CudaIntegrator::m_CoordsRef.
    */
   void updateCoordsDeltaAfterHolonomicConstraint(
-      CudaContainer<double4> &coordsDelta);
+      CudaContainer<Double4> &coordsDelta);
 
   /**
    * @brief Computes the on-step velocities from the two latest displacements.
@@ -351,8 +351,8 @@ protected:
    * fails.
    */
   void computeKineticEnergies(CudaContainer<double> &kineticEnergyEstimators,
-                              const CudaContainer<double4> &coordsDelta,
-                              const CudaContainer<double4> &coordsDeltaOld);
+                              const CudaContainer<Double4> &coordsDelta,
+                              const CudaContainer<Double4> &coordsDeltaOld);
 
   /**
    * @brief Computes the step's pressure and adds it to the averages.
@@ -370,10 +370,10 @@ protected:
 
 protected:
   /** @brief Stores the displacements to the next coordinates in angstroms. */
-  CudaContainer<double4> m_CoordsDelta;
+  CudaContainer<Double4> m_CoordsDelta;
 
   /** @brief Stores the displacements into the current coordinates. */
-  CudaContainer<double4> m_CoordsDeltaOld;
+  CudaContainer<Double4> m_CoordsDeltaOld;
 
   /**
    * @brief Records whether the displacements are the start-up ones.

@@ -10,9 +10,10 @@
 
 #pragma once
 
+#include "cuda_utils.h"
+
 #include <cstddef>
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Stores an owned, contiguous sequence in CUDA device memory.
@@ -26,10 +27,10 @@
  *
  * Elements are handlded as raw storage. The container does not construct,
  * destroy, or value-initialize individual elements. The specializations
- * provided by the current apoCHARMM library are `int`, `int2`, `int3`, `int4`,
- * `unsigned int`, `float`, `float2`, `float3`, `float4`, `long long int`,
- * `longlong2`, `longlong3`, `longlong4`, `unsigned long long int`,
- * `std::size_t`, `double`, `double2`, `double3`, and `double4`.
+ * provided by the current apoCHARMM library are `int`, `Int2`, `Int3`, `Int4`,
+ * `unsigned int`, `float`, `Float2`, `Float3`, `Float4`, `long long int`,
+ * `LongLong2`, `LongLong3`, `LongLong4`, `unsigned long long int`,
+ * `std::size_t`, `double`, `Double2`, `Double3`, and `Double4`.
  *
  * Copy construction and copy assignment allocate independent device storage and
  * copy the active elements. Move construction and move assignment transfer the
@@ -494,21 +495,21 @@ private:
 };
 
 template class DeviceVector<int>;
-template class DeviceVector<int2>;
-template class DeviceVector<int3>;
-template class DeviceVector<int4>;
+template class DeviceVector<Int2>;
+template class DeviceVector<Int3>;
+template class DeviceVector<Int4>;
 template class DeviceVector<unsigned int>;
 template class DeviceVector<float>;
-template class DeviceVector<float2>;
-template class DeviceVector<float3>;
-template class DeviceVector<float4>;
+template class DeviceVector<Float2>;
+template class DeviceVector<Float3>;
+template class DeviceVector<Float4>;
 template class DeviceVector<long long int>;
-template class DeviceVector<longlong2>;
-template class DeviceVector<longlong3>;
-template class DeviceVector<longlong4>;
+template class DeviceVector<LongLong2>;
+template class DeviceVector<LongLong3>;
+template class DeviceVector<LongLong4>;
 template class DeviceVector<unsigned long long int>;
 template class DeviceVector<std::size_t>;
 template class DeviceVector<double>;
-template class DeviceVector<double2>;
-template class DeviceVector<double3>;
-template class DeviceVector<double4>;
+template class DeviceVector<Double2>;
+template class DeviceVector<Double3>;
+template class DeviceVector<Double4>;

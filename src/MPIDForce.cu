@@ -129,7 +129,7 @@ template <typename AT, typename CT> void MPIDForce<AT, CT>::setup() {
 
 // Each thread computes the spherical multipole moments for one atom
 __global__ void
-computeLabFrameMoments(int numAtoms, const float4 *__restrict__ coordsCharge,
+computeLabFrameMoments(int numAtoms, const Float4 *__restrict__ coordsCharge,
                        const float *__restrict__ molecularDipoles,
                        const float *__restrict__ molecularQuadrupoles,
                        const float *__restrict__ molecularOctopoles,
@@ -195,7 +195,7 @@ computeLabFrameMoments(int numAtoms, const float4 *__restrict__ coordsCharge,
 }
 
 template <typename AT, typename CT>
-void MPIDForce<AT, CT>::calculateForce(const float4 *xyzq, bool calcEnergy,
+void MPIDForce<AT, CT>::calculateForce(const Float4 *xyzq, bool calcEnergy,
                                        bool calcVirial) {
 
   std::cout << "MPIDForce::calculateForces starts" << std::endl;

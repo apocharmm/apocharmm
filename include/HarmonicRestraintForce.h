@@ -15,6 +15,7 @@
 #include "CudaContainer.h"
 #include "CudaEnergyVirial.h"
 #include "Force.h"
+#include "cuda_utils.h"
 
 #include <array>
 #include <cuda_runtime.h>
@@ -56,7 +57,7 @@
  * optional `harm` energy buffers.
  *
  * Selection is implemented by setting the force constant of every unselected
- * atom to zero. Current coordinates are read from a borrowed device `float4`
+ * atom to zero. Current coordinates are read from a borrowed device `Float4`
  * array; its `w` charge component is ignored. Reference coordinates and
  * current coordinates are compared directly without minimum-image wrapping.
  * As in CHARMM, per-atom force constants and masses may have either sign.
@@ -274,7 +275,7 @@ public:
    * rescaled when box dimensions change.
    *
    * @param[in] referenceCoordinates Contiguous host vector containing exactly
-   * one finite `double3` position per atom, in angstroms. The vector is
+   * one finite `Double3` position per atom, in angstroms. The vector is
    * borrowed for the call and is not retained.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * the vector length differs from the atom count or any Cartesian component is
@@ -290,14 +291,14 @@ public:
    * values, which reach the device with the next transfer.
    */
   void
-  setReferenceCoordinates(const std::vector<double3> &referenceCoordinates);
+  setReferenceCoordinates(const std::vector<Double3> &referenceCoordinates);
 
   /**
    * @brief Sets reference positions from nested Cartesian rows.
    *
    * The outer vector must contain one row per atom. Every row must contain
    * exactly three values in `[x, y, z]` order and angstrom units. The method
-   * copies the rows into a temporary `double3` vector and delegates to the
+   * copies the rows into a temporary `Double3` vector and delegates to the
    * primary reference-coordinate setter.
    *
    * @param[in] referenceCoordinates Host rows in atom order. The outer vector
@@ -311,7 +312,7 @@ public:
    * @throws std::length_error If temporary storage or an error diagnostic
    * exceeds an implementation-defined limit.
    *
-   * @post On success, the result is identical to calling the `double3`
+   * @post On success, the result is identical to calling the `Double3`
    * overload with the converted rows.
    * @post An outer-size or row-size validation failure leaves restraint state
    * unchanged.
@@ -493,7 +494,7 @@ public:
    * synchronization or dependent operation.
    *
    * @param[in] xyzq Borrowed CUDA-device pointer to at least the fixed atom
-   * count of contiguous `float4` records. The pointer may not be null and must
+   * count of contiguous `Float4` records. The pointer may not be null and must
    * remain valid until the enqueued kernel completes.
    * @param[in] calcEnergy `true` to atomically add the harmonic energy to the
    * named `harm` device term; `false` to leave that energy term unchanged.
@@ -515,7 +516,7 @@ public:
    * @warning This performance-critical method does not validate `xyzq`, output
    * storage, parameter sizes, or stream state.
    */
-  void calcForce(const float4 *xyzq, const bool calcEnergy,
+  void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial);
 
   /**
@@ -599,7 +600,7 @@ private:
 
   CudaContainer<double> m_ForceConstants;
 
-  CudaContainer<double3> m_ReferenceCoordinates;
+  CudaContainer<Double3> m_ReferenceCoordinates;
 
   CudaContainer<double> m_Masses;
 

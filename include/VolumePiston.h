@@ -25,44 +25,44 @@ struct VolumePiston {
   double pressure;    /**< Reference pressure, units are not atms, it is SI
                          compatible with other units.*/
   double piston_mass; /**< Piston Mass, dimensions of mass/length^4.*/
-  inline CUDA_CALLABLE_MEMBER double calcpe(double3 box) const {
+  inline CUDA_CALLABLE_MEMBER double calcpe(Double3 box) const {
     return box.x * box.y * box.z * pressure;
   }
-  inline CUDA_CALLABLE_MEMBER double calcke(double3 box,
-                                            double3 box_dot) const {
+  inline CUDA_CALLABLE_MEMBER double calcke(Double3 box,
+                                            Double3 box_dot) const {
     double volume_dot = box_dot.x * box.y * box.z + box.x * box_dot.y * box.z +
                         box.x * box.y * box_dot.z;
     return 0.5 * piston_mass * volume_dot * volume_dot;
   }
   inline CUDA_CALLABLE_MEMBER void leapfrogdrift(
       // inputs
-      const double3 *old_com_ke,  /**< Pointer to kinetic energy of pressure
+      const Double3 *old_com_ke,  /**< Pointer to kinetic energy of pressure
                                      group momentums*/
-      const double3 *old_box,     /**< Pointer to box lengths*/
-      const double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
+      const Double3 *old_box,     /**< Pointer to box lengths*/
+      const Double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
       // outputs
-      double3 *new_com_ke,  /**< Pointer to save post drift pressure group
+      Double3 *new_com_ke,  /**< Pointer to save post drift pressure group
                                momentum kinetic energy*/
-      double3 *new_box,     /**< Pointer to save post drift box lengths*/
-      double3 *new_box_dot, /**< Pointer to save post drift box length time
+      Double3 *new_box,     /**< Pointer to save post drift box lengths*/
+      Double3 *new_box_dot, /**< Pointer to save post drift box length time
                                dirivatives*/
-      double3 *__restrict__ com_momentum_scale, /**< Pointer to final pressure
+      Double3 *__restrict__ com_momentum_scale, /**< Pointer to final pressure
            group momentum scale. This is the total scale from predrift p group
            momentum to post drift p group momentum.*/
-      double3
+      Double3
           *__restrict__ com_momentum_prescale, /**< Pointer to initial pressure
        group momentum scale. This is the scaleing of momentum that happens
        before the pressure group centers of mass are moved.*/
-      double3
+      Double3
           *__restrict__ com_position_prescale, /**< Pointer to initial pressure
        group COM scale. This is the scaling p group centers of mass before the
        are moved by their prescaled momenentums.*/
       // parameters
       double timestep /**< Time step.*/
       ) const {
-    double3 box = *old_box;
-    double3 box_dot = *old_box_dot;
-    double3 com_ke = *old_com_ke;
+    Double3 box = *old_box;
+    Double3 box_dot = *old_box_dot;
+    Double3 com_ke = *old_com_ke;
     double ke = com_ke.x + com_ke.y + com_ke.z;
     double volume0 = box.x * box.y * box.z;
     double volume_dot = box_dot.x * box.y * box.z + box.x * box_dot.y * box.z +
@@ -98,16 +98,16 @@ struct VolumePiston {
   }
   inline CUDA_CALLABLE_MEMBER void pressureKick(
       // inputs
-      const double3 *__restrict__ box, /**< Pointer to box lengths*/
-      const double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
+      const Double3 *__restrict__ box, /**< Pointer to box lengths*/
+      const Double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
       // outputs
-      double3 *new_box_dot, /**< Pointer to save post drift box length time
+      Double3 *new_box_dot, /**< Pointer to save post drift box length time
                                dirivatives*/
       // parameters
       double timestep /**< Time step.*/
       ) const {
-    double3 b = *box;
-    double3 box_dot = *old_box_dot;
+    Double3 b = *box;
+    Double3 box_dot = *old_box_dot;
     double volume_dot =
         box_dot.x * b.y * b.z + b.x * box_dot.y * b.z + b.x * b.y * box_dot.z;
     // actual integration of piston
@@ -119,17 +119,17 @@ struct VolumePiston {
   }
   inline CUDA_CALLABLE_MEMBER void virialKick(
       // inputs
-      const double3 *__restrict__ virial, /**< Pointer to corrected virial*/
-      const double3 *__restrict__ box,    /**< Pointer to box lengths*/
-      const double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
+      const Double3 *__restrict__ virial, /**< Pointer to corrected virial*/
+      const Double3 *__restrict__ box,    /**< Pointer to box lengths*/
+      const Double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
       // outputs
-      double3 *new_box_dot, /**< Pointer to save post drift box length time
+      Double3 *new_box_dot, /**< Pointer to save post drift box length time
                                dirivatives*/
       // parameters
       double timestep /**< Time step.*/
       ) const {
-    double3 b = *box;
-    double3 box_dot = *old_box_dot;
+    Double3 b = *box;
+    Double3 box_dot = *old_box_dot;
     double volume = b.x * b.y * b.z;
     double volume_dot =
         box_dot.x * b.y * b.z + b.x * box_dot.y * b.z + b.x * b.y * box_dot.z;
@@ -143,18 +143,18 @@ struct VolumePiston {
   }
   inline CUDA_CALLABLE_MEMBER void kineticEnergyKick(
       // inputs
-      const double3 *__restrict__ com_ke, /**< Pointer to kinetic energy of
+      const Double3 *__restrict__ com_ke, /**< Pointer to kinetic energy of
                                              pressure group momentums*/
-      const double3 *__restrict__ box,    /**< Pointer to box lengths*/
-      const double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
+      const Double3 *__restrict__ box,    /**< Pointer to box lengths*/
+      const Double3 *old_box_dot, /**< Pointer to box length time dirivatives*/
       // outputs
-      double3 *new_box_dot, /**< Pointer to save post drift box length time
+      Double3 *new_box_dot, /**< Pointer to save post drift box length time
                                dirivatives*/
       // parameters
       double timestep /**< Time step.*/
       ) const {
-    double3 b = *box;
-    double3 box_dot = *old_box_dot;
+    Double3 b = *box;
+    Double3 box_dot = *old_box_dot;
     double ke = com_ke->x + com_ke->y + com_ke->z;
     double volume = b.x * b.y * b.z;
     double volume_dot =

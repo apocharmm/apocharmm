@@ -185,7 +185,7 @@ getters therefore document only validation, shape, copying, and the native
 numeric convention.
 
 The displacement arrays of the leapfrog integrators and of velocity Verlet are
-[CudaContainer](@ref CudaContainer) objects with one `double4` record per atom.
+[CudaContainer](@ref CudaContainer) objects with one `Double4` record per atom.
 The `x`, `y`, and `z` components are angstrom-valued displacements. The
 integrators do not assign public meaning to the `w` component. Native container
 getters return borrowed const aliases after refreshing their host copies from

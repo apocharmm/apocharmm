@@ -89,7 +89,7 @@ void CudaEnergyVirial::clearVirial(cudaStream_t stream) {
 // Direct-space virial calculation
 //
 __global__ static void calcVirialKernel(const int ncoord,
-                                        const float4 *__restrict__ xyzq,
+                                        const Float4 *__restrict__ xyzq,
                                         const double boxx, const double boxy,
                                         const double boxz, const int stride,
                                         const double *__restrict__ force,
@@ -103,7 +103,7 @@ __global__ static void calcVirialKernel(const int ncoord,
 
   double vir[9];
   if (i < ncoord) {
-    const float4 xyzqi = xyzq[i];
+    const Float4 xyzqi = xyzq[i];
     const double x = static_cast<double>(xyzqi.x);
     const double y = static_cast<double>(xyzqi.y);
     const double z = static_cast<double>(xyzqi.z);
@@ -228,7 +228,7 @@ __global__ static void calcVirialKernel(const int ncoord,
 //
 // Calculates virial
 //
-void CudaEnergyVirial::calcVirial(const int ncoord, const float4 *xyzq,
+void CudaEnergyVirial::calcVirial(const int ncoord, const Float4 *xyzq,
                                   const double boxx, const double boxy,
                                   const double boxz, const int stride,
                                   const double *force, cudaStream_t stream) {

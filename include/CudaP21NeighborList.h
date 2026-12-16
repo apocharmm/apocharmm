@@ -20,6 +20,7 @@
 #include "CudaNeighborListBuild.h"
 #include "CudaNeighborListSort.h"
 #include "CudaTopExcl.h"
+#include "cuda_utils.h"
 #include <cassert>
 #include <cuda.h>
 #include <iostream>
@@ -84,7 +85,7 @@ private:
 
   // (icellx, icelly, icellz, izone) for each cell
   int cell_xyz_zone_len;
-  int4 *cell_xyz_zone;
+  Int4 *cell_xyz_zone;
 
   // Cell z-boundaries
   int cell_bz_len;
@@ -115,12 +116,12 @@ public:
                     std::vector<std::vector<int>> &intZones,
                     const char *filename = NULL);
 
-  void sort(const int indList, const int *zone_patom, const float4 *xyzq,
-            float4 *xyzq_sorted, int *loc2glo, cudaStream_t stream = 0);
+  void sort(const int indList, const int *zone_patom, const Float4 *xyzq,
+            Float4 *xyzq_sorted, int *loc2glo, cudaStream_t stream = 0);
 
   void build(const int indList, const int *zone_patom, const float boxx,
              const float boxy, const float boxz, const float rcut,
-             const float4 *xyzq, const int *loc2glo, cudaStream_t stream = 0);
+             const Float4 *xyzq, const int *loc2glo, cudaStream_t stream = 0);
 
   // void reset();
 

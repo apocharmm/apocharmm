@@ -11,6 +11,8 @@
 #pragma once
 
 #include "CudaContainer.h"
+#include "cuda_utils.h"
+
 #include <memory>
 
 class CharmmContext;
@@ -62,7 +64,7 @@ public:
    * that correction; a projection that is not a step forward in time, such as
    * the start-up back step, passes `false`.
    */
-  void handleHolonomicConstraints(const double4 *coordsRef,
+  void handleHolonomicConstraints(const Double4 *coordsRef,
                                   const bool adjustVelocities = true);
 
   /**
@@ -82,7 +84,7 @@ public:
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the launch,
    * a copy, or the synchronization fails.
    */
-  void handleUnweightedHolonomicConstraints(const double4 *coordsRef);
+  void handleUnweightedHolonomicConstraints(const Double4 *coordsRef);
 
   /**
    * @brief Removes the force components along the holonomic constraints.
@@ -122,22 +124,22 @@ public:
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the launch
    * fails.
    */
-  void removeVelocityAlongHolonomicConstraints(double4 *velocities);
+  void removeVelocityAlongHolonomicConstraints(Double4 *velocities);
 
 private:
-  void constrainWaterMolecules(const double4 *coordsRef);
-  void constrainShakeAtoms(const double4 *coordsRef);
+  void constrainWaterMolecules(const Double4 *coordsRef);
+  void constrainShakeAtoms(const Double4 *coordsRef);
   void updateVelocities(void);
 
 private:
   std::shared_ptr<CharmmContext> m_Context;
 
-  CudaContainer<int4> m_SettleAtoms;
-  CudaContainer<int4> m_ShakeAtoms;
-  CudaContainer<float4> m_ShakeParams;
+  CudaContainer<Int4> m_SettleAtoms;
+  CudaContainer<Int4> m_ShakeAtoms;
+  CudaContainer<Float4> m_ShakeParams;
   CudaContainer<int> m_IterationLimitExceeded;
 
-  CudaContainer<double4> m_CoordsStored;
+  CudaContainer<Double4> m_CoordsStored;
   double m_TimeStep;
 
   std::shared_ptr<cudaStream_t> m_Stream;

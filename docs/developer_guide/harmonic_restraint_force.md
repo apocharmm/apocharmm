@@ -119,12 +119,12 @@ For a restraint containing `N` atoms:
 |---|---|---|---|---|
 | Selection | `AtomSelection` with `N` atoms | `apo_atom_selection` with `N` atoms | `AtomSelection` | Zero-based, dimensionless atom membership |
 | Force constants | `std::vector<double>` of length `N` | `double[N]` | Iterable of `N` float-convertible values | Per-atom `k_i` |
-| References | `std::vector<double3>` or `N` rows of length 3 | Flat `double[3N]` | `N` iterables of length 3 | `[x, y, z]` in angstroms |
+| References | `std::vector<Double3>` or `N` rows of length 3 | Flat `double[3N]` | `N` iterables of length 3 | `[x, y, z]` in angstroms |
 | Masses or weights | `std::vector<double>` of length `N` | `double[N]` | Iterable of `N` float-convertible values | Normally atomic mass units |
 | Exponent | `int` | `int` | `int` fitting C `int` | Dimensionless `n` |
 | Scale factors | `std::vector<double>` of length 3 | `double[3]` | Iterable of 3 float-convertible values | Dimensionless `[sx, sy, sz]` |
 | Box | `std::vector<double>` of length 3 | `double[3]` | Iterable of 3 float-convertible values | `[x, y, z]` lengths in angstroms |
-| Current coordinates | Device `float4[N]` | Not exposed directly | Not exposed directly | `x`, `y`, `z` in angstroms; `w` ignored |
+| Current coordinates | Device `Float4[N]` | Not exposed directly | Not exposed directly | `x`, `y`, `z` in angstroms. `w` ignored |
 | Force output | `Force<long long int>` | Managed through `ForceManager` | Managed through `ForceManager` | Structure-of-arrays potential gradient |
 | Energy output | `CudaEnergyVirial` term `harm` | Managed through `ForceManager` | Managed through `ForceManager` | Kilocalories per mole |
 
@@ -319,7 +319,7 @@ force.size() == atomCount
 unselected forceConstants[i] == 0
 ```
 
-`m_ReferenceCoordinates` stores one `double3` position per atom, and `m_Masses`
+`m_ReferenceCoordinates` stores one `Double3` position per atom, and `m_Masses`
 stores one mass or weight per atom.
 Selection is not read by the kernel; it affects calculation only through
 zeroed force constants.
@@ -334,9 +334,9 @@ once and clears the flag. Box lengths stay in host memory.
 The kernel reads:
 
 ```text
-float4 current coordinate records
+Float4 current coordinate records
 double per-atom force constants
-double3 per-atom reference positions
+Double3 per-atom reference positions
 double per-atom masses or weights
 ```
 

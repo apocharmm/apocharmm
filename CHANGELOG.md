@@ -13,12 +13,19 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   (#PR)
 - `.clang-format` and `.github/black.toml`, the settings for clang-format and
   Black. (#PR)
+- A CI workflow that builds the library, the C ABI, and the tests with CUDA
+  12.8 and CUDA 13.2, each in Release and in Debug, and compiles every Python
+  file with Python 3.11. (#PR)
+- CUDA 13 builds, for Turing and newer GPUs: the default architectures are
+  `75;80;90;100;120` with CUDA 13 and stay `60;70;80;90` with CUDA 12, and a
+  CUDA 13 build asked for an architecture below 75 stops at configure time.
+  (#PR)
 
 ### Changed
 
 - The C ABI, the `ctypes` Python package, the CMake-only build, and
   CHARMM-compatible output replace the pybind11-based version tagged
-  `pre-merge-2026-12`; the pull request lists the breaking changes. (#5)
+  `pre-merge-2026-12`. The pull request lists the breaking changes. (#5)
 - The documentation site has five sections: Getting Started, Examples, User
   Guide, API Reference, and Developer Guide. The example scripts moved from
   `example/` to `examples/`. (#7)
@@ -26,11 +33,22 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   constructors and `setRandomSeed()` seed, so successive assignments continue
   it instead of repeating it. (#8)
 - Leapfrog restart files hold the displacement to the next coordinates, as
-  CHARMM's do; files from earlier versions still load. (#9)
+  CHARMM's do. Files from earlier versions still load. (#9)
 - The documentation site moved to https://apocharmm.github.io/apocharmm/, and
   the README and the documentation link to apocharmm/apocharmm. (#PR)
 - The documentation check runs on every pull request, and the site deploys
   only from apocharmm/apocharmm. (#PR)
+- Each build directory holds its own `bin/` and `lib/`, so builds with
+  different toolkits or build types no longer overwrite each other, and
+  `APOCHARMM_LIBRARY_PATH` points to `<build directory>/lib/libapocharmm_c.so`.
+  (#PR)
+- `run_tests.sh` tests `build-cuda12` or `build-cuda13` to match the `nvcc` on
+  the `PATH`, and `build` otherwise. (#PR)
+- The code names CUDA's vector types through aliases such as `Float4` and
+  `Double4`, and builds them with functions such as `MakeDouble3()`, all in
+  `include/cuda_utils.h`. With CUDA 13, `Double4` and `LongLong4` are CUDA's
+  16-byte-aligned `double4_16a` and `longlong4_16a`, so CUDA 13 builds print no
+  deprecation warnings. (#PR)
 
 ### Fixed
 
@@ -40,11 +58,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 - Corrections to the CharmmContext, ForceManager, ApoCharmmError, Subscriber,
   and CUDA Minimizers pages of the documentation. (#7)
 - Velocities and coordinates set on a `CharmmContext` after a leapfrog
-  integrator is attached change the trajectory; a heating loop that reassigns
+  integrator is attached change the trajectory. A heating loop that reassigns
   velocities between `propagate()` calls now works. (#8)
 - The leapfrog integrators run in CHARMM's step order: DYNA block N shows step
   N, and a restart exchanged with CHARMM no longer gains or loses a force step.
   (#9)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD
-

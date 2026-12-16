@@ -15,17 +15,11 @@
 
 //----------------------------------------------------------------------------------------
 
-// Generic version
-template <typename AT, typename CT>
-__global__ void reduce_force(const int n, const int stride_in,
-                             const AT *__restrict__ data_in,
-                             const int stride_out, CT *__restrict__ data_out) {}
-
 // Convert "long long int" -> "float"
-template <>
-__global__ void reduce_force<long long int, float>(
-    const int n, const int stride_in, const long long int *__restrict__ data_in,
-    const int stride_out, float *__restrict__ data_out) {
+__global__ void reduce_force(const int n, const int stride_in,
+                             const long long int *__restrict__ data_in,
+                             const int stride_out,
+                             float *__restrict__ data_out) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < n) {
@@ -40,10 +34,10 @@ __global__ void reduce_force<long long int, float>(
 }
 
 // Convert "long long int" -> "double"
-template <>
-__global__ void reduce_force<long long int, double>(
-    const int n, const int stride_in, const long long int *__restrict__ data_in,
-    const int stride_out, double *__restrict__ data_out) {
+__global__ void reduce_force(const int n, const int stride_in,
+                             const long long int *__restrict__ data_in,
+                             const int stride_out,
+                             double *__restrict__ data_out) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < n) {
@@ -59,17 +53,10 @@ __global__ void reduce_force<long long int, double>(
 
 //----------------------------------------------------------------------------------------
 
-// Generic version
-template <typename AT, typename CT>
-__global__ void reduce_force(const int nfft_tot, const AT *__restrict__ data_in,
-                             CT *__restrict__ data_out) {}
-
 // Convert "long long int" -> "float"
-template <>
-__global__ void
-reduce_force<long long int, float>(const int nfft_tot,
-                                   const long long int *__restrict__ data_in,
-                                   float *__restrict__ data_out) {
+__global__ void reduce_force(const int nfft_tot,
+                             const long long int *__restrict__ data_in,
+                             float *__restrict__ data_out) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < nfft_tot) {
@@ -80,10 +67,9 @@ reduce_force<long long int, float>(const int nfft_tot,
 }
 
 // Convert "int" -> "float"
-template <>
-__global__ void reduce_force<int, float>(const int nfft_tot,
-                                         const int *__restrict__ data_in,
-                                         float *__restrict__ data_out) {
+__global__ void reduce_force(const int nfft_tot,
+                             const int *__restrict__ data_in,
+                             float *__restrict__ data_out) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < nfft_tot) {
@@ -94,11 +80,9 @@ __global__ void reduce_force<int, float>(const int nfft_tot,
 }
 
 // Convert "long long int" -> "double"
-template <>
-__global__ void
-reduce_force<long long int, double>(const int nfft_tot,
-                                    const long long int *__restrict__ data_in,
-                                    double *__restrict__ data_out) {
+__global__ void reduce_force(const int nfft_tot,
+                             const long long int *__restrict__ data_in,
+                             double *__restrict__ data_out) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < nfft_tot) {
@@ -109,10 +93,9 @@ reduce_force<long long int, double>(const int nfft_tot,
 }
 
 // Convert "float" -> "double"
-template <>
-__global__ void reduce_force<float, double>(const int nfft_tot,
-                                            const float *__restrict__ data_in,
-                                            double *__restrict__ data_out) {
+__global__ void reduce_force(const int nfft_tot,
+                             const float *__restrict__ data_in,
+                             double *__restrict__ data_out) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < nfft_tot) {
@@ -124,14 +107,8 @@ __global__ void reduce_force<float, double>(const int nfft_tot,
 
 //----------------------------------------------------------------------------------------
 
-// Generic version
-template <typename AT, typename CT>
-__global__ void reduce_force(const int nfft_tot, AT *data_in) {}
-
 // Convert "long long int" -> "double"
-template <>
-__global__ void reduce_force<long long int, double>(const int nfft_tot,
-                                                    long long int *data_in) {
+__global__ void reduce_force(const int nfft_tot, long long int *data_in) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
   double *data_out = (double *)data_in;
 
@@ -144,17 +121,10 @@ __global__ void reduce_force<long long int, double>(const int nfft_tot,
 
 //----------------------------------------------------------------------------------------
 
-// Generic version
-template <typename AT, typename CT1, typename CT2>
-__global__ void reduce_add_force(const int nfft_tot,
-                                 const CT2 *__restrict__ data_add,
-                                 AT *__restrict__ data_inout) {}
-
 // Convert "long long int" -> "double" and adds "float"
-template <>
-__global__ void reduce_add_force<long long int, double, float>(
-    const int nfft_tot, const float *__restrict__ data_add,
-    long long int *__restrict__ data_inout) {
+__global__ void reduce_add_force(const int nfft_tot,
+                                 const float *__restrict__ data_add,
+                                 long long int *__restrict__ data_inout) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
   double *data_out = (double *)data_inout;
 
@@ -168,17 +138,10 @@ __global__ void reduce_add_force<long long int, double, float>(
 
 //----------------------------------------------------------------------------------------
 
-// Generic version
-template <typename T1, typename T2>
-__global__ void add_force(const int nfft_tot, const T2 *__restrict__ data_add,
-                          T1 *__restrict__ data_inout);
-
 // Adds: "double" -> "double" + "long long int"
-template <>
-__global__ void
-add_force<double, long long int>(const int nfft_tot,
-                                 const long long int *__restrict__ data_add,
-                                 double *__restrict__ data_inout) {
+__global__ void add_force(const int nfft_tot,
+                          const long long int *__restrict__ data_add,
+                          double *__restrict__ data_inout) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < nfft_tot) {
@@ -190,9 +153,9 @@ add_force<double, long long int>(const int nfft_tot,
 
 //----------------------------------------------------------------------------------------
 
-// Adds: "double" -> "double" + "float3"
+// Adds: "double" -> "double" + "Float3"
 __global__ void add_nonstrided_force(const int n,
-                                     const float3 *__restrict__ data_add,
+                                     const Float3 *__restrict__ data_add,
                                      const int stride,
                                      double *__restrict__ data_inout) {
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;

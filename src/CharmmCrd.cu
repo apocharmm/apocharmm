@@ -103,9 +103,9 @@ void CharmmCrd::readCharmmCrdFile(const std::filesystem::path &filePath) {
           field, std::string(axisNames[axis]) + " coordinate", recordContext);
     }
 
-    m_CoordinatesDP[i] = make_double3(xyz[0], xyz[1], xyz[2]);
+    m_CoordinatesDP[i] = MakeDouble3(xyz[0], xyz[1], xyz[2]);
     m_CoordinatesSP[i] =
-        make_float3(static_cast<float>(xyz[0]), static_cast<float>(xyz[1]),
+        MakeFloat3(static_cast<float>(xyz[0]), static_cast<float>(xyz[1]),
                     static_cast<float>(xyz[2]));
   }
 

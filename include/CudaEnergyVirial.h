@@ -76,7 +76,7 @@ public:
    * @todo put this somewhere else (ForceManager for example)
    * @deprecated We should not be computing things using this class!
    */
-  void calcVirial(const int ncoord, const float4 *xyzq, const double boxx,
+  void calcVirial(const int ncoord, const Float4 *xyzq, const double boxx,
                   const double boxy, const double boxz, const int stride,
                   const double *force, cudaStream_t stream = 0);
 

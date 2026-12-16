@@ -34,7 +34,7 @@ void MBARSubscriber::update(void) {
 
   // XYZQ *xyzq = m_CharmmContext->getXYZQ();
   // xyzq->transferFromDevice();
-  // float4 *xyzqPointer = xyzq->xyzq;
+  // Float4 *xyzqPointer = xyzq->xyzq;
   // tempfm->ForceManagerComposite::calcForce(xyzqPointer, false, true, false);
   // // fm->ForceManagerComposite::calc_force(xyzqPointer, false, true, false);
   tempfm->ForceManagerComposite::calcForce(

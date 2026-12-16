@@ -13,9 +13,9 @@
 #include "CudaIntegrator.h"
 
 #include "CudaContainer.h"
+#include "cuda_utils.h"
 
 #include <filesystem>
-#include <vector_types.h>
 
 /**
  * @brief Propagates constant-energy dynamics with the velocity Verlet
@@ -111,7 +111,7 @@ public:
   /**
    * @brief Returns the displacements of the latest step.
    *
-   * @return Borrowed const alias to one `double4` record per context atom
+   * @return Borrowed const alias to one `Double4` record per context atom
    * whose host values are refreshed from the device: the current coordinates
    * minus the coordinates before the latest step, after the constraints, in
    * angstroms; `w` has no meaning. Zero after a start-up without constraints.
@@ -119,7 +119,7 @@ public:
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the copy
    * fails.
    */
-  const CudaContainer<double4> &getCoordsDelta(void) const;
+  const CudaContainer<Double4> &getCoordsDelta(void) const;
 
 protected:
   /** @brief Applies the start-up described in the class description. */
@@ -218,7 +218,7 @@ private:
    * During a step it first holds the unconstrained displacements, then the
    * constrained ones.
    */
-  CudaContainer<double4> m_CoordsDelta;
+  CudaContainer<Double4> m_CoordsDelta;
 
   /**
    * @brief Stores velocities kicked by half a step with the current forces
@@ -231,5 +231,5 @@ private:
    * latest step's displacement and the forces give,
    * `v(n+1) = v(n+1/2) - (dt/2) g(n+1) / m`.
    */
-  CudaContainer<double4> m_KickedVelocities;
+  CudaContainer<Double4> m_KickedVelocities;
 };

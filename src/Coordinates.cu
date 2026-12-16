@@ -14,34 +14,33 @@
 
 #include <cstddef>
 #include <string>
-#include <vector_functions.h>
 
 Coordinates::Coordinates(void)
     : m_NumAtoms(-1), m_CoordinatesDP(), m_CoordinatesSP() {}
 
-Coordinates::Coordinates(const std::vector<double3> &coords) : Coordinates() {
+Coordinates::Coordinates(const std::vector<Double3> &coords) : Coordinates() {
   m_NumAtoms = static_cast<int>(coords.size());
   m_CoordinatesDP.resize(m_NumAtoms);
   m_CoordinatesSP.resize(m_NumAtoms);
 
   for (int i = 0; i < m_NumAtoms; i++) {
-    m_CoordinatesDP[i] = make_double3(coords[i].x, coords[i].y, coords[i].z);
-    m_CoordinatesSP[i] = make_float3(static_cast<float>(coords[i].x),
-                                     static_cast<float>(coords[i].y),
-                                     static_cast<float>(coords[i].z));
+    m_CoordinatesDP[i] = MakeDouble3(coords[i].x, coords[i].y, coords[i].z);
+    m_CoordinatesSP[i] = MakeFloat3(static_cast<float>(coords[i].x),
+                                    static_cast<float>(coords[i].y),
+                                    static_cast<float>(coords[i].z));
   }
 }
 
-Coordinates::Coordinates(const std::vector<float3> &coords) : Coordinates() {
+Coordinates::Coordinates(const std::vector<Float3> &coords) : Coordinates() {
   m_NumAtoms = static_cast<int>(coords.size());
   m_CoordinatesDP.resize(m_NumAtoms);
   m_CoordinatesSP.resize(m_NumAtoms);
 
   for (int i = 0; i < m_NumAtoms; i++) {
-    m_CoordinatesDP[i] = make_double3(static_cast<double>(coords[i].x),
-                                      static_cast<double>(coords[i].y),
-                                      static_cast<double>(coords[i].z));
-    m_CoordinatesSP[i] = make_float3(coords[i].x, coords[i].y, coords[i].z);
+    m_CoordinatesDP[i] = MakeDouble3(static_cast<double>(coords[i].x),
+                                     static_cast<double>(coords[i].y),
+                                     static_cast<double>(coords[i].z));
+    m_CoordinatesSP[i] = MakeFloat3(coords[i].x, coords[i].y, coords[i].z);
   }
 }
 
@@ -58,10 +57,10 @@ Coordinates::Coordinates(const std::vector<std::vector<double>> &coords)
                           " must contain exactly 3 values; observed " +
                           std::to_string(coords[i].size()));
 
-    m_CoordinatesDP[i] = make_double3(coords[i][0], coords[i][1], coords[i][2]);
-    m_CoordinatesSP[i] = make_float3(static_cast<float>(coords[i][0]),
-                                     static_cast<float>(coords[i][1]),
-                                     static_cast<float>(coords[i][2]));
+    m_CoordinatesDP[i] = MakeDouble3(coords[i][0], coords[i][1], coords[i][2]);
+    m_CoordinatesSP[i] = MakeFloat3(static_cast<float>(coords[i][0]),
+                                    static_cast<float>(coords[i][1]),
+                                    static_cast<float>(coords[i][2]));
   }
 }
 
@@ -78,10 +77,10 @@ Coordinates::Coordinates(const std::vector<std::vector<float>> &coords)
                           " must contain exactly 3 values; observed " +
                           std::to_string(coords[i].size()));
 
-    m_CoordinatesDP[i] = make_double3(static_cast<double>(coords[i][0]),
-                                      static_cast<double>(coords[i][1]),
-                                      static_cast<double>(coords[i][2]));
-    m_CoordinatesSP[i] = make_float3(coords[i][0], coords[i][1], coords[i][2]);
+    m_CoordinatesDP[i] = MakeDouble3(static_cast<double>(coords[i][0]),
+                                     static_cast<double>(coords[i][1]),
+                                     static_cast<double>(coords[i][2]));
+    m_CoordinatesSP[i] = MakeFloat3(coords[i][0], coords[i][1], coords[i][2]);
   }
 }
 
@@ -96,19 +95,19 @@ void Coordinates::setNumAtoms(const int numAtoms) {
   return;
 }
 
-const std::vector<double3> &Coordinates::getCoordinatesDP(void) const {
+const std::vector<Double3> &Coordinates::getCoordinatesDP(void) const {
   return m_CoordinatesDP;
 }
 
-std::vector<double3> &Coordinates::getCoordinatesDP(void) {
+std::vector<Double3> &Coordinates::getCoordinatesDP(void) {
   return m_CoordinatesDP;
 }
 
-const std::vector<float3> &Coordinates::getCoordinatesSP(void) const {
+const std::vector<Float3> &Coordinates::getCoordinatesSP(void) const {
   return m_CoordinatesSP;
 }
 
-std::vector<float3> &Coordinates::getCoordinatesSP(void) {
+std::vector<Float3> &Coordinates::getCoordinatesSP(void) {
   return m_CoordinatesSP;
 }
 

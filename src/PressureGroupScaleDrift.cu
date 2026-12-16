@@ -16,21 +16,21 @@
  * old_xyz*position_prescale+timestep*momentum*invmass*momentum_prescale*/
 __global__ void scaleDriftSimpleKernel(
     // inputs
-    const double3 *__restrict__ momentum_scale,    /**< Device Pointer to total
+    const Double3 *__restrict__ momentum_scale,    /**< Device Pointer to total
                                                       scaling of momentum.*/
-    const double3 *__restrict__ momentum_prescale, /**< Device pointer to
+    const Double3 *__restrict__ momentum_prescale, /**< Device pointer to
                                                       momentum scaling for
                                                       position update.*/
-    const double3 *__restrict__ position_prescale, /**< Device pointer to
+    const Double3 *__restrict__ position_prescale, /**< Device pointer to
                                                       position scaling before
                                                       moving.*/
-    const double4 *old_momentum_invmass, /**< Device pointer to array of
+    const Double4 *old_momentum_invmass, /**< Device pointer to array of
                                             momentums and inverse masses.*/
-    const double4 *old_xyzq, /**< Device pointer to array of positions.*/
+    const Double4 *old_xyzq, /**< Device pointer to array of positions.*/
     // outputs
-    double4 *new_momentum_invmass, /**< Device pointer to array of new
+    Double4 *new_momentum_invmass, /**< Device pointer to array of new
                                       momentums, and invers masses.*/
-    double4 *new_xyzq, /**< Device pointer to array of new positions.*/
+    Double4 *new_xyzq, /**< Device pointer to array of new positions.*/
     // parameters
     double timestep, /**< time step.*/
     int num          /**< number of elements in the arrays.*/
@@ -38,8 +38,8 @@ __global__ void scaleDriftSimpleKernel(
   int tid = threadIdx.x + blockDim.x * blockIdx.x;
   if (tid == 0) {
     for (int i = 0; i < num; i++) {
-      double4 r = old_xyzq[i];
-      double4 p = old_momentum_invmass[i];
+      Double4 r = old_xyzq[i];
+      Double4 p = old_momentum_invmass[i];
       double inv_mass = p.w;
       r.x *= position_prescale->x;
       r.y *= position_prescale->y;
@@ -62,21 +62,21 @@ __global__ void scaleDriftSimpleKernel(
 
 PressureGroupScaleDrift::PressureGroupScaleDrift(
     // inputs
-    const double3 *__restrict__ momentum_scale,    /**< Device Pointer to total
+    const Double3 *__restrict__ momentum_scale,    /**< Device Pointer to total
                                                       scaling of momentum.*/
-    const double3 *__restrict__ momentum_prescale, /**< Device pointer to
+    const Double3 *__restrict__ momentum_prescale, /**< Device pointer to
                                                       momentum scaling for
                                                       position update.*/
-    const double3 *__restrict__ position_prescale, /**< Device pointer to
+    const Double3 *__restrict__ position_prescale, /**< Device pointer to
                                                       position scaling before
                                                       moving.*/
-    const double4 *old_momentum_invmass, /**< Device pointer to array of
+    const Double4 *old_momentum_invmass, /**< Device pointer to array of
                                             momentums and inverse masses.*/
-    const double4 *old_xyzq, /**< Device pointer to array of positions.*/
+    const Double4 *old_xyzq, /**< Device pointer to array of positions.*/
     // outputs
-    double4 *new_momentum_invmass, /**< Device pointer to array of new
+    Double4 *new_momentum_invmass, /**< Device pointer to array of new
                                       momentums, and invers masses.*/
-    double4 *new_xyzq, /**< Device pointer to array of new positions.*/
+    Double4 *new_xyzq, /**< Device pointer to array of new positions.*/
     // parameters
     double timestep, /**< time step.*/
     int num          /**< number of elements in the arrays.*/

@@ -59,7 +59,7 @@ __global__ void set_14_list_kernel(
     const xx14_t *__restrict__ in14, xx14list_t *__restrict__ in14list,
     const int nex14_tbl, const int *__restrict__ ex14_tbl,
     const xx14_t *__restrict__ ex14, xx14list_t *__restrict__ ex14list,
-    const float4 *__restrict__ xyzq, const float3 half_box,
+    const Float4 *__restrict__ xyzq, const Float3 half_box,
     const int *__restrict__ glo2loc_ind) {
   int pos = threadIdx.x + blockIdx.x * blockDim.x;
   if (pos < nin14_tbl) {
@@ -68,8 +68,8 @@ __global__ void set_14_list_kernel(
     xx14list_t in14listv;
     in14listv.i = glo2loc_ind[in14v.i];
     in14listv.j = glo2loc_ind[in14v.j];
-    float4 xyzq_i = xyzq[in14listv.i];
-    float4 xyzq_j = xyzq[in14listv.j];
+    Float4 xyzq_i = xyzq[in14listv.i];
+    Float4 xyzq_j = xyzq[in14listv.j];
     in14listv.ishift = calc_ishift(xyzq_i, xyzq_j, half_box);
     in14list[pos] = in14listv;
   } else if (pos < nin14_tbl + nex14_tbl) {
@@ -79,8 +79,8 @@ __global__ void set_14_list_kernel(
     xx14list_t ex14listv;
     ex14listv.i = glo2loc_ind[ex14v.i];
     ex14listv.j = glo2loc_ind[ex14v.j];
-    float4 xyzq_i = xyzq[ex14listv.i];
-    float4 xyzq_j = xyzq[ex14listv.j];
+    Float4 xyzq_i = xyzq[ex14listv.i];
+    Float4 xyzq_j = xyzq[ex14listv.j];
     ex14listv.ishift = calc_ishift(xyzq_i, xyzq_j, half_box);
     ex14list[pos] = ex14listv;
   }
@@ -453,9 +453,9 @@ void CudaPMEDirectForce<AT, CT>::set_box_size(const CT boxx, const CT boxy,
 // Sets box sizes from box sizes in global memory
 //
 template <typename AT, typename CT>
-void CudaPMEDirectForce<AT, CT>::set_box_size(const double3 *d_boxSize) {
-  double3 *h_boxSize = (double3 *)malloc(sizeof(double3));
-  cudaCheck(cudaMemcpy(h_boxSize, d_boxSize, sizeof(double3),
+void CudaPMEDirectForce<AT, CT>::set_box_size(const Double3 *d_boxSize) {
+  Double3 *h_boxSize = (Double3 *)malloc(sizeof(Double3));
+  cudaCheck(cudaMemcpy(h_boxSize, d_boxSize, sizeof(Double3),
                        cudaMemcpyDeviceToHost));
   h_setup->boxx = h_boxSize->x;
   h_setup->boxy = h_boxSize->y;
@@ -580,7 +580,7 @@ void CudaPMEDirectForce<AT, CT>::setup_vdwparam(const int type,
   // bool* vdwparam_texref_bound_loc =
   //  (type == VDW_MAIN) ? get_vdwparam_texref_bound() :
   //  get_vdwparam14_texref_bound();
-  texture<float2, 1, cudaReadModeElementType> *vdwparam_texref_loc =
+  texture<Float2, 1, cudaReadModeElementType> *vdwparam_texref_loc =
       (type == VDW_MAIN) ? get_vdwparam_texref() : get_vdwparam14_texref();
 #endif
 
@@ -1019,7 +1019,7 @@ void CudaPMEDirectForce<AT, CT>::set_14_list(const std::vector<int> &size,
 //
 template <typename AT, typename CT>
 void CudaPMEDirectForce<AT, CT>::set_14_list(
-    const float4 *xyzq, const float boxx, const float boxy, const float boxz,
+    const Float4 *xyzq, const float boxx, const float boxy, const float boxz,
     const int *glo2loc_ind, const int nin14_tbl, const int *in14_tbl,
     const xx14_t *in14, const int nex14_tbl, const int *ex14_tbl,
     const xx14_t *ex14, cudaStream_t stream) {
@@ -1031,7 +1031,7 @@ void CudaPMEDirectForce<AT, CT>::set_14_list(
   if (nex14list > 0)
     reallocate<xx14list_t>(&ex14list, &ex14list_len, nex14list, 1.2f);
 
-  float3 half_box;
+  Float3 half_box;
   half_box.x = boxx * 0.5f;
   half_box.y = boxy * 0.5f;
   half_box.z = boxz * 0.5f;
@@ -1091,7 +1091,7 @@ void CudaPMEDirectForce<AT, CT>::set_elec_model(int elec_model, CT h) {
 // Calculates 1-4 exclusions and interactions
 //
 template <typename AT, typename CT>
-void CudaPMEDirectForce<AT, CT>::calc_14_force(const float4 *xyzq,
+void CudaPMEDirectForce<AT, CT>::calc_14_force(const Float4 *xyzq,
                                                const bool calc_energy,
                                                const bool calc_virial,
                                                const int stride, AT *force,
@@ -1129,7 +1129,7 @@ void CudaPMEDirectForce<AT, CT>::calc_14_force(const float4 *xyzq,
   if (calc_energy) {
     shmem_size =
         nthread *
-        sizeof(double3); // only need double2 here. Compile can't seem to
+        sizeof(Double3); // only need Double2 here. Compile can't seem to
                          // handle distinction, (in
                          // CudaPMEDirectForceBlock.cu), see note by shpot
                          // declaration in CudaDirectForce14_util.h
@@ -1174,9 +1174,9 @@ __global__ void test_vdwparams(const int *vdwtype, const float *vdwparam) {
   }
 }
 
-float distance(const float4 *xyzq, int i, int j) {
-  float4 xyzqi = xyzq[i];
-  float4 xyzqj = xyzq[j];
+float distance(const Float4 *xyzq, int i, int j) {
+  Float4 xyzqi = xyzq[i];
+  Float4 xyzqj = xyzq[j];
   float dx = xyzqi.x - xyzqj.x;
   float dy = xyzqi.y - xyzqj.y;
   float dz = xyzqi.z - xyzqj.z;
@@ -1186,7 +1186,7 @@ float distance(const float4 *xyzq, int i, int j) {
 
 void calc_vdw_cpu(const CudaNeighborListBuild<32> &nlist, int nvdwparam,
                   const int *vdwtype, const float *vdwparam,
-                  const float4 *xyzq) {
+                  const Float4 *xyzq) {
   // Only for test
   std::ofstream out;
   out.open("vdwparamtest.out");
@@ -1194,14 +1194,14 @@ void calc_vdw_cpu(const CudaNeighborListBuild<32> &nlist, int nvdwparam,
   std::vector<int> h_tile_indj(nlist.get_n_tile());
   std::vector<int> h_vdwtype(2500);
   std::vector<float> h_vdwparam(nvdwparam);
-  std::vector<float4> h_xyzq(2500);
+  std::vector<Float4> h_xyzq(2500);
   copy_DtoH_T(nlist.get_ientry(), h_ientry.data(), nlist.get_n_ientry(),
               sizeof(ientry_t));
   copy_DtoH_T(nlist.get_tile_indj(), h_tile_indj.data(), nlist.get_n_tile(),
               sizeof(int));
   copy_DtoH_T(vdwtype, h_vdwtype.data(), 2500, sizeof(int));
   copy_DtoH_T(vdwparam, h_vdwparam.data(), nvdwparam, sizeof(float));
-  copy_DtoH_T(xyzq, h_xyzq.data(), 2500, sizeof(float4));
+  copy_DtoH_T(xyzq, h_xyzq.data(), 2500, sizeof(Float4));
   cudaDeviceSynchronize();
 
   for (int i = 0; i < nlist.get_n_ientry(); ++i) {
@@ -1246,7 +1246,7 @@ void CudaPMEDirectForce<AT, CT>::clear(void) {
 //
 template <typename AT, typename CT>
 void CudaPMEDirectForce<AT, CT>::calc_force(
-    const int whichlist, const float4 *xyzq,
+    const int whichlist, const Float4 *xyzq,
     const CudaNeighborListBuild<32> &nlist, const bool calc_energy,
     const bool calc_virial, const int stride, AT *force, cudaStream_t stream) {
   if (whichlist != 0) {
@@ -1366,7 +1366,7 @@ __global__ void set_loc2glo(int *array, int size) {
 }
 
 template <typename AT, typename CT>
-void CudaPMEDirectForce<AT, CT>::resetNeighborList(const float4 *xyzq,
+void CudaPMEDirectForce<AT, CT>::resetNeighborList(const Float4 *xyzq,
                                                    int numAtoms) {
   int numThreads = 512;
   int numBlocks = (numAtoms - 1) / numThreads + 1;
@@ -1409,8 +1409,8 @@ __global__ void addSortedForce(const int *loc2glo, int size, int stride,
 
 // TODO : testing for now
 __global__ void setSortedCoords(int numAtoms, const int *loc2glo,
-                                const float4 *__restrict__ xyzq,
-                                float4 *__restrict__ xyzq_sorted) {
+                                const Float4 *__restrict__ xyzq,
+                                Float4 *__restrict__ xyzq_sorted) {
   unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i < numAtoms) {
     int j = loc2glo[i];
@@ -1422,7 +1422,7 @@ __global__ void setSortedCoords(int numAtoms, const int *loc2glo,
 }
 
 template <typename AT, typename CT>
-void CudaPMEDirectForce<AT, CT>::calc_force(const float4 *xyzq, bool calcEnergy,
+void CudaPMEDirectForce<AT, CT>::calc_force(const Float4 *xyzq, bool calcEnergy,
                                             bool calcVirial) {
 
   int numThreads = 512;

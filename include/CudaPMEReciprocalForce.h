@@ -15,12 +15,13 @@
 #include "DomdecRecip.h"
 #include "Force.h"
 #include "PBC.h"
+#include "cuda_utils.h"
 #include <memory>
 #include <vector>
 
 class CudaPMEReciprocalForce {
 private:
-  CudaPMERecip<int, float, float2> PMErecip; // PMErecip2;
+  CudaPMERecip<int, float, Float2> PMErecip; // PMErecip2;
   PBC pbc;
   int nfftx, nffty, nfftz;
   int order;
@@ -29,7 +30,7 @@ private:
 
   std::vector<double> boxDimensions;
 
-  CudaContainer<float4> p21FullCellCoords;
+  CudaContainer<Float4> p21FullCellCoords;
 
   std::shared_ptr<Force<long long int>> forceVal;
   std::shared_ptr<cudaStream_t> recipStream;
@@ -38,12 +39,12 @@ private:
   CudaEnergyVirial &energyVirial;
 
   void solvePoisson(const double inv_boxx, const double inv_boxy,
-                    const double inv_boxz, const float4 *coord,
+                    const double inv_boxz, const Float4 *coord,
                     const int ncoord, const bool calc_energy,
                     const bool calc_virial, double *recip);
 
   void solvePoissonBlock(const double inv_boxx, const double inv_boxy,
-                         const double inv_boxz, const float4 *coord,
+                         const double inv_boxz, const Float4 *coord,
                          const int ncoord, const bool calc_energy,
                          const bool calc_virial, const float *bixlam,
                          const int *blockIndexes, double *recip) {
@@ -118,14 +119,14 @@ public:
   // Strided add into Force<long long int>
   //
   void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz,
-            const float4 *coord, const int ncoord, const bool calc_energy,
+            const Float4 *coord, const int ncoord, const bool calc_energy,
             const bool calc_virial, Force<long long int> &force);
 
   //
   // Strided store into Force<float>
   //
   void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz,
-            const float4 *coord, const int ncoord, const bool calc_energy,
+            const Float4 *coord, const int ncoord, const bool calc_energy,
             const bool calc_virial, Force<float> &force) {
     double recip[9];
     solvePoisson(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy,
@@ -140,8 +141,8 @@ public:
   // Non-strided store info XYZQ
   //
   void calc(const double inv_boxx, const double inv_boxy, const double inv_boxz,
-            const float4 *coord, const int ncoord, const bool calc_energy,
-            const bool calc_virial, float3 *force) {
+            const Float4 *coord, const int ncoord, const bool calc_energy,
+            const bool calc_virial, Float3 *force) {
     double recip[9];
     solvePoisson(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy,
                  calc_virial, recip);
@@ -154,7 +155,7 @@ public:
 
   // Strided add into Force<long long int>
   void calc_block(const double inv_boxx, const double inv_boxy,
-                  const double inv_boxz, const float4 *coord, const int ncoord,
+                  const double inv_boxz, const Float4 *coord, const int ncoord,
                   const float *bixlam, const bool calc_energy,
                   const bool calc_virial, Force<long long int> &force,
                   double *biflam, // outputs
@@ -172,7 +173,7 @@ public:
 
   // Strided store into Force<float>
   void calc_block(const double inv_boxx, const double inv_boxy,
-                  const double inv_boxz, const float4 *coord, const int ncoord,
+                  const double inv_boxz, const Float4 *coord, const int ncoord,
                   const float *bixlam, const bool calc_energy,
                   const bool calc_virial, Force<float> &force,
                   double *biflam, // outputs
@@ -190,9 +191,9 @@ public:
 
   // Non-strided store info XYZQ
   void calc_block(const double inv_boxx, const double inv_boxy,
-                  const double inv_boxz, const float4 *coord, const int ncoord,
+                  const double inv_boxz, const Float4 *coord, const int ncoord,
                   const float *bixlam, const bool calc_energy,
-                  const bool calc_virial, float3 *force,
+                  const bool calc_virial, Float3 *force,
                   double *biflam, // outputs
                   const int *blockIndexes) {
     double recip[9];
@@ -230,7 +231,7 @@ public:
 
   void clear(void);
 
-  void calc_force(const float4 *xyzq, bool calcEnergy, bool calcVirial) {
+  void calc_force(const Float4 *xyzq, bool calcEnergy, bool calcVirial) {
     // set_stream(*recipStream);
     calc(1.0 / boxDimensions[0], 1.0 / boxDimensions[1], 1.0 / boxDimensions[2],
          xyzq, numAtoms, calcEnergy, calcVirial, *forceVal);

@@ -28,21 +28,21 @@
  * old_xyz*position_prescale+timestep*momentum*invmass*momentum_prescale*/
 __global__ void scaleDriftSimpleKernel(
     // inputs
-    const double3 *__restrict__ momentum_scale, /**< Device Pointer to total
+    const Double3 *__restrict__ momentum_scale, /**< Device Pointer to total
                                                    scaling of momentum.*/
-    const double3
+    const Double3
         *__restrict__ momentum_prescale, /**< Device pointer to momentum scaling
                                             for position update.*/
-    const double3
+    const Double3
         *__restrict__ position_prescale, /**< Device pointer to position scaling
                                             before moving.*/
-    const double4 *old_momentum_invmass, /**< Device pointer to array of
+    const Double4 *old_momentum_invmass, /**< Device pointer to array of
                                             momentums and inverse masses.*/
-    const double4 *old_xyzq, /**< Device pointer to array of positions.*/
+    const Double4 *old_xyzq, /**< Device pointer to array of positions.*/
     // outputs
-    double4 *new_momentum_invmass, /**< Device pointer to array of new
+    Double4 *new_momentum_invmass, /**< Device pointer to array of new
                                       momentums, and invers masses.*/
-    double4 *new_xyzq, /**< Device pointer to array of new positions.*/
+    Double4 *new_xyzq, /**< Device pointer to array of new positions.*/
     // parameters
     double timestep, /**< time step.*/
     int num          /**< number of elements in the arrays.*/
@@ -57,21 +57,21 @@ public:
    * and momentum.*/
   PressureGroupScaleDrift(
       // inputs
-      const double3 *__restrict__ momentum_scale, /**< Device Pointer to total
+      const Double3 *__restrict__ momentum_scale, /**< Device Pointer to total
                                                      scaling of momentum.*/
-      const double3
+      const Double3
           *__restrict__ momentum_prescale, /**< Device pointer to momentum
                                               scaling for position update.*/
-      const double3
+      const Double3
           *__restrict__ position_prescale, /**< Device pointer to position
                                               scaling before moving.*/
-      const double4 *old_momentum_invmass, /**< Device pointer to array of
+      const Double4 *old_momentum_invmass, /**< Device pointer to array of
                                               momentums and inverse masses.*/
-      const double4 *old_xyzq, /**< Device pointer to array of positions.*/
+      const Double4 *old_xyzq, /**< Device pointer to array of positions.*/
       // outputs
-      double4 *new_momentum_invmass, /**< Device pointer to array of new
+      Double4 *new_momentum_invmass, /**< Device pointer to array of new
                                         momentums, and invers masses.*/
-      double4 *new_xyzq, /**< Device pointer to array of new positions.*/
+      Double4 *new_xyzq, /**< Device pointer to array of new positions.*/
       // parameters
       double timestep, /**< time step.*/
       int num          /**< number of elements in the arrays.*/
@@ -83,20 +83,20 @@ private:
   std::array<void *, 9> kernelArgs;
   cudaGraphNode_t mynode;
   // inputs
-  const double3 *__restrict__ momentum_scale; /**< Device Pointer to total
+  const Double3 *__restrict__ momentum_scale; /**< Device Pointer to total
                                                  scaling of momentum.*/
-  const double3
+  const Double3
       *__restrict__ momentum_prescale; /**< Device pointer to momentum scaling
                                           for position update.*/
-  const double3 *__restrict__ position_prescale; /**< Device pointer to position
+  const Double3 *__restrict__ position_prescale; /**< Device pointer to position
                                                     scaling before moving.*/
-  const double4 *old_momentum_invmass; /**< Device pointer to array of momentums
+  const Double4 *old_momentum_invmass; /**< Device pointer to array of momentums
                                           and inverse masses.*/
-  const double4 *old_xyzq; /**< Device pointer to array of positions.*/
+  const Double4 *old_xyzq; /**< Device pointer to array of positions.*/
   // outputs
-  double4 *new_momentum_invmass; /**< Device pointer to array of new momentums,
+  Double4 *new_momentum_invmass; /**< Device pointer to array of new momentums,
                                     and invers masses.*/
-  double4 *new_xyzq; /**< Device pointer to array of new positions.*/
+  Double4 *new_xyzq; /**< Device pointer to array of new positions.*/
   // parameters
   double timestep; /**< time step.*/
   int num;         /**< number of elements in the arrays.*/

@@ -221,7 +221,7 @@ TEST_CASE("CharmmContextCoordinateAndChargeValidation") {
     CharmmContext context;
     apo_test::CheckApoCharmmError(
         [&context](void) {
-          context.setCoordinatesCharges(std::vector<double4>{});
+          context.setCoordinatesCharges(std::vector<Double4>{});
         },
         ApoCharmmErrorCode::NotInitialized,
         "Atom count must be set before assigning coordinates and charges");
@@ -233,7 +233,7 @@ TEST_CASE("CharmmContextCoordinateAndChargeValidation") {
     apo_test::CheckApoCharmmError(
         [&context](void) {
           context.setCoordinatesCharges(
-              std::vector<double4>{make_double4(0.0, 0.0, 0.0, 0.0)});
+              std::vector<Double4>{MakeDouble4(0.0, 0.0, 0.0, 0.0)});
         },
         ApoCharmmErrorCode::InvalidArgument,
         "Coordinate and charge count mismatch; expected 2, observed 1");
@@ -246,9 +246,9 @@ TEST_CASE("CharmmContextCoordinateAndChargeValidation") {
     apo_test::CheckApoCharmmError(
         [&context](void) {
           context->setCoordinatesCharges(
-              std::vector<double4>{make_double4(0.0, 0.0, 0.0, 0.0),
-                                   make_double4(1.0, 0.0, 0.0, 0.0),
-                                   make_double4(2.0, 0.0, 0.0, 0.0)});
+              std::vector<Double4>{MakeDouble4(0.0, 0.0, 0.0, 0.0),
+                                   MakeDouble4(1.0, 0.0, 0.0, 0.0),
+                                   MakeDouble4(2.0, 0.0, 0.0, 0.0)});
         },
         ApoCharmmErrorCode::InvalidArgument,
         "Coordinate and charge count mismatch with ForceManager; expected 2, "
@@ -282,7 +282,7 @@ TEST_CASE("CharmmContextCoordinateAndChargeValidation") {
   SECTION("CoordinateState") {
     CharmmContext context;
     apo_test::CheckApoCharmmError(
-        [&context](void) { context.setCoordinates(std::vector<double3>{}); },
+        [&context](void) { context.setCoordinates(std::vector<Double3>{}); },
         ApoCharmmErrorCode::NotInitialized,
         "Atom count must be set before assigning coordinates");
   }
@@ -293,7 +293,7 @@ TEST_CASE("CharmmContextCoordinateAndChargeValidation") {
     apo_test::CheckApoCharmmError(
         [&context](void) {
           context.setCoordinates(
-              std::vector<double3>{make_double3(0.0, 0.0, 0.0)});
+              std::vector<Double3>{MakeDouble3(0.0, 0.0, 0.0)});
         },
         ApoCharmmErrorCode::InvalidArgument,
         "Coordinate count mismatch; expected 2, observed 1");
@@ -353,7 +353,7 @@ TEST_CASE("CharmmContextVelocityAndMassValidation") {
     CharmmContext context;
     apo_test::CheckApoCharmmError(
         [&context](void) {
-          context.setVelocitiesInverseMasses(std::vector<double4>{});
+          context.setVelocitiesInverseMasses(std::vector<Double4>{});
         },
         ApoCharmmErrorCode::NotInitialized,
         "Atom count must be set before assigning velocities and inverse "
@@ -366,7 +366,7 @@ TEST_CASE("CharmmContextVelocityAndMassValidation") {
     apo_test::CheckApoCharmmError(
         [&context](void) {
           context.setVelocitiesInverseMasses(
-              std::vector<double4>{make_double4(0.0, 0.0, 0.0, 1.0)});
+              std::vector<Double4>{MakeDouble4(0.0, 0.0, 0.0, 1.0)});
         },
         ApoCharmmErrorCode::InvalidArgument,
         "Velocity and inverse-mass count mismatch; expected 2, observed 1");
@@ -400,7 +400,7 @@ TEST_CASE("CharmmContextVelocityAndMassValidation") {
   SECTION("VelocityState") {
     CharmmContext context;
     apo_test::CheckApoCharmmError(
-        [&context](void) { context.setVelocities(std::vector<double3>{}); },
+        [&context](void) { context.setVelocities(std::vector<Double3>{}); },
         ApoCharmmErrorCode::NotInitialized,
         "Atom count must be set before assigning velocities");
   }
@@ -411,7 +411,7 @@ TEST_CASE("CharmmContextVelocityAndMassValidation") {
     apo_test::CheckApoCharmmError(
         [&context](void) {
           context.setVelocities(
-              std::vector<double3>{make_double3(0.0, 0.0, 0.0)});
+              std::vector<Double3>{MakeDouble3(0.0, 0.0, 0.0)});
         },
         ApoCharmmErrorCode::InvalidArgument,
         "Velocity count mismatch; expected 2, observed 1");
@@ -534,7 +534,7 @@ TEST_CASE("CharmmContextVelocityFileValidation") {
                   "5.0 6.0 SEG 1 0.0\n");
 
     CHECK_NOTHROW(context.setVelocitiesFromCHARMMVelocityFile(fileName));
-    const CudaContainer<double4> &velocityMass =
+    const CudaContainer<Double4> &velocityMass =
         context.getVelocitiesInverseMasses();
     CHECK(velocityMass[0].x == Approx(1.0));
     CHECK(velocityMass[0].y == Approx(2.0));
@@ -1440,7 +1440,7 @@ TEST_CASE("CapiCharmmContextFixesAtomsAndWritesCoordinates") {
 
   context->object->setBoxDimensions({40.0, 41.0, 42.0});
   context->object->setCoordinates(
-      std::vector<double3>{{0.0, 0.0, 0.0}, {2.82, 2.82, 2.82}});
+      std::vector<Double3>{{0.0, 0.0, 0.0}, {2.82, 2.82, 2.82}});
   REQUIRE(apo_charmm_context_write_coordinates(context.get(), path.c_str()) ==
           APO_STATUS_OK);
   CHECK(apo_test::ReadTextFile(path).find("         2  EXT\n") !=

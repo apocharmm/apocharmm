@@ -16,7 +16,7 @@ NonEquilibriumForceManager::NonEquilibriumForceManager() {
 //  setLambda(0.0);
 }
 //
-//float NonEquilibriumForceManager::calc_force(const float4 *xyzq, bool reset,
+//float NonEquilibriumForceManager::calc_force(const Float4 *xyzq, bool reset,
 //                                              bool calcEnergy,
 //                                              bool calcVirial) {
 //  std::cout << "NEW calc_force : lambda " << getLambda() << "\n\n";

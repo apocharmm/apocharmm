@@ -29,7 +29,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <vector_types.h>
 
 namespace {
 
@@ -64,7 +63,7 @@ std::shared_ptr<CharmmPSF> MakePsf(const int numAtoms) {
   return psf;
 }
 
-std::vector<double3>
+std::vector<Double3>
 CopyFixedPointForceToHost(const std::shared_ptr<Force<long long int>> &force) {
   std::vector<long long int> fx(force->size());
   std::vector<long long int> fy(force->size());
@@ -72,7 +71,7 @@ CopyFixedPointForceToHost(const std::shared_ptr<Force<long long int>> &force) {
 
   force->getXYZ(fx.data(), fy.data(), fz.data());
 
-  std::vector<double3> hostForces(force->size());
+  std::vector<Double3> hostForces(force->size());
   for (std::size_t i = 0; i < hostForces.size(); i++) {
     hostForces[i].x = static_cast<double>(fx[i]) * INV_FORCE_SCALE_TEST;
     hostForces[i].y = static_cast<double>(fy[i]) * INV_FORCE_SCALE_TEST;
@@ -334,19 +333,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceEvaluatesWithoutBox") {
   restraint.setForceConstant(2.5);
   restraint.setReferencePosition({1.0, 1.0, 1.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 2.0f, 3.0f, 0.0f), make_float4(3.0f, 4.0f, 5.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f), MakeFloat4(3.0f, 4.0f, 5.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(2.5, 5.0, 7.5),
-                                               make_double3(2.5, 5.0, 7.5),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(2.5, 5.0, 7.5),
+                                               MakeDouble3(2.5, 5.0, 7.5),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM forces without a box",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -360,9 +359,9 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceChecksEveryKernelLaunchVariant") {
   restraint.setForceConstant(1.0);
   restraint.setReferencePosition({0.0, 0.0, 0.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(3.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f)};
 
   const auto checkLaunches = [&restraint,
                               &xyzq](const bool calcEnergy,
@@ -386,19 +385,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceNoopsForZeroForceConstant") {
   restraint.setReferencePosition({0.0, 0.0, 0.0});
   restraint.setForceConstant(0.0);
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(3.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(5.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(5.0f, 0.0f, 0.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM zero-force-constant forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -412,19 +411,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceUnweightedPointRestraint") {
   restraint.setForceConstant(2.5);
   restraint.setReferencePosition({1.0, 1.0, 1.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 2.0f, 3.0f, 0.0f), make_float4(3.0f, 4.0f, 5.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f), MakeFloat4(3.0f, 4.0f, 5.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(2.5, 5.0, 7.5),
-                                               make_double3(2.5, 5.0, 7.5),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(2.5, 5.0, 7.5),
+                                               MakeDouble3(2.5, 5.0, 7.5),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM unweighted point restraint forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -438,19 +437,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceCoordinateMask") {
   restraint.setForceConstant(2.5);
   restraint.setReferencePosition({1.0, 0.0, 0.0}, {1, 0, 0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 2.0f, 3.0f, 0.0f), make_float4(3.0f, 4.0f, 5.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f), MakeFloat4(3.0f, 4.0f, 5.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(2.5, 0.0, 0.0),
-                                               make_double3(2.5, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(2.5, 0.0, 0.0),
+                                               MakeDouble3(2.5, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM coordinate-mask forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -465,19 +464,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceMassWeighting") {
   restraint.setForceConstant(2.0);
   restraint.setReferencePosition({1.0, 0.0, 0.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(4.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(2.0, 0.0, 0.0),
-                                               make_double3(6.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(2.0, 0.0, 0.0),
+                                               MakeDouble3(6.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM mass-weighted forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -493,19 +492,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceCanDisableMassWeighting") {
   restraint.setForceConstant(2.0);
   restraint.setReferencePosition({1.0, 0.0, 0.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(4.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(2.0, 0.0, 0.0),
-                                               make_double3(2.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(2.0, 0.0, 0.0),
+                                               MakeDouble3(2.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM unweighted-after-masses forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -522,20 +521,20 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceCopiesPsfMasses") {
   restraint.setForceConstant(2.0);
   restraint.setReferencePosition({1.0, 0.0, 0.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(4.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   // Weights stay uniform until mass weighting is enabled.
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM forces before mass weighting",
       CopyFixedPointForceToHost(restraint.getForce()),
-      {make_double3(2.0, 0.0, 0.0), make_double3(2.0, 0.0, 0.0),
-       make_double3(0.0, 0.0, 0.0)},
+      {MakeDouble3(2.0, 0.0, 0.0), MakeDouble3(2.0, 0.0, 0.0),
+       MakeDouble3(0.0, 0.0, 0.0)},
       FORCE_TOLERANCE);
   CHECK(GetHmcmEnergy(restraint) == Approx(2.0).margin(ENERGY_TOLERANCE));
 
@@ -545,11 +544,11 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceCopiesPsfMasses") {
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM forces weighted by PSF masses",
       CopyFixedPointForceToHost(restraint.getForce()),
-      {make_double3(2.0, 0.0, 0.0), make_double3(6.0, 0.0, 0.0),
-       make_double3(0.0, 0.0, 0.0)},
+      {MakeDouble3(2.0, 0.0, 0.0), MakeDouble3(6.0, 0.0, 0.0),
+       MakeDouble3(0.0, 0.0, 0.0)},
       FORCE_TOLERANCE);
   CHECK(GetHmcmEnergy(restraint) == Approx(8.0).margin(ENERGY_TOLERANCE));
 }
@@ -562,19 +561,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceReferenceDistance") {
   restraint.setReferencePosition({0.0, 0.0, 0.0});
   restraint.setReferenceDistance(1.0);
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(3.0f, 0.0f, 0.0f, 0.0f), make_float4(5.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(5.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(9.0, 0.0, 0.0),
-                                               make_double3(9.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(9.0, 0.0, 0.0),
+                                               MakeDouble3(9.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM reference-distance forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
@@ -592,9 +591,9 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceUsesRawCoordinates") {
   restraint.setForceConstant(2.0);
   restraint.setReferencePosition({-1.0, 0.0, 0.0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(9.8f, 0.0f, 0.0f, 0.0f), make_float4(0.4f, 0.0f, 0.0f, 0.0f),
-      make_float4(5.0f, 5.0f, 5.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(9.8f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.4f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(5.0f, 5.0f, 5.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
@@ -602,11 +601,11 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceUsesRawCoordinates") {
 
   // d = 6.1 gives the energy 2 * 6.1^2 and the per-atom gradient
   // 6.1 * 2 * 2 / 2 * 6.1 / 6.1.
-  const std::vector<double3> expectedForces = {make_double3(12.2, 0.0, 0.0),
-                                               make_double3(12.2, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(12.2, 0.0, 0.0),
+                                               MakeDouble3(12.2, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM raw-coordinate forces",
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       8.0 * FLOAT_EPSILON * 12.2);
@@ -621,9 +620,9 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceClearResetsForcesAndEnergy") {
   restraint.setReferencePosition({0.0, 0.0, 0.0});
   restraint.setForceConstant(1.0);
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(3.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, true);
@@ -634,11 +633,11 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceClearResetsForcesAndEnergy") {
   restraint.clear();
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM cleared forces", CopyFixedPointForceToHost(restraint.getForce()),
       expectedForces, FORCE_TOLERANCE);
   CHECK(GetHmcmEnergy(restraint) == Approx(0.0).margin(ENERGY_TOLERANCE));
@@ -657,20 +656,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceFollowsCharmmSignConventions") {
     restraint.setReferencePosition({0.0, 0.0, 0.0});
     restraint.setReferenceDistance(-1.0);
 
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(1.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f),
+        MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
     restraint.clear();
     restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
     cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-    const std::vector<double3> expectedForces = {make_double3(3.0, 0.0, 0.0),
-                                                 make_double3(-9.0, 0.0, 0.0),
-                                                 make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedForces = {MakeDouble3(3.0, 0.0, 0.0),
+                                                 MakeDouble3(-9.0, 0.0, 0.0),
+                                                 MakeDouble3(0.0, 0.0, 0.0)};
 
-    apo_test::CheckVectorsClose<double3>(
+    apo_test::CheckVectorsClose<Double3>(
         "HMCM signed-parameter forces",
         CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
         FORCE_TOLERANCE);
@@ -684,20 +682,19 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceFollowsCharmmSignConventions") {
     restraint.setReferencePosition({2.0, 0.0, 0.0});
     restraint.setReferenceDistance(1.0);
 
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(1.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(3.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f),
+        MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
     restraint.clear();
     restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
     cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-    const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                                 make_double3(0.0, 0.0, 0.0),
-                                                 make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                                 MakeDouble3(0.0, 0.0, 0.0),
+                                                 MakeDouble3(0.0, 0.0, 0.0)};
 
-    apo_test::CheckVectorsClose<double3>(
+    apo_test::CheckVectorsClose<Double3>(
         "HMCM zero-distance forces",
         CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
         FORCE_TOLERANCE);
@@ -712,9 +709,9 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceArithmeticFollowsCT") {
   const double forceConstant = std::ldexp(1.0, 20);
   const AtomSelection selection = MakeSelection(NUM_ATOMS, {0});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(5.0f, 5.0f, 5.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(5.0f, 5.0f, 5.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   HarmonicCenterOfMassRestraintForce<long long int, double> doubleRestraint(
       MakePsf(NUM_ATOMS));
@@ -726,11 +723,11 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceArithmeticFollowsCT") {
   cudaCheck(cudaStreamSynchronize(*doubleRestraint.getStream()));
 
   // The gradient -2^-30 * 2 * 2^20 and the energy 2^20 * 2^-60 are exact.
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM double-arithmetic forces",
       CopyFixedPointForceToHost(doubleRestraint.getForce()),
-      {make_double3(-std::ldexp(1.0, -9), 0.0, 0.0),
-       make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)},
+      {MakeDouble3(-std::ldexp(1.0, -9), 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+       MakeDouble3(0.0, 0.0, 0.0)},
       FORCE_TOLERANCE);
   CHECK(GetHmcmEnergy(doubleRestraint) == std::ldexp(1.0, -40));
 
@@ -742,11 +739,11 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceArithmeticFollowsCT") {
   floatRestraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*floatRestraint.getStream()));
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "HMCM float-arithmetic forces",
       CopyFixedPointForceToHost(floatRestraint.getForce()),
-      {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-       make_double3(0.0, 0.0, 0.0)},
+      {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+       MakeDouble3(0.0, 0.0, 0.0)},
       FORCE_TOLERANCE);
   CHECK(GetHmcmEnergy(floatRestraint) == 0.0);
 }
@@ -759,8 +756,8 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceStaysOutOfManagerVirial") {
 
   auto ctx = std::make_shared<CharmmContext>(psf, prm);
   ctx->setBoxDimensions(BOX_DIMENSIONS);
-  ctx->setCoordinates(std::vector<double3>{make_double3(1.0, 2.0, 3.0),
-                                           make_double3(3.0, 4.0, 5.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(1.0, 2.0, 3.0),
+                                           MakeDouble3(3.0, 4.0, 5.0)});
   ctx->useHolonomicConstraints(false);
   auto fm = ctx->getForceManager();
 

@@ -100,12 +100,12 @@ TEST_CASE("CudaLeapFrogIntegratorConstrainedStartUpSetsTheVelocities") {
 
   // With constraints, the start-up recomputes the velocities from its two
   // constrained displacements around the starting coordinates.
-  const std::vector<double4> later =
-      apo_test::CopyToHost<double4>(integrator->getCoordsDelta());
-  const std::vector<double4> earlier =
-      apo_test::CopyToHost<double4>(integrator->getCoordsDeltaOld());
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> later =
+      apo_test::CopyToHost<Double4>(integrator->getCoordsDelta());
+  const std::vector<Double4> earlier =
+      apo_test::CopyToHost<Double4>(integrator->getCoordsDeltaOld());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
   const double velocityFactor = 0.5 * charmm::constants::timfac / TIME_STEP;
 
   REQUIRE(velocities.size() == later.size());
@@ -123,13 +123,13 @@ TEST_CASE("CudaLeapFrogIntegratorShortPropagation") {
   auto ctx = CreateContext("nacl_pair.psf", "nacl_pair.cor", false);
   auto integrator = CreateIntegrator(ctx);
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CHECK(integrator->getTotNumSteps() ==
         static_cast<unsigned long long int>(NUM_STEPS));
@@ -184,15 +184,15 @@ TEST_CASE("CudaLeapFrogIntegratorKeepsFixedAtomsInPlace") {
   // With a fixed atom, no global motion is removed.
   CHECK(integrator->getNumDegreesOfFreedom() == ctx->getNumDegreesOfFreedom());
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
 
   CHECK(finalCoordinates[0].x == initialCoordinates[0].x);
   CHECK(finalCoordinates[0].y == initialCoordinates[0].y);
@@ -214,13 +214,13 @@ TEST_CASE("CudaLeapFrogIntegratorDeterministicTrajectory") {
   integrator1->propagate(NUM_STEPS);
   integrator2->propagate(NUM_STEPS);
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       DETERMINISTIC_TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(integrator1->getCoordsDeltaOld()),
-      apo_test::CopyToHost<double4>(integrator2->getCoordsDeltaOld()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(integrator1->getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator2->getCoordsDeltaOld()),
       DETERMINISTIC_TOLERANCE);
   apo_test::CheckVectorsClose<double>(
       apo_test::CopyToHost<double>(integrator1->getKineticEnergyEstimators()),
@@ -244,19 +244,19 @@ TEST_CASE("CudaLeapFrogIntegratorStartsFromVelocitiesAssignedAfterAttaching") {
   integrator1->propagate(NUM_STEPS);
   integrator2->propagate(NUM_STEPS);
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       ROUNDING_TOLERANCE);
 }
 
 TEST_CASE("CudaLeapFrogIntegratorStartsFromCoordinatesSetAfterARun") {
   auto ctx1 = CreateContext("waterbox.psf", "waterbox.crd", true);
   auto ctx2 = CreateContext("waterbox.psf", "waterbox.crd", true);
-  const std::vector<double4> coordinates =
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP());
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses());
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses());
 
   // Both runs start without net motion and remove it again in their last step.
   auto integrator1 = CreateIntegrator(ctx1);
@@ -278,9 +278,9 @@ TEST_CASE("CudaLeapFrogIntegratorStartsFromCoordinatesSetAfterARun") {
   ctx1->imageCentering();
   ctx2->imageCentering();
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       ROUNDING_TOLERANCE);
 }
 
@@ -306,11 +306,11 @@ TEST_CASE("CudaLeapFrogIntegratorRemovesNetMotionFromNewVelocities") {
       apo_test::CopyToHost<double>(integrator->getKineticEnergyEstimators());
   CHECK(kineticEnergies[1] < 0.1 * thermalKineticEnergies[1]);
 
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
   double momentum[3] = {0.0, 0.0, 0.0};
   double totalMass = 0.0;
-  for (const double4 &velocity : velocities) {
+  for (const Double4 &velocity : velocities) {
     const double mass = 1.0 / velocity.w;
     momentum[0] += mass * velocity.x;
     momentum[1] += mass * velocity.y;
@@ -337,11 +337,11 @@ TEST_CASE("CudaLeapFrogIntegratorStartUpRemovesNetMotion") {
   ctx->setVelocities(translation);
   auto integrator = CreateIntegrator(ctx);
 
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
   double momentum[3] = {0.0, 0.0, 0.0};
   double totalMass = 0.0;
-  for (const double4 &velocity : velocities) {
+  for (const Double4 &velocity : velocities) {
     const double mass = 1.0 / velocity.w;
     momentum[0] += mass * velocity.x;
     momentum[1] += mass * velocity.y;

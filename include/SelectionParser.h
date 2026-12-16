@@ -337,7 +337,7 @@ private:
   /**
    * @brief Builds the zero-based atom-to-residue lookup array.
    *
-   * Every PSF residue record is interpreted as an inclusive `int2{x, y}` host
+   * Every PSF residue record is interpreted as an inclusive `Int2{x, y}` host
    * range. Atoms absent from all records retain the sentinel `-1`.
    *
    * @throws ApoCharmmError With `ApoCharmmErrorCode::Runtime` if a range is
@@ -348,7 +348,7 @@ private:
   /**
    * @brief Builds the zero-based atom-to-group lookup array.
    *
-   * Every PSF group record is interpreted as an inclusive `int2{x, y}` host
+   * Every PSF group record is interpreted as an inclusive `Int2{x, y}` host
    * range. Atoms absent from all records retain the sentinel `-1`.
    *
    * @throws ApoCharmmError With `ApoCharmmErrorCode::Runtime` if a range is

@@ -26,13 +26,13 @@
 struct PrintEnergiesGraphInputs {
   // input
   /** Device pointer to Velocity and mass of each atom.*/
-  const double4 *__restrict__ velmass;
+  const Double4 *__restrict__ velmass;
   /** Device pointer to potential of all atoms.*/
   const double *__restrict__ potential_energy;
   /** Device pointer to box dimensions.*/
-  const double3 *__restrict__ box;
+  const Double3 *__restrict__ box;
   /** Device pointer to time derivative of box dimensions.*/
-  const double3 *__restrict__ box_dot;
+  const Double3 *__restrict__ box_dot;
   // parameters
   /** Piston Parameters.*/
   VolumePiston piston;

@@ -20,6 +20,7 @@
 #include "CudaPMEReciprocalForce.h"
 #include "Force.h"
 #include "PBC.h"
+#include "cuda_utils.h"
 
 #include <cstddef>
 #include <cuda_runtime.h>
@@ -43,13 +44,13 @@ class CharmmContext;
  *
  * A force accepted by this view must provide:
  *
- * - `static constexpr bool contributesVirial`;
- * - `initialize(int, const std::vector<double> &)`;
- * - `clear()`;
- * - `calcForce(const float4 *, const bool, const bool)`;
- * - `setBoxDimensions(const std::vector<double> &)`;
- * - `getForce()` returning `std::shared_ptr<Force<long long int>>`; and
- * - `getEnergyVirial()` returning `std::shared_ptr<CudaEnergyVirial>`.
+ * - `static constexpr bool contributesVirial`
+ * - `initialize(int, const std::vector<double> &)`
+ * - `clear()`
+ * - `calcForce(const Float4 *, const bool, const bool)`
+ * - `setBoxDimensions(const std::vector<double> &)`
+ * - `getForce()` returning `std::shared_ptr<Force<long long int>>`
+ * - `getEnergyVirial()` returning `std::shared_ptr<CudaEnergyVirial>`
  *
  * A force may additionally provide `supportsPBC(PBC)` returning a value
  * convertible to `bool`. When the operation is absent, the view treats the
@@ -119,7 +120,7 @@ public:
           ForceType *ptr = static_cast<ForceType *>(force);
           return ForceView::clearOutput(ptr, calcEnergy, calcVirial, 0);
         }},
-        calcForce_impl{[](void *force, const float4 *xyzq,
+        calcForce_impl{[](void *force, const Float4 *xyzq,
                           const bool calcEnergy,
                           const bool calcVirial) -> void {
           ForceType *ptr = static_cast<ForceType *>(force);
@@ -200,7 +201,7 @@ public:
   /**
    * @brief Computes the viewed force for a device coordinate-charge array.
    *
-   * @param[in] xyzq Borrowed device pointer to at least `numAtoms` `float4`
+   * @param[in] xyzq Borrowed device pointer to at least `numAtoms` `Float4`
    * records in `[x, y, z, charge]` order. Coordinates are in angstroms and
    * charge is in elementary-charge units. The pointer must remain valid until
    * the viewed force has completed its CUDA work.
@@ -212,7 +213,7 @@ public:
    * @note CUDA launch and synchronization behavior is defined by
    * `ForceType::calcForce()`.
    */
-  void calcForce(const float4 *xyzq, const bool calcEnergy,
+  void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial) {
     return this->calcForce_impl(m_Force, xyzq, calcEnergy, calcVirial);
   }
@@ -359,7 +360,7 @@ private:
   void (*initialize_impl)(void *force, const int numAtoms,
                           const std::vector<double> &boxDimensions);
   void (*clear_impl)(void *force, const bool calcEnergy, const bool calcVirial);
-  void (*calcForce_impl)(void *force, const float4 *xyzq, bool calcEnergy,
+  void (*calcForce_impl)(void *force, const Float4 *xyzq, bool calcEnergy,
                          bool calcVirial);
   void (*setBoxDimensions_impl)(void *force,
                                 const std::vector<double> &boxDimensions);
@@ -388,7 +389,7 @@ private:
  * the first initialization. Several setters update stored configuration
  * without rebuilding an already active backend.
  *
- * Force calculations consume a device-resident `float4` coordinate-charge
+ * Force calculations consume a device-resident `Float4` coordinate-charge
  * array and produce device-resident structure-of-arrays force storage.
  * Component calculations use separate CUDA streams and are synchronized before
  * the aggregate force is returned as complete.
@@ -869,7 +870,7 @@ public:
   /**
    * @brief Returns read-only SHAKE atom-index records.
    *
-   * Each `int4` record represents one heavy-atom-centered constrained group:
+   * Each `Int4` record represents one heavy-atom-centered constrained group:
    * `(heavy, hydrogen1, hydrogen2, hydrogen3)`. Unused hydrogen positions are
    * `-1`. The container is populated by `initialize()` and may be empty.
    *
@@ -877,7 +878,7 @@ public:
    * storage. It remains valid until the manager is destroyed or the container
    * is reassigned by another initialization.
    */
-  const CudaContainer<int4> &getShakeAtoms(void) const;
+  const CudaContainer<Int4> &getShakeAtoms(void) const;
 
   /**
    * @brief Returns mutable SHAKE atom-index records.
@@ -888,12 +889,12 @@ public:
    * @warning Direct mutation bypasses topology validation and can make
    * host/device constraint state inconsistent with the PSF.
    */
-  CudaContainer<int4> &getShakeAtoms(void);
+  CudaContainer<Int4> &getShakeAtoms(void);
 
   /**
    * @brief Returns read-only SHAKE parameter records.
    *
-   * Each `float4` contains the solver fields
+   * Each `Float4` contains the solver fields
    * `(inverse-heavy-mass, average-mass-field, squared-bond-length,
    * inverse-hydrogen-mass)`. Reciprocal masses use inverse atomic mass units,
    * the average-mass field uses atomic mass units, and the squared bond length
@@ -904,7 +905,7 @@ public:
    * storage. It remains valid until the manager is destroyed or the container
    * is reassigned by another initialization.
    */
-  const CudaContainer<float4> &getShakeParams(void) const;
+  const CudaContainer<Float4> &getShakeParams(void) const;
 
   /**
    * @brief Returns mutable SHAKE parameter records.
@@ -915,7 +916,7 @@ public:
    * @warning Direct mutation bypasses mass, topology, and bond-parameter
    * validation.
    */
-  CudaContainer<float4> &getShakeParams(void);
+  CudaContainer<Float4> &getShakeParams(void);
 
   /**
    * @brief Returns read-only bonded energy and virial state.
@@ -1355,7 +1356,7 @@ public:
    * @brief Rebuilds the direct-space neighbor list for current coordinates.
    *
    * @param[in] xyzq Borrowed device pointer to at least the retained PSF's atom
-   * `float4` records in `[x, y, z, charge]` order. Coordinates are in
+   * `Float4` records in `[x, y, z, charge]` order. Coordinates are in
    * angstroms and charges are in elementary-charge units.
    *
    * @pre The manager is initialized.
@@ -1367,7 +1368,7 @@ public:
    * @note This method performs no explicit manager-level validation or stream
    * synchronization.
    */
-  virtual void resetNeighborList(const float4 *xyzq);
+  virtual void resetNeighborList(const Float4 *xyzq);
 
   /**
    * @brief Clears force and requested energy-virial state.
@@ -1406,7 +1407,7 @@ public:
    * that it contributes a virial.
    *
    * @param[in] xyzq Borrowed device pointer to at least `getNumAtoms()`
-   * `float4` coordinate-charge records.
+   * `Float4` coordinate-charge records.
    * @param[in] calcEnergy Whether each force should compute energy.
    * @param[in] calcVirial Whether eligible forces should compute virial.
    *
@@ -1417,7 +1418,7 @@ public:
    *
    * @note This phase does not wait for the enqueued calculations to finish.
    */
-  void calcForcePart2(const float4 *xyzq, const bool calcEnergy,
+  void calcForcePart2(const Float4 *xyzq, const bool calcEnergy,
                       const bool calcVirial);
 
   /**
@@ -1452,7 +1453,7 @@ public:
    * applies to subscribed forces supporting selective clearing. Legacy forces
    * retain their concrete `clear()` behavior; all disabled outputs are stale.
    */
-  void calcForcePart3(const float4 *xyzq, const bool calcEnergy,
+  void calcForcePart3(const Float4 *xyzq, const bool calcEnergy,
                       const bool calcVirial);
 
   /**
@@ -1462,7 +1463,7 @@ public:
    * `calcForcePart3()` in that order.
    *
    * @param[in] xyzq Borrowed device pointer to at least the retained PSF's atom
-   * `float4` records in `[x, y, z, charge]` order.
+   * `Float4` records in `[x, y, z, charge]` order.
    * @param[in] reset Must be `false`; `true` is currently unsupported.
    * @param[in] calcEnergy Whether to compute and aggregate potential energy.
    * @param[in] calcVirial Whether to compute virial contributions.
@@ -1482,7 +1483,7 @@ public:
    * when `reset` is false.
    * @callergraph
    */
-  virtual void calcForce(const float4 *xyzq, const bool reset = false,
+  virtual void calcForce(const Float4 *xyzq, const bool reset = false,
                          const bool calcEnergy = false,
                          const bool calcVirial = false);
 
@@ -1696,7 +1697,7 @@ public:
    * evaluation.
    */
   virtual CudaContainer<double>
-  computeAllChildrenPotentialEnergy(const float4 *xyzq);
+  computeAllChildrenPotentialEnergy(const Float4 *xyzq);
 
 protected:
   /**
@@ -1704,7 +1705,7 @@ protected:
    *
    * Hydrogen-containing bonds are grouped by heavy atom, except the currently
    * excluded `OT`-`HT` and hydrogen-hydrogen cases. Each selected group creates
-   * one `int4` atom record and one `float4` parameter record as documented by
+   * one `Int4` atom record and one `Float4` parameter record as documented by
    * the public SHAKE accessors. The generated vectors are assigned to
    * `m_ShakeAtoms` and `m_ShakeParams`, which copies their contents into the
    * corresponding CUDA containers.
@@ -1813,7 +1814,7 @@ private:
    * distances do not satisfy `ctonnb < ctofnb < cutoff`. The manager then
    * keeps its previous backends and dirty flags.
    */
-  void rebuildDirtyForces(const float4 *xyzq);
+  void rebuildDirtyForces(const Float4 *xyzq);
 
   /**
    * @brief Requires successful manager initialization.
@@ -1864,16 +1865,16 @@ protected:
   bool m_DirectForceDirty;
 
   /**
-   * Host/device mirrored SHAKE atom groups. Each `int4` stores one heavy atom
+   * Host/device mirrored SHAKE atom groups. Each `Int4` stores one heavy atom
    * and up to three hydrogen atom indices.
    */
-  CudaContainer<int4> m_ShakeAtoms;
+  CudaContainer<Int4> m_ShakeAtoms;
 
   /**
    * Host/device mirrored solver parameters corresponding one-to-one with
    * `m_ShakeAtoms`.
    */
-  CudaContainer<float4> m_ShakeParams;
+  CudaContainer<Float4> m_ShakeParams;
 
   // TODO : these should not be directly here
 

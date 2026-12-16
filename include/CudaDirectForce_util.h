@@ -23,7 +23,7 @@ __global__ void CUDA_KERNEL_NAME(
     const int *__restrict__ tile_indj,
     const tile_excl_t<tilesize> *__restrict__ tile_excl, const int stride,
     const float *__restrict__ vdwparam, const int nvdwparam,
-    const float4 *__restrict__ xyzq, const int *__restrict__ vdwtype,
+    const Float4 *__restrict__ xyzq, const int *__restrict__ vdwtype,
     AT *__restrict__ force, Virial_t *__restrict__ virial,
     double *__restrict__ energy_vdw, double *__restrict__ energy_elec) {
   // Pre-computed constants
@@ -100,7 +100,7 @@ __global__ void CUDA_KERNEL_NAME(
                         shz);
 
   // Load i-atom data to shared memory (and shift coordinates)
-  float4 xyzq_tmp = xyzq[indi + lid];
+  Float4 xyzq_tmp = xyzq[indi + lid];
   float xi = xyzq_tmp.x + shx;
   float yi, zi;
   if (shx != 0 && d_setup.q_p21) {
@@ -148,7 +148,7 @@ __global__ void CUDA_KERNEL_NAME(
     if (ALL(~excl == 0))
       continue;
 
-    float4 xyzq_j = xyzq[indj + lid];
+    Float4 xyzq_j = xyzq[indj + lid];
     int ja = vdwtype[indj + lid];
 
     // Clear j forces
@@ -193,9 +193,9 @@ __global__ void CUDA_KERNEL_NAME(
 // c6 = __ldg(&vdwparam[ivdw]);
 // c12 = __ldg(&vdwparam[ivdw+1]);
 #ifdef USE_TEXTURE_OBJECTS
-          float2 c6c12 = tex1Dfetch<float2>(vdwParamTexObj, ivdw);
+          Float2 c6c12 = tex1Dfetch<Float2>(vdwParamTexObj, ivdw);
 #else
-          float2 c6c12 = tex1Dfetch(vdwparam_texref, ivdw);
+          Float2 c6c12 = tex1Dfetch(vdwparam_texref, ivdw);
 #endif
           c6 = c6c12.x;
           c12 = c6c12.y;
@@ -312,7 +312,7 @@ __global__ void CUDA_KERNEL_NAME(
     // Shared memory required:
     // blockDim.x*sizeof(double)*2
     __syncthreads();
-    double2 *sh_pot = (double2 *)(shmem);
+    Double2 *sh_pot = (Double2 *)(shmem);
     sh_pot[threadIdx.x].x = vdwpotl;
     sh_pot[threadIdx.x].y = coulpotl;
     __syncthreads();

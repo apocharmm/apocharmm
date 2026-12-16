@@ -19,7 +19,7 @@
 
 template <typename T>
 __global__ void
-fill_bspline_4(const float4 *xyzq, const int ncoord, const float *recip,
+fill_bspline_4(const Float4 *xyzq, const int ncoord, const float *recip,
                const int nfftx, const int nffty, const int nfftz, int *gix,
                int *giy, int *giz, float *charge, float *thetax, float *thetay,
                float *thetaz, float *dthetax, float *dthetay, float *dthetaz) {
@@ -27,7 +27,7 @@ fill_bspline_4(const float4 *xyzq, const int ncoord, const float *recip,
   unsigned int pos = blockIdx.x * blockDim.x + threadIdx.x;
 
   while (pos < ncoord) {
-    float4 xyzqi = xyzq[pos];
+    Float4 xyzqi = xyzq[pos];
     float x = xyzqi.x;
     float y = xyzqi.y;
     float z = xyzqi.z;
@@ -57,8 +57,8 @@ fill_bspline_4(const float4 *xyzq, const int ncoord, const float *recip,
     giz[pos] = frzi;
     charge[pos] = q;
 
-    float3 theta_tmp[4];
-    float3 dtheta_tmp[4];
+    Float3 theta_tmp[4];
+    Float3 dtheta_tmp[4];
 
     theta_tmp[3].x = 0.0f;
     theta_tmp[3].y = 0.0f;
@@ -216,7 +216,7 @@ void Bspline<T>::set_recip(const B *h_recip) {
 }
 
 template <typename T>
-void Bspline<T>::fill_bspline(const float4 *xyzq, const int ncoord) {
+void Bspline<T>::fill_bspline(const Float4 *xyzq, const int ncoord) {
   // Re-allocates (theta, dtheta, gridp) if needed
   set_ncoord(ncoord);
 

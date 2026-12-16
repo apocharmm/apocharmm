@@ -107,7 +107,7 @@ __global__ void transpose_xyz_zxy_kernel(const int nx, const int ny,
           tile[threadIdx.x][threadIdx.y + k];
 }
 
-__device__ inline float2 operator*(float2 lhs, const float2 &rhs) {
+__device__ inline Float2 operator*(Float2 lhs, const Float2 &rhs) {
   lhs.x *= rhs.x;
   lhs.y *= rhs.y;
   return lhs;
@@ -209,7 +209,7 @@ template <> inline double Matrix3d<float>::norm(float a, float b) {
   return (double)fabsf(a - b);
 }
 
-template <> inline double Matrix3d<float2>::norm(float2 a, float2 b) {
+template <> inline double Matrix3d<Float2>::norm(Float2 a, Float2 b) {
   return (double)max(fabsf(a.x - b.x), fabsf(a.y - b.y));
 }
 
@@ -222,17 +222,17 @@ template <> inline bool Matrix3d<int>::is_nan(int a) { return false; };
 
 template <> inline bool Matrix3d<float>::is_nan(float a) { return isnan(a); }
 
-template <> inline bool Matrix3d<float2>::is_nan(float2 a) {
+template <> inline bool Matrix3d<Float2>::is_nan(Float2 a) {
   return (isnan(a.x) || isnan(a.y));
 }
 * */
 
-std::ostream &operator<<(std::ostream &os, float2 &a) {
+std::ostream &operator<<(std::ostream &os, Float2 &a) {
   os << a.x << " " << a.y;
   return os;
 }
 
-std::istream &operator>>(std::istream &is, float2 &a) {
+std::istream &operator>>(std::istream &is, Float2 &a) {
   is >> a.x >> a.y;
   return is;
 }
@@ -644,7 +644,7 @@ template <typename T> int Matrix3d<T>::get_zsize() { return zsize; }
 // Explicit instances of Matrix3d
 //
 template class Matrix3d<float>;
-template class Matrix3d<float2>;
+template class Matrix3d<Float2>;
 template class Matrix3d<long long int>;
 template class Matrix3d<int>;
 #endif // NOCUDAC

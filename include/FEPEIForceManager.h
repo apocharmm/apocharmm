@@ -10,6 +10,7 @@
 
 #pragma once
 #include "ForceManagerComposite.h"
+#include "cuda_utils.h"
 
 /** @brief ForceManagerComposite subclass to compute FEP free energies using
  * Energy Interpolation.
@@ -22,7 +23,7 @@ public:
   FEPEIForceManager();
   void initialize() override;
   void setSelectorVec(const std::vector<float> &lambda) override;
-  void calcForce(const float4 *xyzq, bool reset = false,
+  void calcForce(const Float4 *xyzq, bool reset = false,
                  bool calcEnergy = false, bool calcVirial = false) override;
   std::shared_ptr<Force<double>> getForces() override;
   // void storePotentialEnergy();

@@ -10,8 +10,8 @@ implementation. Reading coordinates from Python is described on the
 
 The Coordinates subsystem represents Cartesian atom positions before and at the
 boundary of an apoCHARMM simulation context. The native
-[Coordinates](@ref Coordinates) class owns parallel host vectors of `double3`
-and `float3` records. [CharmmCrd](@ref CharmmCrd) constructs that representation
+[Coordinates](@ref Coordinates) class owns parallel host vectors of `Double3`
+and `Float3` records. [CharmmCrd](@ref CharmmCrd) constructs that representation
 from a CHARMM coordinate file.
 
 Use [CharmmCrd](@ref CharmmCrd) when coordinates are supplied in standard or
@@ -37,7 +37,7 @@ Direct native use follows the same parse-before-return model as Python:
 
 int main() {
   CharmmCrd coordinates("test/data/nacl_pair.cor");
-  const std::vector<double3> &xyz = coordinates.getCoordinatesDP();
+  const std::vector<Double3> &xyz = coordinates.getCoordinatesDP();
 
   return coordinates.getNumAtoms() == 2 && xyz.size() == 2 ? 0 : 1;
 }
@@ -50,7 +50,7 @@ not itself allocate or synchronize CUDA storage.
 
 Default construction of [Coordinates](@ref Coordinates) creates unset state:
 `getNumAtoms() == -1` and both vectors are empty. The four value constructors
-accept either `std::vector<double3>`, `std::vector<float3>`, nested double rows,
+accept either `std::vector<Double3>`, `std::vector<Float3>`, nested double rows,
 or nested float rows. An empty input constructs an explicit zero-atom object.
 Nested rows must contain exactly three values.
 
@@ -116,14 +116,14 @@ array lengths, and indices are dimensionless.
 
 | Interface or storage | Shape | Element order | Residence and ownership |
 | --- | --- | --- | --- |
-| `Coordinates::m_CoordinatesDP` | `N` `double3` records | atom-major `x, y, z` | owned host vector |
-| `Coordinates::m_CoordinatesSP` | `N` `float3` records | atom-major `x, y, z` | owned host vector |
+| `Coordinates::m_CoordinatesDP` | `N` `Double3` records | atom-major `x, y, z` | owned host vector |
+| `Coordinates::m_CoordinatesSP` | `N` `Float3` records | atom-major `x, y, z` | owned host vector |
 | `apo_charmm_crd_get_coordinates()` | flat `3 * N` doubles | `x_i, y_i, z_i` in increasing atom order | caller-owned host buffer |
 | `CharmmCrd.getCoordinates()` | nested `(N, 3)` Python list | one `[x, y, z]` row per atom | newly owned Python copy |
 
 There is no fourth coordinate component and this subsystem does not store
-charge. Context coordinate-and-charge arrays use separate `float4` and
-`double4` representations documented by
+charge. Context coordinate-and-charge arrays use separate `Float4` and
+`Double4` representations documented by
 [CharmmContext Internals](@ref charmm_context_internals).
 
 Double-input native constructors and CharmmCrd preserve parsed values in the
@@ -263,12 +263,12 @@ host vector or coordinate file
         |
         v
 Coordinates
-  |-- std::vector<double3>  host DP representation
-  `-- std::vector<float3>   host SP representation
+  |-- std::vector<Double3>  host DP representation
+  `-- std::vector<Float3>   host SP representation
         |
         | CharmmContext::setCoordinates() reads DP and copies values
         v
-CharmmContext host float4/double4 coordinate-charge mirrors
+CharmmContext host Float4/Double4 coordinate-charge mirrors
         |
         | synchronous CudaContainer host-to-device transfers
         v

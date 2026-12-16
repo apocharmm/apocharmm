@@ -664,7 +664,7 @@ apo_charmm_context_get_coordinates_charges(double *xyzq, const size_t xyzq_len,
             apo_c::require_handle_object<apo_charmm_context>(
                 context, function_name, "CharmmContext"));
 
-        CudaContainer<double4> &coordinatesCharges =
+        CudaContainer<Double4> &coordinatesCharges =
             context->object->getCoordinatesChargesDP();
         const size_t num_atoms = coordinatesCharges.size();
         const size_t req_len = 4 * num_atoms;
@@ -698,7 +698,7 @@ apo_charmm_context_get_velocity_mass(double *xyzm, const size_t xyzm_len,
             apo_c::require_handle_object<apo_charmm_context>(
                 context, function_name, "CharmmContext"));
 
-        CudaContainer<double4> &velMass =
+        CudaContainer<Double4> &velMass =
             context->object->getVelocitiesInverseMasses();
         const size_t num_atoms = velMass.size();
         const size_t req_len = 4 * num_atoms;

@@ -18,6 +18,7 @@
 // aphynninen@hotmail.com
 //
 #include "CudaNeighborListStruct.h"
+#include "cuda_utils.h"
 #include <cuda.h>
 #include <iostream>
 #include <vector>
@@ -123,12 +124,12 @@ private:
   int calc_gpu_pairlist(const int n_ientry, const ientry_t *ientry,
                         const int *tile_indj,
                         const tile_excl_t<tilesize> *tile_excl,
-                        const float4 *xyzq, const double boxx,
+                        const Float4 *xyzq, const double boxx,
                         const double boxy, const double boxz,
                         const double rcut);
 
   template <typename T>
-  int calc_cpu_pairlist(const int *zone_patom, const float4 *xyzq,
+  int calc_cpu_pairlist(const int *zone_patom, const Float4 *xyzq,
                         const int *loc2glo, const int *atom_excl_pos,
                         const int *atom_excl, const double boxx,
                         const double boxy, const double boxz,
@@ -152,9 +153,9 @@ public:
   void build(const int ncell, const int cellStart, const int maxNumExcl,
              const ZoneParam_t *h_ZoneParam, const ZoneParam_t *d_ZoneParam,
              const float boxx, const float boxy, const float boxz,
-             const float rcut, const float4 *xyzq, const int *loc2glo,
+             const float rcut, const Float4 *xyzq, const int *loc2glo,
              const int *glo2loc, const int *atomExclPos, const int *atomExcl,
-             const int4 *cell_xyz_zone, const int *col_ncellz,
+             const Int4 *cell_xyz_zone, const int *col_ncellz,
              const int *col_cell, const float *cell_bz, const int *cell_patom,
              const bb_t *bb, NlistParam_t *h_NlistParam,
              NlistParam_t *d_NlistParam, cudaStream_t stream);
@@ -164,14 +165,14 @@ public:
                   const int atomExclPosLen, const int *atomExclPos,
                   const int atomExclLen, const int *atomExcl, const double boxx,
                   const double boxy, const double boxz, const double rcut,
-                  const float4 *xyzq, const int *loc2glo, const int *glo2loc,
+                  const Float4 *xyzq, const int *loc2glo, const int *glo2loc,
                   const int ncoord_glo, const int *cell_patom,
                   const int *col_cell, const float *cell_bz, const bb_t *bb);
   // void reset();
 
   void build_excl(const float boxx, const float boxy, const float boxz,
-                  const float rcut, const int n_ijlist, const int3 *ijlist,
-                  const int *cell_patom, const float4 *xyzq,
+                  const float rcut, const int n_ijlist, const Int3 *ijlist,
+                  const int *cell_patom, const Float4 *xyzq,
                   cudaStream_t stream = 0);
 
   void add_tile_top(const int ntile_top, const int *tile_ind_top,

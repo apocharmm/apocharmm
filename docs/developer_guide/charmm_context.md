@@ -139,10 +139,10 @@ The principal per-atom layouts are:
 
 | State | Native record | Python/C shape | Component order | Units |
 |---|---|---|---|---|
-| Coordinates and charges | `float4` and `double4` | `(N, 4)` | `x, y, z, charge` | angstrom, elementary charge |
-| Coordinates | `double3` input | `(N, 3)` | `x, y, z` | angstrom |
-| Velocities and inverse masses | `double4` | `(N, 4)` | `vx, vy, vz, 1/mass` | angstrom per AKMA time, reciprocal atomic mass unit |
-| Velocities | `double3` input | `(N, 3)` | `vx, vy, vz` | angstrom per AKMA time |
+| Coordinates and charges | `Float4` and `Double4` | `(N, 4)` | `x, y, z, charge` | angstrom, elementary charge |
+| Coordinates | `Double3` input | `(N, 3)` | `x, y, z` | angstrom |
+| Velocities and inverse masses | `Double4` | `(N, 4)` | `vx, vy, vz, 1/mass` | angstrom per AKMA time, reciprocal atomic mass unit |
+| Velocities | `Double3` input | `(N, 3)` | `vx, vy, vz` | angstrom per AKMA time |
 | Masses | scalar input | `(N,)` | atom order | atomic mass unit |
 | Box dimensions | scalar vector | `(3,)` | X, Y, Z | angstrom |
 | FFT grid | integer vector | `(3,)` | X, Y, Z | dimensionless grid points |

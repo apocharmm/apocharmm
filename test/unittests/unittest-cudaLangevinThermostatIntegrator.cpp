@@ -323,13 +323,13 @@ TEST_CASE("CudaLangevinThermostatIntegratorShortPropagation") {
   integrator->setCharmmContext(ctx);
   integrator->resetAverages();
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
   const std::vector<double> averageTemperature = apo_test::CopyToHost<double>(
       integrator->getAverageTemperatureEstimators());
   const std::vector<double> kineticEnergy =
@@ -406,15 +406,15 @@ TEST_CASE("CudaLangevinThermostatIntegratorKeepsFixedAtomsInPlace") {
     ctx->setFixedAtoms(sodium);
   }
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
 
   CHECK(finalCoordinates[0].x == initialCoordinates[0].x);
   CHECK(finalCoordinates[0].y == initialCoordinates[0].y);
@@ -484,13 +484,13 @@ TEST_CASE("CudaLangevinThermostatIntegratorDeterministicTrajectory") {
   ctx2->setRandomSeed(RANDOM_SEED);
   ctx2->assignVelocitiesAtTemperature(TEMPERATURE);
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       DETERMINISTIC_TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getVelocitiesInverseMasses()),
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses()),
       DETERMINISTIC_TOLERANCE);
 
   auto integrator1 =
@@ -506,24 +506,24 @@ TEST_CASE("CudaLangevinThermostatIntegratorDeterministicTrajectory") {
   CheckIntegratorStateMatches(integrator1, integrator2,
                               DETERMINISTIC_TOLERANCE);
 
-  const std::vector<double4> initialCoordinates1 =
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP());
-  const std::vector<double4> initialCoordinates2 =
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates1 =
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates2 =
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP());
 
   integrator1->propagate(NUM_STEPS);
   integrator2->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates1 =
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP());
-  const std::vector<double4> finalCoordinates2 =
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates1 =
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates2 =
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP());
 
-  apo_test::CheckVectorsClose<double4>(finalCoordinates1, finalCoordinates2,
+  apo_test::CheckVectorsClose<Double4>(finalCoordinates1, finalCoordinates2,
                                        DETERMINISTIC_TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getVelocitiesInverseMasses()),
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses()),
       DETERMINISTIC_TOLERANCE);
   CheckIntegratorStateMatches(integrator1, integrator2,
                               DETERMINISTIC_TOLERANCE);

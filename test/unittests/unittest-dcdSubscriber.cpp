@@ -222,7 +222,7 @@ void CheckFrameMatchesContext(const DcdFrame &frame,
                               std::shared_ptr<CharmmContext> ctx) {
   ctx->getCoordinatesChargesSP().transferToHost();
 
-  const std::vector<float4> &xyzq =
+  const std::vector<Float4> &xyzq =
       ctx->getCoordinatesChargesSP().getHostArray();
 
   REQUIRE(frame.x.size() == xyzq.size());

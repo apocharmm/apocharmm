@@ -11,10 +11,10 @@
 #pragma once
 
 #include "CudaContainer.h"
+#include "cuda_utils.h"
 
 #include <cuda_runtime.h>
 #include <memory>
-#include <vector_types.h>
 
 /**
  * @brief Computes the internal pressure of a dynamics step and its averages.
@@ -170,10 +170,10 @@ public:
    * fails.
    */
   void
-  computeHolonomicConstraintVirial(const CudaContainer<double4> &coordsRef,
-                                   const CudaContainer<double4> &coordsCharges,
-                                   const CudaContainer<double4> &coordsDelta,
-                                   const CudaContainer<double4> &velMass,
+  computeHolonomicConstraintVirial(const CudaContainer<Double4> &coordsRef,
+                                   const CudaContainer<Double4> &coordsCharges,
+                                   const CudaContainer<Double4> &coordsDelta,
+                                   const CudaContainer<Double4> &velMass,
                                    const double forceFactor);
 
   /**
@@ -210,10 +210,10 @@ public:
    * fails.
    */
   void computeHolonomicConstraintResidualVirial(
-      const CudaContainer<double4> &coordsCharges,
-      const CudaContainer<double4> &coordsDelta,
-      const CudaContainer<double4> &coordsDeltaOld,
-      const CudaContainer<double4> &velMass, const double *forces,
+      const CudaContainer<Double4> &coordsCharges,
+      const CudaContainer<Double4> &coordsDelta,
+      const CudaContainer<Double4> &coordsDeltaOld,
+      const CudaContainer<Double4> &velMass, const double *forces,
       const int forceStride, const double displacementFactor,
       const double forceFactor);
 
@@ -240,9 +240,9 @@ public:
    * fails.
    */
   void
-  computeKineticPressureTensor(const CudaContainer<double4> &coordsDelta,
-                               const CudaContainer<double4> &coordsDeltaOld,
-                               const CudaContainer<double4> &velMass,
+  computeKineticPressureTensor(const CudaContainer<Double4> &coordsDelta,
+                               const CudaContainer<Double4> &coordsDeltaOld,
+                               const CudaContainer<Double4> &velMass,
                                const double timeStep);
 
   /**

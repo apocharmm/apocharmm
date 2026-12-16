@@ -21,7 +21,7 @@ public:
 // public:
 //   NonEquilibriumForceManager();
 //   void setLambdaIncrements(float lambdaIncrement);
-//   virtual float calc_force(const float4 *xyzq, bool reset = false,
+//   virtual float calc_force(const Float4 *xyzq, bool reset = false,
 //                            bool calcEnergy = false,
 //                            bool calcVirial = false) override;
 //

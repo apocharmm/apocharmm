@@ -30,9 +30,9 @@
 //
 __global__ void calc_z_column_index_kernel(
     const int izoneStart, const int izoneEnd,
-    const ZoneParam_t *__restrict__ ZoneParam, const float4 *__restrict__ xyzq,
+    const ZoneParam_t *__restrict__ ZoneParam, const Float4 *__restrict__ xyzq,
     int *__restrict__ col_natom, int *__restrict__ atom_icol,
-    int3 *__restrict__ col_xy_zone) {
+    Int3 *__restrict__ col_xy_zone) {
   // Atom index
   const int i = threadIdx.x + blockIdx.x * blockDim.x;
 
@@ -43,10 +43,10 @@ __global__ void calc_z_column_index_kernel(
     istart = iend;
     iend = istart + ZoneParam[izone].ncoord;
     if (i >= istart && i < iend) {
-      float4 xyzq_val = xyzq[i];
+      Float4 xyzq_val = xyzq[i];
       float x = xyzq_val.x;
       float y = xyzq_val.y;
-      float3 min_xyz = ZoneParam[izone].min_xyz;
+      Float3 min_xyz = ZoneParam[izone].min_xyz;
       int ncellx = ZoneParam[izone].ncellx;
       int ncelly = ZoneParam[izone].ncelly;
       int ix =
@@ -56,7 +56,7 @@ __global__ void calc_z_column_index_kernel(
       int ind = ind0 + ix + iy * ncellx;
       atomicAdd(&col_natom[ind], 1);
       atom_icol[i] = ind;
-      int3 col_xy_zone_val;
+      Int3 col_xy_zone_val;
       col_xy_zone_val.x = ix;
       col_xy_zone_val.y = iy;
       col_xy_zone_val.z = izone;
@@ -124,26 +124,26 @@ __global__ void calcZoneMaxZColNatomKernel(
 //
 __global__ void calc_z_column_pos_kernel(
     const int tilesize, const int ncol_tot, const int atomStart,
-    const int cellStart, const int3 *__restrict__ col_xy_zone,
+    const int cellStart, const Int3 *__restrict__ col_xy_zone,
     int *__restrict__ col_natom, int *__restrict__ col_patom,
     int *__restrict__ cell_patom, int *__restrict__ col_ncellz,
-    int4 *__restrict__ cell_xyz_zone, int *__restrict__ col_cell,
+    Int4 *__restrict__ cell_xyz_zone, int *__restrict__ col_cell,
     NlistParam_t *__restrict__ d_NlistParam) {
   // Shared memory
-  // Requires: blockDim.x*sizeof(int2)
+  // Requires: blockDim.x*sizeof(Int2)
   // This shared memory buffer is used for computing positions (cumulative
-  // sums) of columns, size blockDim.x*sizeof(int2)
-  extern __shared__ int2 sh_pos[];
+  // sums) of columns, size blockDim.x*sizeof(Int2)
+  extern __shared__ Int2 sh_pos[];
 
   if (threadIdx.x == 0) {
     col_patom[0] = 0;
   }
 
-  int2 offset = make_int2(0, 0);
+  Int2 offset = MakeInt2(0, 0);
   for (int base = 0; base < ncol_tot; base += blockDim.x) {
     // i = column index
     int i = base + threadIdx.x;
-    int2 tmpval;
+    Int2 tmpval;
     tmpval.x =
         (i < ncol_tot) ? col_natom[i] : 0; // Number of atoms in this column
     tmpval.y = (i < ncol_tot) ? (tmpval.x - 1) / tilesize + 1
@@ -157,10 +157,10 @@ __global__ void calc_z_column_pos_kernel(
     __syncthreads();
 
     for (int d = 1; d < blockDim.x; d *= 2) {
-      int2 posd =
-          (threadIdx.x >= d) ? sh_pos[threadIdx.x - d] : make_int2(0, 0);
+      Int2 posd =
+          (threadIdx.x >= d) ? sh_pos[threadIdx.x - d] : MakeInt2(0, 0);
       __syncthreads();
-      int2 pos0 = sh_pos[threadIdx.x];
+      Int2 pos0 = sh_pos[threadIdx.x];
       pos0.x += posd.x;
       pos0.y += posd.y;
       sh_pos[threadIdx.x] = pos0;
@@ -171,14 +171,14 @@ __global__ void calc_z_column_pos_kernel(
       // shpos[threadIdx.x].x = cumulative sum of number of atoms in this
       // column shpos[threadIdx.x].y = cumulative sum of number of z-cells
       // in this column Write col_patom in global memory
-      int2 val1 = sh_pos[threadIdx.x];
+      Int2 val1 = sh_pos[threadIdx.x];
       val1.x += offset.x;
       val1.y += offset.y;
       col_patom[i + 1] = val1.x;
       // Write cell_patom in global memory
       // OPTIMIZATION NOTE: Is this looping too slow? Should we move this
       // into a separate kernel?
-      int2 val0 = (threadIdx.x > 0) ? sh_pos[threadIdx.x - 1] : make_int2(0, 0);
+      Int2 val0 = (threadIdx.x > 0) ? sh_pos[threadIdx.x - 1] : MakeInt2(0, 0);
       val0.x += offset.x;
       val0.y += offset.y;
       int icell0 = val0.y;
@@ -189,8 +189,8 @@ __global__ void calc_z_column_pos_kernel(
       // col_xy_zone[icol].x = x coordinate for each column
       // col_xy_zone[icol].y = y coordinate for each column
       // col_xy_zone[icol].z = zone for each column
-      int4 cell_xyz_zone_val;
-      int3 col_xy_zone_val = col_xy_zone[i];
+      Int4 cell_xyz_zone_val;
+      Int3 col_xy_zone_val = col_xy_zone[i];
       cell_xyz_zone_val.x = col_xy_zone_val.x; // icellx
       cell_xyz_zone_val.y = col_xy_zone_val.y; // icelly
       cell_xyz_zone_val.z = 0;                 // icellz (set in the loop below)
@@ -203,7 +203,7 @@ __global__ void calc_z_column_pos_kernel(
     }
 
     // Add the last value to the offset for the next block
-    int2 lastval = sh_pos[blockDim.x - 1];
+    Int2 lastval = sh_pos[blockDim.x - 1];
     offset.x += lastval.x;
     offset.y += lastval.y;
 
@@ -328,7 +328,7 @@ __global__ void calc_celldz_min_kernel() {
 // Finds the min_xyz and max_xyz for zone "izone"
 //
 __global__ void calc_minmax_xyz_kernel(const int ncoord, const int izone,
-                                       const float4 *__restrict__ xyzq,
+                                       const Float4 *__restrict__ xyzq,
                                        ZoneParam_t *__restrict__ d_ZoneParam) {
   // Shared memory
   // Requires: 6*blockDim.x*sizeof(float)
@@ -342,7 +342,7 @@ __global__ void calc_minmax_xyz_kernel(const int ncoord, const int izone,
 
   // Load data into shared memory
   const int i = threadIdx.x + blockIdx.x * blockDim.x;
-  float4 xyzq_i = xyzq[min(i, ncoord - 1)];
+  Float4 xyzq_i = xyzq[min(i, ncoord - 1)];
   float x = xyzq_i.x;
   float y = xyzq_i.y;
   float z = xyzq_i.z;
@@ -391,8 +391,8 @@ __global__ void calc_minmax_xyz_kernel(const int ncoord, const int izone,
 //
 __global__ void reorder_atoms_z_column_kernel(
     const int ncoord, const int *atom_icol, int *col_natom,
-    const int *col_patom, const float4 *__restrict__ xyzq_in,
-    float4 *__restrict__ xyzq_out, int *__restrict__ ind_sorted) {
+    const int *col_patom, const Float4 *__restrict__ xyzq_in,
+    Float4 *__restrict__ xyzq_out, int *__restrict__ ind_sorted) {
   const int i = threadIdx.x + blockIdx.x * blockDim.x;
 
   if (i < ncoord) {
@@ -476,7 +476,7 @@ __global__ void build_atom_pcell_kernel(const int* __restrict__ cell_patom,
 template <bool use_shmem>
 __global__ void
 bitonicSortZColKernel(const int max_n, const int *__restrict__ col_patom,
-                      float4 *__restrict__ xyzq, float4 *__restrict__ xyzqTmp,
+                      Float4 *__restrict__ xyzq, Float4 *__restrict__ xyzqTmp,
                       int *__restrict__ indSorted,
                       keyval_t *__restrict__ glo_keyvalBase) {
   // Shared memory:
@@ -559,7 +559,7 @@ bitonicSortZColKernel(const int max_n, const int *__restrict__ col_patom,
 
   for (int ibase = 0; ibase < n; ibase += blockDim.x) {
     int i = ibase + threadIdx.x;
-    float4 xyzq_val;
+    Float4 xyzq_val;
     int ind_val;
     if (i < n) {
       int pos = (use_shmem) ? sh_keyval[i].val : glo_keyval[i].val;
@@ -596,7 +596,7 @@ __global__ void bucketSortZColKernel(
     const int *__restrict__ col_patom, const float min_z,
     const float invBucketWidth, const int numBucket,
     int *__restrict__ bucketPosBase, int *__restrict__ bucketIndexBase,
-    float4 *__restrict__ xyzqBase, float4 *__restrict__ xyzqTmpBase,
+    Float4 *__restrict__ xyzqBase, Float4 *__restrict__ xyzqTmpBase,
     int *__restrict__ indSortedBase, int *__restrict__ indSortedTmpBase) {
   // Shared memory, requires: blockDim.x*sizeof(int)
   extern __shared__ int shBucketPos[];
@@ -608,8 +608,8 @@ __global__ void bucketSortZColKernel(
   // Pointers for this column
   int *__restrict__ bucketPos = &bucketPosBase[numBucket * blockIdx.x];
   int *__restrict__ bucketIndex = &bucketIndexBase[atomStart];
-  float4 *__restrict__ xyzq = &xyzqBase[atomStart];
-  float4 *__restrict__ xyzqTmp = &xyzqTmpBase[atomStart];
+  Float4 *__restrict__ xyzq = &xyzqBase[atomStart];
+  Float4 *__restrict__ xyzqTmp = &xyzqTmpBase[atomStart];
   int *__restrict__ indSorted = &indSortedBase[atomStart];
   int *__restrict__ indSortedTmp = &indSortedTmpBase[atomStart];
 
@@ -677,7 +677,7 @@ __global__ void bucketSortZColKernel(
 //
 __global__ void calc_bb_cell_bz_kernel(const int ncell,
                                        const int *__restrict__ cell_patom,
-                                       const float4 *__restrict__ xyzq,
+                                       const Float4 *__restrict__ xyzq,
                                        bb_t *__restrict__ bb,
                                        float *__restrict__ cell_bz) {
   const int icell = threadIdx.x + blockIdx.x * blockDim.x;
@@ -685,7 +685,7 @@ __global__ void calc_bb_cell_bz_kernel(const int ncell,
   if (icell < ncell) {
     int istart = cell_patom[icell];
     int iend = cell_patom[icell + 1] - 1;
-    float4 xyzq_val = xyzq[istart];
+    Float4 xyzq_val = xyzq[istart];
     float minx = xyzq_val.x;
     float miny = xyzq_val.y;
     float minz = xyzq_val.z;
@@ -719,9 +719,9 @@ void CudaNeighborListSort::dealloc(void) noexcept {
   deallocate_noexcept<int>(&col_natom);
   deallocate_noexcept<int>(&col_patom);
   deallocate_noexcept<int>(&atom_icol);
-  deallocate_noexcept<int3>(&col_xy_zone);
+  deallocate_noexcept<Int3>(&col_xy_zone);
   deallocate_noexcept<int>(&loc2gloTmp);
-  deallocate_noexcept<float4>(&xyzqTmp);
+  deallocate_noexcept<Float4>(&xyzqTmp);
 
 #ifdef BUCKET_SORT_IN_USE
   deallocate_noexcept<int>(&bucketPos);
@@ -856,7 +856,7 @@ void CudaNeighborListSort::getZoneParam(ZoneParam_t *h_ZoneParam,
 // Calculate min_xyz and max_xyz
 //
 void CudaNeighborListSort::calc_min_max_xyz(const int *zone_patom,
-                                            const float4 *xyzq,
+                                            const Float4 *xyzq,
                                             ZoneParam_t *h_ZoneParam,
                                             ZoneParam_t *d_ZoneParam,
                                             cudaStream_t stream) {
@@ -984,12 +984,12 @@ void CudaNeighborListSort::sort_realloc() {
 
   reallocate<int>(&col_natom, &col_natom_len, ncol_tot, fac);
   reallocate<int>(&col_patom, &col_patom_len, ncol_tot + 1, fac);
-  reallocate<int3>(&col_xy_zone, &col_xy_zone_len, ncol_tot, fac);
+  reallocate<Int3>(&col_xy_zone, &col_xy_zone_len, ncol_tot, fac);
 
   reallocate<int>(&atom_icol, &atom_icol_len, ncoord_tot, fac);
 
   reallocate<int>(&loc2gloTmp, &loc2gloTmp_len, ncoord_tot, fac);
-  reallocate<float4>(&xyzqTmp, &xyzqTmpLen, ncoord_tot, fac);
+  reallocate<Float4>(&xyzqTmp, &xyzqTmpLen, ncoord_tot, fac);
 }
 
 //
@@ -999,8 +999,8 @@ void CudaNeighborListSort::sort_core(
     const int *zone_patom, const int cellStart, const int colStart,
     ZoneParam_t *h_ZoneParam, ZoneParam_t *d_ZoneParam,
     NlistParam_t *d_NlistParam, int *cell_patom, int *col_ncellz,
-    int4 *cell_xyz_zone, int *col_cell, int *ind_sorted, const float4 *xyzq,
-    float4 *xyzq_sorted, cudaStream_t stream) {
+    Int4 *cell_xyz_zone, int *col_cell, int *ind_sorted, const Float4 *xyzq,
+    Float4 *xyzq_sorted, cudaStream_t stream) {
   int nthread, nblock, shmem_size;
 
   int atomStart = zone_patom[izoneStart];
@@ -1043,7 +1043,7 @@ void CudaNeighborListSort::sort_core(
   // d_NlistParam.ncell)
   //
   nthread = min(((ncol_tot - 1) / tilesize + 1) * tilesize, get_max_nthread());
-  shmem_size = nthread * sizeof(int2);
+  shmem_size = nthread * sizeof(Int2);
   if (shmem_size > get_max_shmem_size()) {
     std::stringstream tmpexc;
     tmpexc << "CudaNeighborListSort::sort_core, Device maximum reached: "
@@ -1157,7 +1157,7 @@ void CudaNeighborListSort::sort_core(
 //
 void CudaNeighborListSort::sort_build_indices(
     const int *zone_patom, const int cellStart, int *cell_patom,
-    const float4 *xyzq, int *loc2glo, int *glo2loc, int *ind_sorted, bb_t *bb,
+    const Float4 *xyzq, int *loc2glo, int *glo2loc, int *ind_sorted, bb_t *bb,
     float *cell_bz, cudaStream_t stream) {
   int nthread, nblock, shmem_size;
 
@@ -1221,15 +1221,15 @@ void CudaNeighborListSort::sort_build_indices(
 // Tests for z columns
 //
 bool CudaNeighborListSort::test_z_columns(
-    const int *zone_patom, const ZoneParam_t *h_ZoneParam, const float4 *xyzq,
-    const float4 *xyzq_sorted, const int *col_patom, const int *ind_sorted) {
+    const int *zone_patom, const ZoneParam_t *h_ZoneParam, const Float4 *xyzq,
+    const Float4 *xyzq_sorted, const int *col_patom, const int *ind_sorted) {
   int atomStart = zone_patom[izoneStart];
 
-  float4 *h_xyzq = new float4[ncoord_tot];
-  copy_DtoH_sync<float4>(xyzq, h_xyzq, ncoord_tot);
+  Float4 *h_xyzq = new Float4[ncoord_tot];
+  copy_DtoH_sync<Float4>(xyzq, h_xyzq, ncoord_tot);
 
-  float4 *h_xyzq_sorted = new float4[ncoord_tot];
-  copy_DtoH_sync<float4>(xyzq_sorted, h_xyzq_sorted, ncoord_tot);
+  Float4 *h_xyzq_sorted = new Float4[ncoord_tot];
+  copy_DtoH_sync<Float4>(xyzq_sorted, h_xyzq_sorted, ncoord_tot);
 
   int *h_col_patom = new int[ncol_tot + 1];
   copy_DtoH_sync<int>(col_patom, h_col_patom, ncol_tot + 1);
@@ -1311,19 +1311,19 @@ bool CudaNeighborListSort::test_z_columns(
 //
 bool CudaNeighborListSort::test_sort(const int *zone_patom, const int cellStart,
                                      const ZoneParam_t *h_ZoneParam,
-                                     const float4 *xyzq,
-                                     const float4 *xyzq_sorted,
+                                     const Float4 *xyzq,
+                                     const Float4 *xyzq_sorted,
                                      const int *ind_sorted,
                                      const int *cell_patom) {
   cudaCheck(cudaDeviceSynchronize());
 
   int atomStart = zone_patom[izoneStart];
 
-  float4 *h_xyzq = new float4[ncoord_tot];
-  copy_DtoH_sync<float4>(xyzq + atomStart, h_xyzq, ncoord_tot);
+  Float4 *h_xyzq = new Float4[ncoord_tot];
+  copy_DtoH_sync<Float4>(xyzq + atomStart, h_xyzq, ncoord_tot);
 
-  float4 *h_xyzq_sorted = new float4[ncoord_tot];
-  copy_DtoH_sync<float4>(xyzq_sorted + atomStart, h_xyzq_sorted, ncoord_tot);
+  Float4 *h_xyzq_sorted = new Float4[ncoord_tot];
+  copy_DtoH_sync<Float4>(xyzq_sorted + atomStart, h_xyzq_sorted, ncoord_tot);
 
   int *h_col_patom = new int[ncol_tot + 1];
   copy_DtoH_sync<int>(col_patom, h_col_patom, ncol_tot + 1);
@@ -1441,8 +1441,8 @@ bool CudaNeighborListSort::test_sort(const int *zone_patom, const int cellStart,
 void CudaNeighborListSort::sort(const int *zone_patom,
                                 ZoneParam_t *h_ZoneParam, ZoneParam_t
 *d_ZoneParam,
-                                float4 *xyzq,
-                                float4 *xyzq_sorted,
+                                Float4 *xyzq,
+                                Float4 *xyzq_sorted,
                                 int *loc2glo,
                                 cudaStream_t stream) {
   const int ncoord = zone_patom[maxNumZone];
@@ -1488,9 +1488,9 @@ h_NlistParam->ncelly,
 // Sorts atoms, when minimum and maximum coordinate values are known
 //
 void CudaNeighborListSort::sort(const int *zone_patom,
-                                const float3 *max_xyz, const float3 *min_xyz,
-                                float4 *xyzq,
-                                float4 *xyzq_sorted,
+                                const Float3 *max_xyz, const Float3 *min_xyz,
+                                Float4 *xyzq,
+                                Float4 *xyzq_sorted,
                                 int *loc2glo,
                                 cudaStream_t stream) {
   int ncoord = zone_patom[maxNumZone];

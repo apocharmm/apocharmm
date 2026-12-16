@@ -10,13 +10,14 @@
 
 #pragma once
 
+#include "cuda_utils.h"
+
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Owns host-resident Cartesian coordinates in two precisions.
  *
- * `Coordinates` stores one `double3` record and one `float3` record per atom in
+ * `Coordinates` stores one `Double3` record and one `Float3` record per atom in
  * atom order. Each record contains `x`, `y`, and `z` Cartesian coordinates in
  * angstroms. Both `std::vector` instances are owned by this object. The class
  * does not allocate CUDA device memory, transfer data, or synchronize a CUDA
@@ -63,7 +64,7 @@ public:
    * converted with `static_cast<float>` for the single-precision
    * representation. No finiteness or physical-range validation is performed.
    *
-   * @param[in] coords Borrowed host vector containing one `double3` record per
+   * @param[in] coords Borrowed host vector containing one `Double3` record per
    * atom in `[x, y, z]` order and angstrom units. The values are copied and the
    * vector is not retained.
    * @throws std::bad_alloc If either owned vector cannot allocate storage.
@@ -75,7 +76,7 @@ public:
    * @post Both owned vectors contain `coords.size()` records and
    * `getNumAtoms() == static_cast<int>(coords.size())`.
    */
-  Coordinates(const std::vector<double3> &coords);
+  Coordinates(const std::vector<Double3> &coords);
 
   /**
    * @brief Constructs both representations from single-precision coordinates.
@@ -84,7 +85,7 @@ public:
    * converted to `double` for the double-precision representation. No
    * finiteness or physical-range validation is performed.
    *
-   * @param[in] coords Borrowed host vector containing one `float3` record per
+   * @param[in] coords Borrowed host vector containing one `Float3` record per
    * atom in `[x, y, z]` order and angstrom units. The values are copied and the
    * vector is not retained.
    * @throws std::bad_alloc If either owned vector cannot allocate storage.
@@ -95,15 +96,15 @@ public:
    * @post Both owned vectors contain `coords.size()` records and
    * `getNumAtoms() == static_cast<int>(coords.size())`.
    */
-  Coordinates(const std::vector<float3> &coords);
+  Coordinates(const std::vector<Float3> &coords);
 
   /**
    * @brief Constructs both representations from nested double rows.
    *
    * Each outer element represents one atom and must contain exactly three
    * values in `[x, y, z]` order. Values use angstroms. Double values are copied
-   * to `double3` records and converted with `static_cast<float>` for the
-   * `float3` records.
+   * to `Double3` records and converted with `static_cast<float>` for the
+   * `Float3` records.
    *
    * @param[in] coords Borrowed host rows in atom order. All values are copied
    * and no row or outer-vector storage is retained.
@@ -128,7 +129,7 @@ public:
    *
    * Each outer element represents one atom and must contain exactly three
    * values in `[x, y, z]` order. Values use angstroms. Float values are copied
-   * to `float3` records and converted to `double` for the `double3` records.
+   * to `Float3` records and converted to `double` for the `Double3` records.
    *
    * @param[in] coords Borrowed host rows in atom order. All values are copied
    * and no row or outer-vector storage is retained.
@@ -189,20 +190,20 @@ public:
    * @brief Returns the double-precision coordinate vector.
    *
    * @return A borrowed read-only reference to the owned host vector. Each
-   * `double3` is one atom in `[x, y, z]` order and angstrom units. The vector
+   * `Double3` is one atom in `[x, y, z]` order and angstrom units. The vector
    * reference remains valid for the lifetime of this object. Element
    * references, pointers, and iterators follow `std::vector` invalidation
    * rules.
    * @note This call performs no copy, precision conversion, CUDA transfer, or
    * synchronization.
    */
-  const std::vector<double3> &getCoordinatesDP(void) const;
+  const std::vector<Double3> &getCoordinatesDP(void) const;
 
   /**
    * @brief Returns mutable double-precision coordinate storage.
    *
    * @return A borrowed mutable reference to the owned host vector. Each
-   * `double3` is one atom in `[x, y, z]` order and angstrom units. The vector
+   * `Double3` is one atom in `[x, y, z]` order and angstrom units. The vector
    * reference remains valid for the lifetime of this object. Element
    * references, pointers, and iterators follow `std::vector` invalidation
    * rules.
@@ -210,26 +211,26 @@ public:
    * single-precision vector, and changing the vector length does not update
    * `m_NumAtoms` or the single-precision vector.
    */
-  std::vector<double3> &getCoordinatesDP(void);
+  std::vector<Double3> &getCoordinatesDP(void);
 
   /**
    * @brief Returns the single-precision coordinate vector.
    *
    * @return A borrowed read-only reference to the owned host vector. Each
-   * `float3` is one atom in `[x, y, z]` order and angstrom units. The vector
+   * `Float3` is one atom in `[x, y, z]` order and angstrom units. The vector
    * reference remains valid for the lifetime of this object. Element
    * references, pointers, and iterators follow `std::vector` invalidation
    * rules.
    * @note This call performs no copy, precision conversion, CUDA transfer, or
    * synchronization.
    */
-  const std::vector<float3> &getCoordinatesSP(void) const;
+  const std::vector<Float3> &getCoordinatesSP(void) const;
 
   /**
    * @brief Returns mutable single-precision coordinate storage.
    *
    * @return A borrowed mutable reference to the owned host vector. Each
-   * `float3` is one atom in `[x, y, z]` order and angstrom units. The vector
+   * `Float3` is one atom in `[x, y, z]` order and angstrom units. The vector
    * reference remains valid for the lifetime of this object. Element
    * references, pointers, and iterators follow `std::vector` invalidation
    * rules.
@@ -237,13 +238,13 @@ public:
    * double-precision vector, and changing the vector length does not update
    * `m_NumAtoms` or the double-precision vector.
    */
-  std::vector<float3> &getCoordinatesSP(void);
+  std::vector<Float3> &getCoordinatesSP(void);
 
 protected:
   /** Stores the dimensionless atom count, or `-1` for unset state. */
   int m_NumAtoms;
   /** Owns double-precision host coordinates in atom-major `[x, y, z]` order. */
-  std::vector<double3> m_CoordinatesDP;
+  std::vector<Double3> m_CoordinatesDP;
   /** Owns single-precision host coordinates in atom-major `[x, y, z]` order. */
-  std::vector<float3> m_CoordinatesSP;
+  std::vector<Float3> m_CoordinatesSP;
 };

@@ -21,7 +21,7 @@
 #define CUBE_ORDER (ORDER * ORDER * ORDER)
 #endif
 
-(const float4 *xyzq, const int ncoord, const float recip11, const float recip22,
+(const Float4 *xyzq, const int ncoord, const float recip11, const float recip22,
  const float recip33, const int nfftx, const int nffty, const int nfftz,
 #ifdef DOMDEC_MSLDPME
  const float *bixlam, const int *blockIndexes,
@@ -42,7 +42,7 @@
                      pos_end = min((blockIdx.x + 1) * blockDim.x, ncoord);
 
   if (pos < pos_end && threadIdx.y == 0) {
-    float4 xyzqi = xyzq[pos];
+    Float4 xyzqi = xyzq[pos];
 
     float x = xyzqi.x;
     float y = xyzqi.y;

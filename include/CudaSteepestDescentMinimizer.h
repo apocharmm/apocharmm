@@ -12,6 +12,7 @@
 
 #include "CudaContainer.h"
 #include "CudaMinimizer.h"
+#include "cuda_utils.h"
 
 #include <ostream>
 
@@ -79,8 +80,8 @@ private:
    * @brief Stores the trial point, the constraint reference of its
    * evaluation.
    */
-  CudaContainer<double4> m_CoordsRef;
+  CudaContainer<Double4> m_CoordsRef;
 
   /** @brief Stores the coordinates of the lowest energy evaluated so far. */
-  CudaContainer<double4> m_BestCoords;
+  CudaContainer<Double4> m_BestCoords;
 };

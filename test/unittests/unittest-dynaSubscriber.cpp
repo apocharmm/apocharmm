@@ -314,7 +314,7 @@ TEST_CASE("DynaSubscriberPrintsRestraintsInCharmmLines") {
 
   // A reference half an angstrom away gives the restraint a positive energy.
   CharmmCrd crd(apo_test::GetDataDir() / "nacl_pair.cor");
-  std::vector<double3> reference = crd.getCoordinatesDP();
+  std::vector<Double3> reference = crd.getCoordinatesDP();
   reference[0].x += 0.5;
 
   auto restraint =

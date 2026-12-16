@@ -27,6 +27,7 @@
 #include "CudaTopExcl.h"
 #include "ForceManager.h"
 #include "PBC.h"
+#include "cuda_utils.h"
 
 #include <algorithm>
 #include <memory>
@@ -161,13 +162,13 @@ public:
    */
   void initialize(void) override;
 
-  void resetNeighborList(const float4 *xyzq) override;
+  void resetNeighborList(const Float4 *xyzq) override;
 
   /**
    * @brief We need a method to compute energies for ALL the children and return
    * all (for FEP uses for example)
    */
-  CudaContainer<double> computeAllChildrenPotentialEnergy(const float4 *xyzq);
+  CudaContainer<double> computeAllChildrenPotentialEnergy(const Float4 *xyzq);
 
   /**
    * @brief Calls calc_force on each child ForceManager
@@ -176,7 +177,7 @@ public:
    * Fills in the coordinates in the individual fm's XYZQ
    * and invokes their force calculations
    */
-  virtual void calcForce(const float4 *xyzq, const bool reset = false,
+  virtual void calcForce(const Float4 *xyzq, const bool reset = false,
                          const bool calcEnergy = false,
                          const bool calcVirial = false) override;
 
@@ -189,7 +190,7 @@ protected:
   /**
    * @brief List of XYZQs, one per child
    */
-  std::vector<CudaContainer<float4>> m_XYZQs;
+  std::vector<CudaContainer<Float4>> m_XYZQs;
 
   std::vector<std::shared_ptr<Force<double>>> m_ChildrenTotalForceValues;
 

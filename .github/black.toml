@@ -3,7 +3,7 @@
 #
 #   black --config .github/black.toml <files>
 #
-# Every formatting options keeps Black's default, so the result equals Black
+# Every formatting option keeps Black's default, so the result equals Black
 # 25.1.0 run without a configuration file.
 [tool.black]
 required-version = "25.1.0"

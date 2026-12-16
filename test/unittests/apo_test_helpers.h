@@ -28,7 +28,6 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include <vector_types.h>
 
 namespace apo_test {
 
@@ -209,19 +208,19 @@ void CheckVectorsEqual(const std::string &label, const std::vector<T> &observed,
 
 template <>
 inline void CheckVectorsEqual(const std::string &label,
-                              const std::vector<int2> &observed,
-                              const std::vector<int2> &expected) {
+                              const std::vector<Int2> &observed,
+                              const std::vector<Int2> &expected) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double2 observedValue = make_double2(
+    const Double2 observedValue = MakeDouble2(
         static_cast<double>(observed[i].x), static_cast<double>(observed[i].y));
-    const double2 expectedValue = make_double2(
+    const Double2 expectedValue = MakeDouble2(
         static_cast<double>(expected[i].x), static_cast<double>(expected[i].y));
-    const double2 difference =
-        make_double2(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y));
+    const Double2 difference =
+        MakeDouble2(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "
@@ -240,23 +239,23 @@ inline void CheckVectorsEqual(const std::string &label,
 
 template <>
 inline void CheckVectorsEqual(const std::string &label,
-                              const std::vector<int4> &observed,
-                              const std::vector<int4> &expected) {
+                              const std::vector<Int4> &observed,
+                              const std::vector<Int4> &expected) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double4 observedValue = make_double4(
+    const Double4 observedValue = MakeDouble4(
         static_cast<double>(observed[i].x), static_cast<double>(observed[i].y),
         static_cast<double>(observed[i].z), static_cast<double>(observed[i].w));
-    const double4 expectedValue = make_double4(
+    const Double4 expectedValue = MakeDouble4(
         static_cast<double>(expected[i].x), static_cast<double>(expected[i].y),
         static_cast<double>(expected[i].z), static_cast<double>(expected[i].w));
-    const double4 difference =
-        make_double4(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y),
-                     std::abs(observedValue.z - expectedValue.z),
-                     std::abs(observedValue.w - expectedValue.w));
+    const Double4 difference =
+        MakeDouble4(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y),
+                    std::abs(observedValue.z - expectedValue.z),
+                    std::abs(observedValue.w - expectedValue.w));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "
@@ -283,19 +282,19 @@ inline void CheckVectorsEqual(const std::string &label,
 
 template <>
 inline void CheckVectorsEqual(const std::string &label,
-                              const std::vector<double4> &observed,
-                              const std::vector<double4> &expected) {
+                              const std::vector<Double4> &observed,
+                              const std::vector<Double4> &expected) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double4 observedValue = observed[i];
-    const double4 expectedValue = expected[i];
-    const double4 difference =
-        make_double4(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y),
-                     std::abs(observedValue.z - expectedValue.z),
-                     std::abs(observedValue.w - expectedValue.w));
+    const Double4 observedValue = observed[i];
+    const Double4 expectedValue = expected[i];
+    const Double4 difference =
+        MakeDouble4(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y),
+                    std::abs(observedValue.z - expectedValue.z),
+                    std::abs(observedValue.w - expectedValue.w));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "
@@ -352,22 +351,22 @@ void CheckVectorsClose(const std::string &label, const std::vector<T> &observed,
 
 template <>
 inline void
-CheckVectorsClose(const std::string &label, const std::vector<float3> &observed,
-                  const std::vector<float3> &expected, const double tolerance) {
+CheckVectorsClose(const std::string &label, const std::vector<Float3> &observed,
+                  const std::vector<Float3> &expected, const double tolerance) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double3 observedValue = make_double3(
+    const Double3 observedValue = MakeDouble3(
         static_cast<double>(observed[i].x), static_cast<double>(observed[i].y),
         static_cast<double>(observed[i].z));
-    const double3 expectedValue = make_double3(
+    const Double3 expectedValue = MakeDouble3(
         static_cast<double>(expected[i].x), static_cast<double>(expected[i].y),
         static_cast<double>(expected[i].z));
-    const double3 difference =
-        make_double3(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y),
-                     std::abs(observedValue.z - expectedValue.z));
+    const Double3 difference =
+        MakeDouble3(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y),
+                    std::abs(observedValue.z - expectedValue.z));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "
@@ -391,19 +390,19 @@ CheckVectorsClose(const std::string &label, const std::vector<float3> &observed,
 
 template <>
 inline void CheckVectorsClose(const std::string &label,
-                              const std::vector<double3> &observed,
-                              const std::vector<double3> &expected,
+                              const std::vector<Double3> &observed,
+                              const std::vector<Double3> &expected,
                               const double tolerance) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double3 observedValue = observed[i];
-    const double3 expectedValue = expected[i];
-    const double3 difference =
-        make_double3(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y),
-                     std::abs(observedValue.z - expectedValue.z));
+    const Double3 observedValue = observed[i];
+    const Double3 expectedValue = expected[i];
+    const Double3 difference =
+        MakeDouble3(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y),
+                    std::abs(observedValue.z - expectedValue.z));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "
@@ -427,23 +426,23 @@ inline void CheckVectorsClose(const std::string &label,
 
 template <>
 inline void
-CheckVectorsClose(const std::string &label, const std::vector<float4> &observed,
-                  const std::vector<float4> &expected, const double tolerance) {
+CheckVectorsClose(const std::string &label, const std::vector<Float4> &observed,
+                  const std::vector<Float4> &expected, const double tolerance) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double4 observedValue = make_double4(
+    const Double4 observedValue = MakeDouble4(
         static_cast<double>(observed[i].x), static_cast<double>(observed[i].y),
         static_cast<double>(observed[i].z), static_cast<double>(observed[i].w));
-    const double4 expectedValue = make_double4(
+    const Double4 expectedValue = MakeDouble4(
         static_cast<double>(expected[i].x), static_cast<double>(expected[i].y),
         static_cast<double>(expected[i].z), static_cast<double>(expected[i].w));
-    const double4 difference =
-        make_double4(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y),
-                     std::abs(observedValue.z - expectedValue.z),
-                     std::abs(observedValue.w - expectedValue.w));
+    const Double4 difference =
+        MakeDouble4(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y),
+                    std::abs(observedValue.z - expectedValue.z),
+                    std::abs(observedValue.w - expectedValue.w));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "
@@ -471,20 +470,20 @@ CheckVectorsClose(const std::string &label, const std::vector<float4> &observed,
 
 template <>
 inline void CheckVectorsClose(const std::string &label,
-                              const std::vector<double4> &observed,
-                              const std::vector<double4> &expected,
+                              const std::vector<Double4> &observed,
+                              const std::vector<Double4> &expected,
                               const double tolerance) {
   INFO("vector label: " << label);
   REQUIRE(observed.size() == expected.size());
 
   for (std::size_t i = 0; i < expected.size(); i++) {
-    const double4 observedValue = observed[i];
-    const double4 expectedValue = expected[i];
-    const double4 difference =
-        make_double4(std::abs(observedValue.x - expectedValue.x),
-                     std::abs(observedValue.y - expectedValue.y),
-                     std::abs(observedValue.z - expectedValue.z),
-                     std::abs(observedValue.w - expectedValue.w));
+    const Double4 observedValue = observed[i];
+    const Double4 expectedValue = expected[i];
+    const Double4 difference =
+        MakeDouble4(std::abs(observedValue.x - expectedValue.x),
+                    std::abs(observedValue.y - expectedValue.y),
+                    std::abs(observedValue.z - expectedValue.z),
+                    std::abs(observedValue.w - expectedValue.w));
 
     INFO("index:     " << i);
     INFO("observed:  {" << std::setprecision(17) << observedValue.x << ", "

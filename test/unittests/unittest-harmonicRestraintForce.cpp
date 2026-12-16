@@ -27,7 +27,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <vector_types.h>
 
 namespace {
 
@@ -59,7 +58,7 @@ std::shared_ptr<CharmmPSF> MakePsf(const int numAtoms) {
   return psf;
 }
 
-std::vector<double3>
+std::vector<Double3>
 CopyFixedPointForceToHost(const std::shared_ptr<Force<long long int>> &force) {
   std::vector<long long int> fx(force->size());
   std::vector<long long int> fy(force->size());
@@ -67,7 +66,7 @@ CopyFixedPointForceToHost(const std::shared_ptr<Force<long long int>> &force) {
 
   force->getXYZ(fx.data(), fy.data(), fz.data());
 
-  std::vector<double3> hostForces(force->size());
+  std::vector<Double3> hostForces(force->size());
   for (std::size_t i = 0; i < hostForces.size(); i++) {
     hostForces[i].x = static_cast<double>(fx[i]) * INV_FORCE_SCALE_TEST;
     hostForces[i].y = static_cast<double>(fy[i]) * INV_FORCE_SCALE_TEST;
@@ -105,19 +104,19 @@ TEST_CASE("HarmonicRestraintForceConstructorAndDefaults") {
   CHECK(restraint.getForce()->stride() >= NUM_ATOMS);
   CHECK(restraint.getEnergyVirial() != nullptr);
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 2.0f, 3.0f, 0.0f), make_float4(4.0f, 5.0f, 6.0f, 0.0f),
-      make_float4(7.0f, 8.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f), MakeFloat4(4.0f, 5.0f, 6.0f, 0.0f),
+      MakeFloat4(7.0f, 8.0f, 9.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
   CHECK(GetHarmonicEnergy(restraint) == Approx(0.0).margin(ENERGY_TOLERANCE));
@@ -147,9 +146,9 @@ TEST_CASE("HarmonicRestraintForceConstructionAndInitializationValidation") {
 
   HarmonicRestraintForce<long long int, float> restraint(MakePsf(NUM_ATOMS));
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)};
 
   CHECK_NOTHROW(restraint.setBoxDimensions(BOX_DIMENSIONS));
   CHECK_NOTHROW(
@@ -223,8 +222,8 @@ TEST_CASE("HarmonicRestraintForceReferenceCoordinateAndMassValidation") {
 
   apo_test::CheckApoCharmmError(
       [&restraint]() -> void {
-        restraint.setReferenceCoordinates(std::vector<double3>{
-            make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+        restraint.setReferenceCoordinates(std::vector<Double3>{
+            MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
       },
       ApoCharmmErrorCode::InvalidArgument,
       "Reference-coordinate array size mismatch; expected 3, observed 2");
@@ -248,9 +247,9 @@ TEST_CASE("HarmonicRestraintForceReferenceCoordinateAndMassValidation") {
 
   apo_test::CheckApoCharmmError(
       [&restraint, infinity]() -> void {
-        restraint.setReferenceCoordinates(std::vector<double3>{
-            make_double3(infinity, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-            make_double3(0.0, 0.0, 0.0)});
+        restraint.setReferenceCoordinates(std::vector<Double3>{
+            MakeDouble3(infinity, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+            MakeDouble3(0.0, 0.0, 0.0)});
       },
       ApoCharmmErrorCode::InvalidArgument,
       "Reference coordinate at atom index 0, X component must be finite; "
@@ -259,9 +258,9 @@ TEST_CASE("HarmonicRestraintForceReferenceCoordinateAndMassValidation") {
 
   apo_test::CheckApoCharmmError(
       [&restraint, infinity]() -> void {
-        restraint.setReferenceCoordinates(std::vector<double3>{
-            make_double3(0.0, 0.0, 0.0), make_double3(0.0, infinity, 0.0),
-            make_double3(0.0, 0.0, 0.0)});
+        restraint.setReferenceCoordinates(std::vector<Double3>{
+            MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, infinity, 0.0),
+            MakeDouble3(0.0, 0.0, 0.0)});
       },
       ApoCharmmErrorCode::InvalidArgument,
       "Reference coordinate at atom index 1, Y component must be finite; "
@@ -448,25 +447,24 @@ TEST_CASE("HarmonicRestraintForceCalculatesForceAndEnergy") {
   restraint.setSelection(selection);
   restraint.setForceConstants({2.0, 0.5, 99.0});
   restraint.setMasses({1.5, 2.0, 5.0});
-  restraint.setReferenceCoordinates(std::vector<double3>{
-      make_double3(0.0, 0.0, 0.0), make_double3(1.0, 1.0, 1.0),
-      make_double3(10.0, 10.0, 10.0)});
+  restraint.setReferenceCoordinates(std::vector<Double3>{
+      MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(1.0, 1.0, 1.0),
+      MakeDouble3(10.0, 10.0, 10.0)});
   restraint.initialize(NUM_ATOMS, BOX_DIMENSIONS);
 
-  CudaContainer<float4> xyzq =
-      std::vector<float4>{make_float4(1.0f, -2.0f, 0.5f, 0.0f),
-                          make_float4(2.0f, 3.0f, -1.0f, 0.0f),
-                          make_float4(9.0f, 8.0f, 7.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, -2.0f, 0.5f, 0.0f), MakeFloat4(2.0f, 3.0f, -1.0f, 0.0f),
+      MakeFloat4(9.0f, 8.0f, 7.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(6.0, -12.0, 3.0),
-                                               make_double3(2.0, 4.0, -4.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(6.0, -12.0, 3.0),
+                                               MakeDouble3(2.0, 4.0, -4.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
 
@@ -478,25 +476,25 @@ TEST_CASE("HarmonicRestraintForceCalculatesForceAndEnergy") {
 TEST_CASE("HarmonicRestraintForceSelectionMakesScalarForceConstant") {
   HarmonicRestraintForce<long long int, float> restraint(MakePsf(NUM_ATOMS));
 
-  restraint.setReferenceCoordinates(std::vector<double3>{
-      make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)});
+  restraint.setReferenceCoordinates(std::vector<Double3>{
+      MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+      MakeDouble3(0.0, 0.0, 0.0)});
   restraint.setSelection(MakeSelection(NUM_ATOMS, {1}));
   restraint.setForceConstant(3.0);
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(0.0f, 2.0f, 0.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 3.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.0f, 2.0f, 0.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 3.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 12.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 12.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
 
@@ -509,13 +507,13 @@ TEST_CASE("HarmonicRestraintForceClearResetsForcesAndEnergy") {
   HarmonicRestraintForce<long long int, float> restraint(MakePsf(NUM_ATOMS));
 
   restraint.setForceConstant(1.0);
-  restraint.setReferenceCoordinates(std::vector<double3>{
-      make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)});
+  restraint.setReferenceCoordinates(std::vector<Double3>{
+      MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+      MakeDouble3(0.0, 0.0, 0.0)});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(0.0f, 1.0f, 0.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 1.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.0f, 1.0f, 0.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 1.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
@@ -524,11 +522,11 @@ TEST_CASE("HarmonicRestraintForceClearResetsForcesAndEnergy") {
   restraint.clear();
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
-  const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
 
@@ -558,16 +556,16 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmExponents") {
   restraint.setSelection(MakeSelection(NUM_ATOMS, {0, 1}));
   restraint.setForceConstants({2.0, -1.0, 4.0});
   restraint.setMasses({1.5, 2.0, 1.0});
-  restraint.setReferenceCoordinates(std::vector<double3>{
-      make_double3(0.0, 0.0, 0.0), make_double3(1.0, 1.0, 1.0),
-      make_double3(0.0, 0.0, 0.0)});
+  restraint.setReferenceCoordinates(std::vector<Double3>{
+      MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(1.0, 1.0, 1.0),
+      MakeDouble3(0.0, 0.0, 0.0)});
 
   // CHARMM skips atoms whose constant is zero, so the unselected atom's
   // coordinates never enter the arithmetic.
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, -2.0f, 2.0f, 0.0f), make_float4(2.0f, 1.0f, 1.0f, 0.0f),
-      make_float4(nan, nan, nan, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, -2.0f, 2.0f, 0.0f), MakeFloat4(2.0f, 1.0f, 1.0f, 0.0f),
+      MakeFloat4(nan, nan, nan, 0.0f)};
 
   for (const ExponentCase &exponentCase : cases) {
     INFO("exponent: " << exponentCase.exponent);
@@ -579,11 +577,11 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmExponents") {
 
     const double first = exponentCase.firstFactor;
     const double second = exponentCase.secondFactor;
-    const std::vector<double3> expectedForces = {
-        make_double3(first, -2.0 * first, 2.0 * first),
-        make_double3(second, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedForces = {
+        MakeDouble3(first, -2.0 * first, 2.0 * first),
+        MakeDouble3(second, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)};
 
-    apo_test::CheckVectorsClose<double3>(
+    apo_test::CheckVectorsClose<Double3>(
         CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
         8.0 * FLOAT_EPSILON * 2.0 * std::abs(first));
     CHECK(GetHarmonicEnergy(restraint) ==
@@ -596,13 +594,13 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmScaleFactors") {
   HarmonicRestraintForce<long long int, float> restraint(MakePsf(NUM_ATOMS));
   restraint.setSelection(MakeSelection(NUM_ATOMS, {0, 1}));
   restraint.setForceConstant(3.0);
-  restraint.setReferenceCoordinates(std::vector<double3>{
-      make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)});
+  restraint.setReferenceCoordinates(std::vector<Double3>{
+      MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+      MakeDouble3(0.0, 0.0, 0.0)});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 2.0f, 2.0f, 0.0f), make_float4(3.0f, 5.0f, 4.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 2.0f, 2.0f, 0.0f), MakeFloat4(3.0f, 5.0f, 4.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)};
 
   // With C = 3, the harmonic branch gives E = 3 * S and the gradient
   // components d_a * 6 * s_a.
@@ -619,11 +617,11 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmScaleFactors") {
     cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
     // S = 9 for atom 0 and S = 50.5 for atom 1.
-    const std::vector<double3> expectedForces = {make_double3(12.0, 6.0, 15.0),
-                                                 make_double3(36.0, 15.0, 30.0),
-                                                 make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedForces = {MakeDouble3(12.0, 6.0, 15.0),
+                                                 MakeDouble3(36.0, 15.0, 30.0),
+                                                 MakeDouble3(0.0, 0.0, 0.0)};
 
-    apo_test::CheckVectorsClose<double3>(
+    apo_test::CheckVectorsClose<Double3>(
         CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
         FORCE_TOLERANCE);
     CHECK(GetHarmonicEnergy(restraint) ==
@@ -638,11 +636,11 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmScaleFactors") {
     cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
     // S = 1 for atom 0 and S = 0 for atom 1, whose gradient is still nonzero.
-    const std::vector<double3> expectedForces = {
-        make_double3(6.0, -12.0, 12.0), make_double3(18.0, -30.0, 24.0),
-        make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedForces = {MakeDouble3(6.0, -12.0, 12.0),
+                                                 MakeDouble3(18.0, -30.0, 24.0),
+                                                 MakeDouble3(0.0, 0.0, 0.0)};
 
-    apo_test::CheckVectorsClose<double3>(
+    apo_test::CheckVectorsClose<Double3>(
         CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
         FORCE_TOLERANCE);
     CHECK(GetHarmonicEnergy(restraint) == Approx(3.0).margin(ENERGY_TOLERANCE));
@@ -659,11 +657,11 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmScaleFactors") {
     // S = 5 for atom 0 and S = 25 for atom 1. The linear branch gives
     // E = 3 * sqrt(S) and the gradient components d_a * (3 / sqrt(S)) * s_a.
     const double root5 = std::sqrt(5.0);
-    const std::vector<double3> expectedForces = {
-        make_double3(3.0 / root5, 0.0, 6.0 / root5),
-        make_double3(1.8, 0.0, 2.4), make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedForces = {
+        MakeDouble3(3.0 / root5, 0.0, 6.0 / root5), MakeDouble3(1.8, 0.0, 2.4),
+        MakeDouble3(0.0, 0.0, 0.0)};
 
-    apo_test::CheckVectorsClose<double3>(
+    apo_test::CheckVectorsClose<Double3>(
         CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
         8.0 * FLOAT_EPSILON * 3.0);
     CHECK(GetHarmonicEnergy(restraint) ==
@@ -677,24 +675,24 @@ TEST_CASE("HarmonicRestraintForceFollowsCharmmLinearTolerance") {
   HarmonicRestraintForce<long long int, float> restraint(MakePsf(NUM_ATOMS));
   restraint.setExponent(1);
   restraint.setForceConstant(3.0);
-  restraint.setReferenceCoordinates(std::vector<double3>{
-      make_double3(-1.0e-7, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-      make_double3(0.0, 1.0e-5, 0.0)});
+  restraint.setReferenceCoordinates(std::vector<Double3>{
+      MakeDouble3(-1.0e-7, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+      MakeDouble3(0.0, 1.0e-5, 0.0)});
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)};
 
   restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
   // S = 1e-14 for atom 0, S = 0 for atom 1, and S = 1e-10 for atom 2.
-  const std::vector<double3> expectedForces = {make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, 0.0, 0.0),
-                                               make_double3(0.0, -3.0, 0.0)};
+  const std::vector<Double3> expectedForces = {MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, -3.0, 0.0)};
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(restraint.getForce()), expectedForces,
       8.0 * FLOAT_EPSILON * 3.0);
   CHECK(GetHarmonicEnergy(restraint) ==
@@ -707,13 +705,13 @@ TEST_CASE("HarmonicRestraintForceArithmeticFollowsCT") {
   const double offset = std::ldexp(1.0, -30);
   const double forceConstant = std::ldexp(1.0, 20);
   const AtomSelection selection = MakeSelection(NUM_ATOMS, {0});
-  const std::vector<double3> referenceCoordinates = {
-      make_double3(1.0 + offset, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> referenceCoordinates = {
+      MakeDouble3(1.0 + offset, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+      MakeDouble3(0.0, 0.0, 0.0)};
 
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(1.0f, 0.0f, 0.0f, 0.0f), make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)};
 
   HarmonicRestraintForce<long long int, double> doubleRestraint(
       MakePsf(NUM_ATOMS));
@@ -726,10 +724,10 @@ TEST_CASE("HarmonicRestraintForceArithmeticFollowsCT") {
 
   // The gradient 2 * 2^20 * -2^-30 = -2^-9 and the energy 2^20 * 2^-60 are
   // exact.
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(doubleRestraint.getForce()),
-      {make_double3(-std::ldexp(1.0, -9), 0.0, 0.0),
-       make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)},
+      {MakeDouble3(-std::ldexp(1.0, -9), 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+       MakeDouble3(0.0, 0.0, 0.0)},
       FORCE_TOLERANCE);
   CHECK(GetHarmonicEnergy(doubleRestraint) == std::ldexp(1.0, -40));
 
@@ -742,10 +740,10 @@ TEST_CASE("HarmonicRestraintForceArithmeticFollowsCT") {
   floatRestraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*floatRestraint.getStream()));
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(floatRestraint.getForce()),
-      {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-       make_double3(0.0, 0.0, 0.0)},
+      {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+       MakeDouble3(0.0, 0.0, 0.0)},
       FORCE_TOLERANCE);
   CHECK(GetHarmonicEnergy(floatRestraint) == 0.0);
 }
@@ -755,12 +753,12 @@ TEST_CASE("HarmonicRestraintForceSumsEnergyInDouble") {
   // them to 2^24. Each atom's energy is evaluated in CT, and the sums are
   // double for both specializations.
   const std::vector<double> forceConstants = {std::ldexp(1.0, 18), 1.0, 0.0};
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(8.0f, 0.0f, 0.0f, 0.0f), make_float4(1.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f)};
-  const std::vector<double3> expectedForces = {
-      make_double3(std::ldexp(1.0, 22), 0.0, 0.0), make_double3(2.0, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(8.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)};
+  const std::vector<Double3> expectedForces = {
+      MakeDouble3(std::ldexp(1.0, 22), 0.0, 0.0), MakeDouble3(2.0, 0.0, 0.0),
+      MakeDouble3(0.0, 0.0, 0.0)};
 
   HarmonicRestraintForce<long long int, float> floatRestraint(
       MakePsf(NUM_ATOMS));
@@ -769,7 +767,7 @@ TEST_CASE("HarmonicRestraintForceSumsEnergyInDouble") {
   floatRestraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*floatRestraint.getStream()));
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(floatRestraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
   CHECK(GetHarmonicEnergy(floatRestraint) == std::ldexp(1.0, 24) + 1.0);
@@ -781,7 +779,7 @@ TEST_CASE("HarmonicRestraintForceSumsEnergyInDouble") {
   doubleRestraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*doubleRestraint.getStream()));
 
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       CopyFixedPointForceToHost(doubleRestraint.getForce()), expectedForces,
       FORCE_TOLERANCE);
   CHECK(GetHarmonicEnergy(doubleRestraint) == std::ldexp(1.0, 24) + 1.0);
@@ -883,7 +881,7 @@ TEST_CASE("HarmonicRestraintForceEnergyIsReportedAsHarm") {
   ctx->useHolonomicConstraints(false);
 
   // A reference half an angstrom away gives the restraint a positive energy.
-  std::vector<double3> reference = crd->getCoordinatesDP();
+  std::vector<Double3> reference = crd->getCoordinatesDP();
   reference[0].x += 0.5;
 
   auto restraint =

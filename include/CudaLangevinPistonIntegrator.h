@@ -16,12 +16,12 @@
 #include "CudaContainer.h"
 #include "CudaLangevinPistonBarostat.h"
 #include "CudaNoseHooverThermostat.h"
+#include "cuda_utils.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Propagates pressure-controlled dynamics with a Langevin piston.
@@ -788,7 +788,7 @@ protected:
   CudaNoseHooverThermostat m_NoseHooverThermostat;
 
   /** @brief Stores one predicted displacement record per context atom. */
-  CudaContainer<double4> m_CoordsDeltaPredicted;
+  CudaContainer<Double4> m_CoordsDeltaPredicted;
 
   /** @brief Holds the state and kernels of the Langevin piston. */
   CudaLangevinPistonBarostat m_LangevinPistonBarostat;

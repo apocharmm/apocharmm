@@ -64,8 +64,8 @@ void CudaHolonomicConstraint::setup(const double timeStep,
   // handle any mix of fixed and free atoms.
   const std::vector<int> &fixed = m_Context->getFixedAtomFlags().getHostArray();
 
-  std::vector<int4> settleAtoms;
-  for (const int4 &water : m_Context->getWaterMolecules().getHostArray()) {
+  std::vector<Int4> settleAtoms;
+  for (const Int4 &water : m_Context->getWaterMolecules().getHostArray()) {
     const int numFixed = fixed[water.x] + fixed[water.y] + fixed[water.z];
     if (numFixed == 3)
       continue;
@@ -80,14 +80,14 @@ void CudaHolonomicConstraint::setup(const double timeStep,
     settleAtoms.push_back(water);
   }
 
-  const std::vector<int4> &groups = m_Context->getShakeAtoms().getHostArray();
-  const std::vector<float4> &params =
+  const std::vector<Int4> &groups = m_Context->getShakeAtoms().getHostArray();
+  const std::vector<Float4> &params =
       m_Context->getShakeParams().getHostArray();
 
-  std::vector<int4> shakeAtoms;
-  std::vector<float4> shakeParams;
+  std::vector<Int4> shakeAtoms;
+  std::vector<Float4> shakeParams;
   for (std::size_t i = 0; i < groups.size(); i++) {
-    const int4 group = groups[i];
+    const Int4 group = groups[i];
 
     int numHydrogens = 0;
     int numFixedHydrogens = 0;
@@ -110,7 +110,7 @@ void CudaHolonomicConstraint::setup(const double timeStep,
                           std::to_string(group.x) +
                           " with both fixed and free hydrogens");
 
-    float4 groupParams = params[i];
+    Float4 groupParams = params[i];
     if (heavyAtomFixed)
       groupParams.x = 0.0f; // Inverse mass of the heavy atom
     if (hydrogensFixed)
@@ -128,8 +128,8 @@ void CudaHolonomicConstraint::setup(const double timeStep,
 }
 
 void CudaHolonomicConstraint::handleHolonomicConstraints(
-    const double4 *coordsRef, const bool adjustVelocities) {
-  copy_DtoD_async<double4>(
+    const Double4 *coordsRef, const bool adjustVelocities) {
+  copy_DtoD_async<Double4>(
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
       m_CoordsStored.getDeviceArray().data(), m_Context->getNumAtoms(),
       *m_Stream);
@@ -158,20 +158,20 @@ void CudaHolonomicConstraint::handleHolonomicConstraints(
  * @return The number of constraints; `numAtoms` receives the number of atoms.
  */
 __device__ static int LoadConstraintGroup(
-    int (&atoms)[4], int &numAtoms, int2 (&pairs)[3], double (&lengthsSq)[3],
-    const int group, const int4 *__restrict__ settleAtoms, const int numSettles,
-    const int4 *__restrict__ shakeAtoms, const float4 *__restrict__ shakeParams,
+    int (&atoms)[4], int &numAtoms, Int2 (&pairs)[3], double (&lengthsSq)[3],
+    const int group, const Int4 *__restrict__ settleAtoms, const int numSettles,
+    const Int4 *__restrict__ shakeAtoms, const Float4 *__restrict__ shakeParams,
     const double rOHsq, const double rHHsq) {
   if (group < numSettles) {
-    const int4 water = settleAtoms[group];
+    const Int4 water = settleAtoms[group];
     atoms[0] = water.x;
     atoms[1] = water.y;
     atoms[2] = water.z;
     numAtoms = 3;
 
-    pairs[0] = make_int2(0, 1);
-    pairs[1] = make_int2(0, 2);
-    pairs[2] = make_int2(1, 2);
+    pairs[0] = MakeInt2(0, 1);
+    pairs[1] = MakeInt2(0, 2);
+    pairs[2] = MakeInt2(1, 2);
     lengthsSq[0] = rOHsq;
     lengthsSq[1] = rOHsq;
     lengthsSq[2] = rHHsq;
@@ -179,7 +179,7 @@ __device__ static int LoadConstraintGroup(
     return 3;
   }
 
-  const int4 shake = shakeAtoms[group - numSettles];
+  const Int4 shake = shakeAtoms[group - numSettles];
   const double lengthSq =
       static_cast<double>(shakeParams[group - numSettles].z);
   const int hydrogens[3] = {shake.y, shake.z, shake.w};
@@ -189,7 +189,7 @@ __device__ static int LoadConstraintGroup(
   for (int k = 0; k < 3; k++) {
     if (hydrogens[k] != -1) {
       atoms[numAtoms] = hydrogens[k];
-      pairs[numAtoms - 1] = make_int2(0, numAtoms);
+      pairs[numAtoms - 1] = MakeInt2(0, numAtoms);
       lengthsSq[numAtoms - 1] = lengthSq;
       numAtoms++;
     }
@@ -205,11 +205,11 @@ __device__ static int LoadConstraintGroup(
 // together would leave each group in the same place.
 //
 __global__ static void UnweightedShakeKernel(
-    int *__restrict__ iterationLimitExceeded, double4 *__restrict__ coords,
-    const double4 *__restrict__ coordsRef,
+    int *__restrict__ iterationLimitExceeded, Double4 *__restrict__ coords,
+    const Double4 *__restrict__ coordsRef,
     const int *__restrict__ fixedAtomFlags,
-    const int4 *__restrict__ settleAtoms, const int numSettles,
-    const int4 *__restrict__ shakeAtoms, const float4 *__restrict__ shakeParams,
+    const Int4 *__restrict__ settleAtoms, const int numSettles,
+    const Int4 *__restrict__ shakeAtoms, const Float4 *__restrict__ shakeParams,
     const int numShakes, const double rOHsq, const double rHHsq) {
   // A relative tolerance of 2e-10 on the squared bond length, and at most 501
   // sweeps. The tolerance literals here and below are single precision, as
@@ -222,7 +222,7 @@ __global__ static void UnweightedShakeKernel(
 
   for (int group = index; group < numSettles + numShakes; group += stride) {
     int atoms[4];
-    int2 pairs[3];
+    Int2 pairs[3];
     double lengthsSq[3];
     int numAtoms = 0;
     const int numConstraints = LoadConstraintGroup(
@@ -315,10 +315,10 @@ __global__ static void UnweightedShakeKernel(
 //
 __global__ static void RemoveForceAlongConstraintsKernel(
     int *__restrict__ iterationLimitExceeded, double *__restrict__ forces,
-    const int forceStride, const double4 *__restrict__ coords,
+    const int forceStride, const Double4 *__restrict__ coords,
     const int *__restrict__ fixedAtomFlags,
-    const int4 *__restrict__ settleAtoms, const int numSettles,
-    const int4 *__restrict__ shakeAtoms, const float4 *__restrict__ shakeParams,
+    const Int4 *__restrict__ settleAtoms, const int numSettles,
+    const Int4 *__restrict__ shakeAtoms, const Float4 *__restrict__ shakeParams,
     const int numShakes, const double rOHsq, const double rHHsq) {
   // The force component along a bond must fall below 1e-5 times the larger of
   // the relative force and 1 kcal/mol/A, within at most 501 sweeps. The literal
@@ -331,7 +331,7 @@ __global__ static void RemoveForceAlongConstraintsKernel(
 
   for (int group = index; group < numSettles + numShakes; group += stride) {
     int atoms[4];
-    int2 pairs[3];
+    Int2 pairs[3];
     double lengthsSq[3];
     int numAtoms = 0;
     const int numConstraints = LoadConstraintGroup(
@@ -407,7 +407,7 @@ __global__ static void RemoveForceAlongConstraintsKernel(
 }
 
 void CudaHolonomicConstraint::handleUnweightedHolonomicConstraints(
-    const double4 *coordsRef) {
+    const Double4 *coordsRef) {
   const int numSettles = static_cast<int>(m_SettleAtoms.size());
   const int numShakes = static_cast<int>(m_ShakeAtoms.size());
   if (numSettles + numShakes == 0)
@@ -478,9 +478,9 @@ void CudaHolonomicConstraint::removeForceAlongHolonomicConstraints(void) {
 // bonds share, with a minus sign for an atom at opposite ends of them.
 //
 __global__ static void RemoveVelocityAlongConstraintsKernel(
-    double4 *__restrict__ velocities, const double4 *__restrict__ coords,
-    const int4 *__restrict__ settleAtoms, const int numSettles,
-    const int4 *__restrict__ shakeAtoms, const float4 *__restrict__ shakeParams,
+    Double4 *__restrict__ velocities, const Double4 *__restrict__ coords,
+    const Int4 *__restrict__ settleAtoms, const int numSettles,
+    const Int4 *__restrict__ shakeAtoms, const Float4 *__restrict__ shakeParams,
     const int numShakes, const double invMassO, const double invMassH,
     const double rOHsq, const double rHHsq, const double timeStep) {
   // A bond counts as satisfied while its squared length would change by less
@@ -493,7 +493,7 @@ __global__ static void RemoveVelocityAlongConstraintsKernel(
 
   for (int group = index; group < numSettles + numShakes; group += stride) {
     int atoms[4];
-    int2 pairs[3];
+    Int2 pairs[3];
     double lengthsSq[3];
     int numAtoms = 0;
     const int numConstraints = LoadConstraintGroup(
@@ -508,21 +508,21 @@ __global__ static void RemoveVelocityAlongConstraintsKernel(
       weights[1] = invMassH;
       weights[2] = invMassH;
     } else {
-      const float4 params = shakeParams[group - numSettles];
+      const Float4 params = shakeParams[group - numSettles];
       weights[0] = static_cast<double>(params.x);
       for (int k = 1; k < numAtoms; k++)
         weights[k] = static_cast<double>(params.w);
     }
 
     // The multipliers start as the right-hand sides.
-    double3 bonds[3];
+    Double3 bonds[3];
     double multipliers[3];
     bool satisfied = true;
     for (int c = 0; c < numConstraints; c++) {
       const int i = atoms[pairs[c].x];
       const int j = atoms[pairs[c].y];
       bonds[c] =
-          make_double3(coords[i].x - coords[j].x, coords[i].y - coords[j].y,
+          MakeDouble3(coords[i].x - coords[j].x, coords[i].y - coords[j].y,
                        coords[i].z - coords[j].z);
       multipliers[c] = -(bonds[c].x * (velocities[i].x - velocities[j].x) +
                          bonds[c].y * (velocities[i].y - velocities[j].y) +
@@ -585,7 +585,7 @@ __global__ static void RemoveVelocityAlongConstraintsKernel(
 }
 
 void CudaHolonomicConstraint::removeVelocityAlongHolonomicConstraints(
-    double4 *velocities) {
+    Double4 *velocities) {
   const int numSettles = static_cast<int>(m_SettleAtoms.size());
   const int numShakes = static_cast<int>(m_ShakeAtoms.size());
   if (numSettles + numShakes == 0)
@@ -609,8 +609,8 @@ void CudaHolonomicConstraint::removeVelocityAlongHolonomicConstraints(
 // Each thread handles one water molecule
 //
 __global__ static void
-SettleKernel(double4 *__restrict__ xyzq, const double4 *__restrict__ xyzq0,
-             const int4 *__restrict__ settleAtoms, const int numSettles,
+SettleKernel(Double4 *__restrict__ xyzq, const Double4 *__restrict__ xyzq0,
+             const Int4 *__restrict__ settleAtoms, const int numSettles,
              const double mO_div_mH2O, const double mH_div_mH2O,
              const double ra, const double ra_inv, const double rb,
              const double rc, const double rc2) {
@@ -750,8 +750,8 @@ SettleKernel(double4 *__restrict__ xyzq, const double4 *__restrict__ xyzq0,
 }
 
 void CudaHolonomicConstraint::constrainWaterMolecules(
-    const double4 *coordsRef) {
-  double4 *coords =
+    const Double4 *coordsRef) {
+  Double4 *coords =
       m_Context->getCoordinatesChargesDP().getDeviceArray().data();
 
   if (m_SettleAtoms.size() > 0) {
@@ -769,18 +769,18 @@ void CudaHolonomicConstraint::constrainWaterMolecules(
   return;
 }
 
-__global__ static void Shake2Kernel(double4 *__restrict__ coords,
-                                    const double4 *__restrict__ coordsRef,
-                                    const int4 *__restrict__ shakeAtoms,
-                                    const float4 *__restrict__ shakeParams,
+__global__ static void Shake2Kernel(Double4 *__restrict__ coords,
+                                    const Double4 *__restrict__ coordsRef,
+                                    const Int4 *__restrict__ shakeAtoms,
+                                    const Float4 *__restrict__ shakeParams,
                                     const int numShakes) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numShakes; i += stride) {
-    const int4 atoms = shakeAtoms[i];
+    const Int4 atoms = shakeAtoms[i];
     if ((atoms.z == -1) && (atoms.w == -1)) {
-      const float4 params = shakeParams[i];
+      const Float4 params = shakeParams[i];
       const double imass = static_cast<double>(params.x);
       const double jmass = static_cast<double>(params.w);
       const double bijsq = static_cast<double>(params.z);
@@ -813,10 +813,10 @@ __global__ static void Shake2Kernel(double4 *__restrict__ coords,
   return;
 }
 
-__global__ static void Shake3Kernel(double4 *__restrict__ coords,
-                                    const double4 *__restrict__ coordsRef,
-                                    const int4 *__restrict__ shakeAtoms,
-                                    const float4 *__restrict__ shakeParams,
+__global__ static void Shake3Kernel(Double4 *__restrict__ coords,
+                                    const Double4 *__restrict__ coordsRef,
+                                    const Int4 *__restrict__ shakeAtoms,
+                                    const Float4 *__restrict__ shakeParams,
                                     const int numShakes) {
   constexpr int MAX_ITER = 25;
   constexpr double TOL = 1e-5;
@@ -825,9 +825,9 @@ __global__ static void Shake3Kernel(double4 *__restrict__ coords,
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numShakes; i += stride) {
-    const int4 atoms = shakeAtoms[i];
+    const Int4 atoms = shakeAtoms[i];
     if ((atoms.z != -1) && (atoms.w == -1)) {
-      const float4 params = shakeParams[i];
+      const Float4 params = shakeParams[i];
       const double imass = static_cast<double>(params.x);
       const double jmass = static_cast<double>(params.w);
       const double kmass = jmass;
@@ -913,10 +913,10 @@ __global__ static void Shake3Kernel(double4 *__restrict__ coords,
   return;
 }
 
-__global__ static void Shake4Kernel(double4 *__restrict__ coords,
-                                    const double4 *__restrict__ coordsRef,
-                                    const int4 *__restrict__ shakeAtoms,
-                                    const float4 *__restrict__ shakeParams,
+__global__ static void Shake4Kernel(Double4 *__restrict__ coords,
+                                    const Double4 *__restrict__ coordsRef,
+                                    const Int4 *__restrict__ shakeAtoms,
+                                    const Float4 *__restrict__ shakeParams,
                                     const int numShakes) {
   constexpr int MAX_ITER = 25;
   constexpr double TOL = 1e-5;
@@ -925,9 +925,9 @@ __global__ static void Shake4Kernel(double4 *__restrict__ coords,
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numShakes; i += stride) {
-    const int4 atoms = shakeAtoms[i];
+    const Int4 atoms = shakeAtoms[i];
     if (atoms.w != -1) {
-      const float4 params = shakeParams[i];
+      const Float4 params = shakeParams[i];
       const double imass = static_cast<double>(params.x);
       const double jmass = static_cast<double>(params.w);
       const double kmass = jmass;
@@ -1071,9 +1071,9 @@ __global__ static void Shake4Kernel(double4 *__restrict__ coords,
   return;
 }
 
-void CudaHolonomicConstraint::constrainShakeAtoms(const double4 *coordsRef) {
+void CudaHolonomicConstraint::constrainShakeAtoms(const Double4 *coordsRef) {
   if (m_ShakeAtoms.size() > 0) {
-    double4 *coords =
+    Double4 *coords =
         m_Context->getCoordinatesChargesDP().getDeviceArray().data();
 
     constexpr int numThreads = 128;
@@ -1100,9 +1100,9 @@ void CudaHolonomicConstraint::constrainShakeAtoms(const double4 *coordsRef) {
 }
 
 __global__ static void
-UpdateVelocitiesKernel(double4 *__restrict__ velMass,
-                       const double4 *__restrict__ coords,
-                       const double4 *__restrict__ coordsStored,
+UpdateVelocitiesKernel(Double4 *__restrict__ velMass,
+                       const Double4 *__restrict__ coords,
+                       const Double4 *__restrict__ coordsStored,
                        const int numAtoms, const double invTimeStep) {
 
   const int index = blockDim.x * blockIdx.x + threadIdx.x;

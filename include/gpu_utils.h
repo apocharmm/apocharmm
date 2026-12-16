@@ -13,6 +13,8 @@
 #ifndef GPU_UTILS_H
 #define GPU_UTILS_H
 
+#include "cuda_utils.h"
+
 #include <stdio.h>
 
 static constexpr int warpsize = 32;
@@ -370,13 +372,13 @@ calc_box_shift(int ish, const T boxx, const T boxy, const T boxz, T &shx,
 // ----------------------------------------------------------------------------------------------
 
 __forceinline__ __device__ int
-calc_ishift(const float4 xyzq_i, const float4 xyzq_j, const float3 half_box) {
-  float3 dxyz;
+calc_ishift(const Float4 xyzq_i, const Float4 xyzq_j, const Float3 half_box) {
+  Float3 dxyz;
   dxyz.x = xyzq_i.x - xyzq_j.x;
   dxyz.y = xyzq_i.y - xyzq_j.y;
   dxyz.z = xyzq_i.z - xyzq_j.z;
 
-  int3 is;
+  Int3 is;
   is.x = 0;
   is.y = 0;
   is.z = 0;
@@ -440,7 +442,7 @@ template <typename T> __device__ __forceinline__ T WarpReduceSum(T value) {
   return value;
 }
 
-template <> __device__ __forceinline__ double4 WarpReduceSum(double4 value) {
+template <> __device__ __forceinline__ Double4 WarpReduceSum(Double4 value) {
   value.x += __shfl_down_sync(0xFFFFFFFF, value.x, 16, warpSize);
   value.x += __shfl_down_sync(0xFFFFFFFF, value.x, 8, warpSize);
   value.x += __shfl_down_sync(0xFFFFFFFF, value.x, 4, warpSize);
@@ -650,13 +652,13 @@ template <typename T> __device__ __forceinline__ T BlockReduceSum(T value) {
   return value;
 }
 
-template <> __device__ __forceinline__ double4 BlockReduceSum(double4 value) {
-  __shared__ double4 cache[32];
+template <> __device__ __forceinline__ Double4 BlockReduceSum(Double4 value) {
+  __shared__ Double4 cache[32];
   const unsigned int lane = threadIdx.x % warpSize;
   const unsigned int warpIdx = threadIdx.x / warpSize;
 
   // Perform reduction within warp
-  value = WarpReduceSum<double4>(value);
+  value = WarpReduceSum<Double4>(value);
 
   // Write partially reduced value to shared memory
   if (lane == 0)
@@ -666,11 +668,11 @@ template <> __device__ __forceinline__ double4 BlockReduceSum(double4 value) {
   // Ensure we only grab a value from shared memory if that warp "existed"
   value = (threadIdx.x < blockDim.x / warpSize)
               ? cache[lane]
-              : make_double4(0.0, 0.0, 0.0, 0.0);
+              : MakeDouble4(0.0, 0.0, 0.0, 0.0);
 
   // The "first" warp has each warp's partially reduced value
   if (warpIdx == 0)
-    value = WarpReduceSum<double4>(value);
+    value = WarpReduceSum<Double4>(value);
 
   return value;
 }

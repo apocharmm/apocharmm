@@ -70,8 +70,8 @@ Testing/
 # Custom ignores
 clean.sh
 compile.sh
-bin*
-lib*
+/bin/
+/lib/
 *__pycache__*
 OLD*
 ORIG*

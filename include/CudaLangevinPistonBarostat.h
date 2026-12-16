@@ -12,6 +12,7 @@
 
 #include "Crystal.h"
 #include "CudaContainer.h"
+#include "cuda_utils.h"
 
 #include <cstdint>
 #include <cuda_runtime.h>
@@ -19,7 +20,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Holds the state and kernels of a Langevin piston barostat.
@@ -462,8 +462,8 @@ public:
    * fails.
    */
   void computePressureDifference(const CudaContainer<double> &pressureTensor,
-                                 const CudaContainer<double4> &velMass,
-                                 const CudaContainer<double4> &coordsDelta,
+                                 const CudaContainer<Double4> &velMass,
+                                 const CudaContainer<Double4> &coordsDelta,
                                  const double volume, const double timeStep);
 
   /**
@@ -501,8 +501,8 @@ public:
    * fails.
    */
   void
-  updatePressureDifference(const CudaContainer<double4> &velMass,
-                           const CudaContainer<double4> &coordsDeltaPredicted,
+  updatePressureDifference(const CudaContainer<Double4> &velMass,
+                           const CudaContainer<Double4> &coordsDeltaPredicted,
                            const double volume, const double timeStep);
 
   /**

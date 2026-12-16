@@ -124,7 +124,7 @@ AKMA-compatible quantities:
 | Offset | `double` | Signed `D`, angstroms |
 | Active masses | `std::vector<double>` of length `N` | Finite signed masses, normally atomic mass units |
 | Box | `std::vector<double>` of length 3 | Positive finite `[x, y, z]` lengths, angstroms |
-| Coordinates | Borrowed device `float4[N]` | Angstroms in `x`, `y`, `z`; charge `w` ignored |
+| Coordinates | Borrowed device `Float4[N]` | Angstroms in `x`, `y`, `z`. Charge `w` ignored |
 | Force output | `Force<long long int>` | Fixed-point potential gradient, scale `2^40` |
 | Energy | `CudaEnergyVirial` term `mmfp` | Kilocalories per mole |
 | Virial | Nine components in `Virial_t::virmat` | Never written by this force; remain zero |
@@ -283,7 +283,7 @@ energy total are double, as in the bonded force kernels. The configuration
 (directions, offsets, force constants, masses, and RCM totals) is prepared on
 the host in double precision and converted to `CT` when the kernels read it.
 The C ABI and Python API use `CT = float`. Both supported specializations
-consume `float4` coordinates, so choosing `CT = double` cannot recover
+consume `Float4` coordinates, so choosing `CT = double` cannot recover
 coordinate precision lost at input, especially with nearly cancelling signed
 RCM masses.
 

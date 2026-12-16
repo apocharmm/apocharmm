@@ -12,6 +12,7 @@
 
 #include "CudaContainer.h"
 #include "CudaMinimizer.h"
+#include "cuda_utils.h"
 
 #include <ostream>
 
@@ -119,7 +120,7 @@ private:
    * @brief Returns the dot product of two per-atom vectors (DOTVEC), by a
    * deterministic reduction.
    */
-  double sumOfProducts(const double4 *a, const double4 *b);
+  double sumOfProducts(const Double4 *a, const Double4 *b);
 
   /**
    * @brief Copies the evaluated context coordinates and the projected gradient
@@ -129,22 +130,22 @@ private:
 
 private:
   /** @brief Stores the coordinates of the points (PARM). */
-  CudaContainer<double4> m_Coordinates;
+  CudaContainer<Double4> m_Coordinates;
 
   /** @brief Stores the projected gradients of the points (GRAD). */
-  CudaContainer<double4> m_Gradients;
+  CudaContainer<Double4> m_Gradients;
 
   /** @brief Stores the coordinate differences to the current point (WRK2). */
-  CudaContainer<double4> m_CoordinateDifferences;
+  CudaContainer<Double4> m_CoordinateDifferences;
 
   /** @brief Stores the gradient differences to the current point (WRK1). */
-  CudaContainer<double4> m_GradientDifferences;
+  CudaContainer<Double4> m_GradientDifferences;
 
   /** @brief Stores the residual gradient (VRSDL). */
-  CudaContainer<double4> m_Residual;
+  CudaContainer<Double4> m_Residual;
 
   /** @brief Stores the step (VWRK). */
-  CudaContainer<double4> m_Step;
+  CudaContainer<Double4> m_Step;
 
   /** @brief Stores the move in the subspace (XRED). */
   CudaContainer<double> m_Move;

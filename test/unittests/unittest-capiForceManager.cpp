@@ -721,9 +721,9 @@ TEST_CASE("CapiForceManagerCopiesAggregateOutputs") {
   manager.initialize();
 
   const std::vector<double> &charges = inputs.psf->getCharges();
-  CudaContainer<float4> xyzq(std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, static_cast<float>(charges[0])),
-      make_float4(2.82f, 2.82f, 2.82f, static_cast<float>(charges[1]))});
+  CudaContainer<Float4> xyzq(std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, static_cast<float>(charges[0])),
+      MakeFloat4(2.82f, 2.82f, 2.82f, static_cast<float>(charges[1]))});
   manager.resetNeighborList(xyzq.getDeviceArray().data());
   manager.calcForce(xyzq.getDeviceArray().data(), false, true, true);
 

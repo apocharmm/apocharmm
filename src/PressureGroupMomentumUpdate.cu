@@ -11,8 +11,8 @@
 #include <PressureGroupMomentumUpdate.h>
 __global__ void pressureGroupMomentumUpdateSimpleKernel(
     const double *__restrict__ forcex, const double *__restrict__ forcey,
-    const double *__restrict__ forcez, const double4 *old_momentum_invmass,
-    double4 *new_momentum_invmass,
+    const double *__restrict__ forcez, const Double4 *old_momentum_invmass,
+    Double4 *new_momentum_invmass,
     const AtomIdList_t *__restrict__ group_atom_ids, double timestep,
     int numGroups) {
   int tid = threadIdx.x + blockDim.x * blockIdx.x;
@@ -29,7 +29,7 @@ __global__ void pressureGroupMomentumUpdateSimpleKernel(
         group_fy += forcey[atomid];
         group_fz += forcez[atomid];
       }
-      double4 momentum = old_momentum_invmass[i];
+      Double4 momentum = old_momentum_invmass[i];
       momentum.x = momentum.x + group_fx * timestep;
       momentum.y = momentum.y + group_fy * timestep;
       momentum.z = momentum.z + group_fz * timestep;
@@ -40,8 +40,8 @@ __global__ void pressureGroupMomentumUpdateSimpleKernel(
 
 PressureGroupMomentumUpdate::PressureGroupMomentumUpdate(
     const double *__restrict__ fx, const double *__restrict__ fy,
-    const double *__restrict__ fz, const double4 *old_momentum_invmass,
-    double4 *new_momentum_invmass,
+    const double *__restrict__ fz, const Double4 *old_momentum_invmass,
+    Double4 *new_momentum_invmass,
     const AtomIdList_t *__restrict__ group_atom_ids, double timestep,
     int numGroups)
     : fx(fx), fy(fy), fz(fz), old_momentum_invmass(old_momentum_invmass),

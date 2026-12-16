@@ -350,7 +350,7 @@ template <typename AT, typename CT, int blockSize, bool calcEnergy,
 __global__ static void
 DistanceRestraintForceKernel(AT *__restrict__ forces,
                              double *__restrict__ energy, const int forceStride,
-                             const float4 *__restrict__ xyzq, const CT scale,
+                             const Float4 *__restrict__ xyzq, const CT scale,
                              const int *__restrict__ termPairOffsets,
                              const int *__restrict__ firstAtomIndices,
                              const int *__restrict__ secondAtomIndices,
@@ -486,7 +486,7 @@ DistanceRestraintForceKernel(AT *__restrict__ forces,
 }
 
 template <typename AT, typename CT>
-void DistanceRestraintForce<AT, CT>::calcForce(const float4 *xyzq,
+void DistanceRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
                                                const bool calcEnergy,
                                                const bool calcVirial) {
   const int numTerms = static_cast<int>(m_ForceConstants.size());

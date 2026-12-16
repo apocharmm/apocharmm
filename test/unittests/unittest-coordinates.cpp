@@ -33,72 +33,72 @@ TEST_CASE("CoordinatesDefaultConstructor") {
 }
 
 TEST_CASE("CoordinatesFromDouble3Vector") {
-  const std::vector<double3> input = {
+  const std::vector<Double3> input = {
       {1.25, -2.5, 3.75}, {0.0, 4.5, -6.25}, {-7.125, 8.0, 9.5}};
-  const std::vector<double3> expectedDP = {
+  const std::vector<Double3> expectedDP = {
       {1.25, -2.5, 3.75}, {0.0, 4.5, -6.25}, {-7.125, 8.0, 9.5}};
-  const std::vector<float3> expectedSP = {
+  const std::vector<Float3> expectedSP = {
       {1.25f, -2.5f, 3.75f}, {0.0f, 4.5f, -6.25f}, {-7.125f, 8.0f, 9.5f}};
 
   Coordinates coordinates(input);
 
-  apo_test::CheckVectorsClose<double3>(coordinates.getCoordinatesDP(),
+  apo_test::CheckVectorsClose<Double3>(coordinates.getCoordinatesDP(),
                                        expectedDP, DOUBLE_TOLERANCE);
-  apo_test::CheckVectorsClose<float3>(coordinates.getCoordinatesSP(),
+  apo_test::CheckVectorsClose<Float3>(coordinates.getCoordinatesSP(),
                                       expectedSP, FLOAT_TOLERANCE);
 }
 
 TEST_CASE("CoordinatesFromFloat3Vector") {
-  const std::vector<float3> input = {
+  const std::vector<Float3> input = {
       {1.25f, -2.5f, 3.75f}, {0.0f, 4.5f, -6.25f}, {-7.125f, 8.0f, 9.5f}};
-  const std::vector<double3> expectedDP = {
+  const std::vector<Double3> expectedDP = {
       {1.25, -2.5, 3.75}, {0.0, 4.5, -6.25}, {-7.125, 8.0, 9.5}};
-  const std::vector<float3> expectedSP = {
+  const std::vector<Float3> expectedSP = {
       {1.25f, -2.5f, 3.75f}, {0.0f, 4.5f, -6.25f}, {-7.125f, 8.0f, 9.5f}};
 
   Coordinates coordinates(input);
 
-  apo_test::CheckVectorsClose<double3>(coordinates.getCoordinatesDP(),
+  apo_test::CheckVectorsClose<Double3>(coordinates.getCoordinatesDP(),
                                        expectedDP, DOUBLE_TOLERANCE);
-  apo_test::CheckVectorsClose<float3>(coordinates.getCoordinatesSP(),
+  apo_test::CheckVectorsClose<Float3>(coordinates.getCoordinatesSP(),
                                       expectedSP, FLOAT_TOLERANCE);
 }
 
 TEST_CASE("CoordinatesFromDoubleNestedVector") {
   const std::vector<std::vector<double>> input = {
       {1.25, -2.5, 3.75}, {0.0, 4.5, -6.25}, {-7.125, 8.0, 9.5}};
-  const std::vector<double3> expectedDP = {
+  const std::vector<Double3> expectedDP = {
       {1.25, -2.5, 3.75}, {0.0, 4.5, -6.25}, {-7.125, 8.0, 9.5}};
-  const std::vector<float3> expectedSP = {
+  const std::vector<Float3> expectedSP = {
       {1.25f, -2.5f, 3.75f}, {0.0f, 4.5f, -6.25f}, {-7.125f, 8.0f, 9.5f}};
 
   Coordinates coordinates(input);
 
-  apo_test::CheckVectorsClose<double3>(coordinates.getCoordinatesDP(),
+  apo_test::CheckVectorsClose<Double3>(coordinates.getCoordinatesDP(),
                                        expectedDP, DOUBLE_TOLERANCE);
-  apo_test::CheckVectorsClose<float3>(coordinates.getCoordinatesSP(),
+  apo_test::CheckVectorsClose<Float3>(coordinates.getCoordinatesSP(),
                                       expectedSP, FLOAT_TOLERANCE);
 }
 
 TEST_CASE("CoordinatesFromFloatNestedVector") {
   const std::vector<std::vector<float>> input = {
       {1.25f, -2.5f, 3.75f}, {0.0f, 4.5f, -6.25f}, {-7.125f, 8.0f, 9.5f}};
-  const std::vector<double3> expectedDP = {
+  const std::vector<Double3> expectedDP = {
       {1.25, -2.5, 3.75}, {0.0, 4.5, -6.25}, {-7.125, 8.0, 9.5}};
-  const std::vector<float3> expectedSP = {
+  const std::vector<Float3> expectedSP = {
       {1.25f, -2.5f, 3.75f}, {0.0f, 4.5f, -6.25f}, {-7.125f, 8.0f, 9.5f}};
 
   Coordinates coordinates(input);
 
-  apo_test::CheckVectorsClose<double3>(coordinates.getCoordinatesDP(),
+  apo_test::CheckVectorsClose<Double3>(coordinates.getCoordinatesDP(),
                                        expectedDP, DOUBLE_TOLERANCE);
-  apo_test::CheckVectorsClose<float3>(coordinates.getCoordinatesSP(),
+  apo_test::CheckVectorsClose<Float3>(coordinates.getCoordinatesSP(),
                                       expectedSP, FLOAT_TOLERANCE);
 }
 
 TEST_CASE("CoordinatesEmptyInputVectors") {
   SECTION("EmptyDouble3Vector") {
-    const std::vector<double3> input;
+    const std::vector<Double3> input;
     Coordinates coordinates(input);
 
     CHECK(coordinates.getNumAtoms() == 0);
@@ -107,7 +107,7 @@ TEST_CASE("CoordinatesEmptyInputVectors") {
   }
 
   SECTION("EmptyFloat3Vector") {
-    const std::vector<float3> input;
+    const std::vector<Float3> input;
     Coordinates coordinates(input);
 
     CHECK(coordinates.getNumAtoms() == 0);
@@ -202,8 +202,8 @@ TEST_CASE("CoordinatesMutableGetters") {
   Coordinates coordinates;
   coordinates.setNumAtoms(2);
 
-  std::vector<double3> &coordinatesDP = coordinates.getCoordinatesDP();
-  std::vector<float3> &coordinatesSP = coordinates.getCoordinatesSP();
+  std::vector<Double3> &coordinatesDP = coordinates.getCoordinatesDP();
+  std::vector<Float3> &coordinatesSP = coordinates.getCoordinatesSP();
 
   coordinatesDP[0] = {1.0, 2.0, 3.0};
   coordinatesDP[1] = {-1.0, -2.0, -3.0};
@@ -211,9 +211,9 @@ TEST_CASE("CoordinatesMutableGetters") {
   coordinatesSP[1] = {-5.0f, -6.0f, -7.0f};
 
   const Coordinates &constCoordinates = coordinates;
-  const std::vector<double3> &constCoordinatesDP =
+  const std::vector<Double3> &constCoordinatesDP =
       constCoordinates.getCoordinatesDP();
-  const std::vector<float3> &constCoordinatesSP =
+  const std::vector<Float3> &constCoordinatesSP =
       constCoordinates.getCoordinatesSP();
 
   REQUIRE(constCoordinatesDP.size() == 2);

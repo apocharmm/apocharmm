@@ -45,7 +45,7 @@ const std::array<double, 3> X_DIRECTION = {1.0, 0.0, 0.0};
 const std::vector<double> BOX_DIMS = {20.0, 30.0, 40.0};
 
 struct Output {
-  std::vector<double3> physicalForces;
+  std::vector<Double3> physicalForces;
   double energy;
   std::array<double, 9> virial;
 };
@@ -69,7 +69,7 @@ template <typename CT> Output ReadOutput(GeoForce<CT> &restraint) {
   for (int atom = 0; atom < force->size(); atom++) {
     // JEG261006: Store as physical forces, not native gradients.
     result.physicalForces[atom] =
-        make_double3(-static_cast<double>(gx[atom]) * INV_FORCE_SCALE_TEST,
+        MakeDouble3(-static_cast<double>(gx[atom]) * INV_FORCE_SCALE_TEST,
                      -static_cast<double>(gy[atom]) * INV_FORCE_SCALE_TEST,
                      -static_cast<double>(gz[atom]) * INV_FORCE_SCALE_TEST);
   }
@@ -81,10 +81,10 @@ template <typename CT> Output ReadOutput(GeoForce<CT> &restraint) {
 }
 
 template <typename CT>
-Output Evaluate(GeoForce<CT> &restraint, const std::vector<float4> &coordinates,
+Output Evaluate(GeoForce<CT> &restraint, const std::vector<Float4> &coordinates,
                 const bool calcEnergy = true, const bool calcVirial = false,
                 const bool clear = true) {
-  CudaContainer<float4> xyzq(coordinates);
+  CudaContainer<Float4> xyzq(coordinates);
   if (clear)
     restraint.clear();
   restraint.calcForce(xyzq.getDeviceArray().data(), calcEnergy, calcVirial);
@@ -93,12 +93,12 @@ Output Evaluate(GeoForce<CT> &restraint, const std::vector<float4> &coordinates,
 
 void CheckOutput(const std::string &label, const Output &observed,
                  const double expectedEnergy,
-                 const std::vector<double3> &expectedForces,
+                 const std::vector<Double3> &expectedForces,
                  const double energyTolerance = 0.0,
                  const double forceTolerance = 0.0) {
   apo_test::CheckVectorsClose<double>(label + " energy", {observed.energy},
                                       {expectedEnergy}, energyTolerance);
-  apo_test::CheckVectorsClose<double3>(label + " physical forces",
+  apo_test::CheckVectorsClose<Double3>(label + " physical forces",
                                        observed.physicalForces, expectedForces,
                                        forceTolerance);
   // JEG261006: CheckVectorsClose uses Approx::margin without disabling its
@@ -138,7 +138,7 @@ void CheckVirial(const std::string &label,
 }
 
 struct ManagerOutput {
-  std::vector<double3> gradients;
+  std::vector<Double3> gradients;
   double energy;
   std::array<double, 9> virial;
 };
@@ -153,7 +153,7 @@ ManagerOutput EvaluateManager(const std::shared_ptr<CharmmContext> &context,
   forces->getXYZ(x.data(), y.data(), z.data());
   ManagerOutput result;
   for (int i = 0; i < forces->size(); i++)
-    result.gradients.push_back(make_double3(x[i], y[i], z[i]));
+    result.gradients.push_back(MakeDouble3(x[i], y[i], z[i]));
   manager->getPotentialEnergy().transferToHost();
   result.energy = manager->getPotentialEnergy()[0];
   auto &virial = manager->getVirial();
@@ -165,16 +165,16 @@ ManagerOutput EvaluateManager(const std::shared_ptr<CharmmContext> &context,
 
 void CheckManagerDelta(const ManagerOutput &baseline,
                        const ManagerOutput &observed, const double energy,
-                       const std::vector<double3> &gradients) {
+                       const std::vector<Double3> &gradients) {
   REQUIRE(observed.gradients.size() == baseline.gradients.size());
   REQUIRE(observed.gradients.size() == gradients.size());
-  std::vector<double3> delta(observed.gradients.size());
+  std::vector<Double3> delta(observed.gradients.size());
   for (std::size_t i = 0; i < delta.size(); i++) {
-    delta[i] = make_double3(observed.gradients[i].x - baseline.gradients[i].x,
+    delta[i] = MakeDouble3(observed.gradients[i].x - baseline.gradients[i].x,
                             observed.gradients[i].y - baseline.gradients[i].y,
                             observed.gradients[i].z - baseline.gradients[i].z);
   }
-  apo_test::CheckVectorsClose<double3>("MMFP manager gradient difference",
+  apo_test::CheckVectorsClose<Double3>("MMFP manager gradient difference",
                                        delta, gradients, 1.0e-8);
   apo_test::CheckVectorsClose<double>("MMFP manager energy difference",
                                       {observed.energy - baseline.energy},
@@ -310,7 +310,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceConstruction", "[mmfp]", float,
     force.reset();
     CHECK(force.getMasses() == masses);
     CheckOutput("initial output", ReadOutput(force), 0.0,
-                std::vector<double3>(NUM_ATOMS, make_double3(0.0, 0.0, 0.0)));
+                std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0)));
   }
 }
 
@@ -321,10 +321,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceTypedInputs", "[mmfp]", float,
 
   auto psf = MakePsf();
   G force(psf);
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 3.0f;
-  auto expected = std::vector<double3>(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  auto expected = std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   expected[0].x = -2.0;
 
   SECTION("SelectionCopiedBeforeMutationAndDestruction") {
@@ -381,7 +381,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceTypedInputs", "[mmfp]", float,
     CHECK(force.getNumTerms() == 0);
     CheckOutput("empty selection", Evaluate(force, coordinates, true, true),
                 0.0,
-                std::vector<double3>(NUM_ATOMS, make_double3(0.0, 0.0, 0.0)));
+                std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0)));
     CheckVirial("empty selection", ReadOutput(force).virial, {});
     return;
   }
@@ -476,10 +476,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceParameterValidation", "[mmfp]",
   }
 
   CHECK(force.getNumTerms() == 1);
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 3.0f;
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   expected[0].x = -2.0;
   CheckOutput("failed addition preserves old term",
               Evaluate(force, coordinates), 1.0, expected);
@@ -501,7 +501,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForcePlanarMatchesCharmm", "[mmfp]",
   };
 
   // JEG261006: Values below are retained from CHARMM, not runtime-derived
-  // expectations. These coordinates are exactly representable as float4.
+  // expectations. These coordinates are exactly representable as Float4.
   const std::vector<Case> cases = {
       {"Positive harmonic constant above the plane",
        {3.0, 0.0, 0.0},
@@ -702,13 +702,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForcePlanarMatchesCharmm", "[mmfp]",
     force.initialize(NUM_ATOMS, BOX_DIMS);
     force.addPlane(selection, test.origin, test.direction, test.k, test.offset,
                    test.activation);
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-    coordinates[0] = make_float4(static_cast<float>(test.position[0]),
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+    coordinates[0] = MakeFloat4(static_cast<float>(test.position[0]),
                                  static_cast<float>(test.position[1]),
                                  static_cast<float>(test.position[2]), 0.0f);
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
-    expected[0] = make_double3(test.physicalForce[0], test.physicalForce[1],
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
+    expected[0] = MakeDouble3(test.physicalForce[0], test.physicalForce[1],
                                test.physicalForce[2]);
     const double magnitude = std::max({std::abs(test.physicalForce[0]),
                                        std::abs(test.physicalForce[1]),
@@ -756,10 +756,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceActivationAndSignedParameters",
     for (std::size_t point = 0; point < positions.size(); point++) {
       INFO("activation=" << static_cast<int>(modes[mode])
                          << ", x=" << positions[point]);
-      std::vector<float4> coordinates(NUM_ATOMS,
-                                      make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+      std::vector<Float4> coordinates(NUM_ATOMS,
+                                      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
       coordinates[0].x = positions[point];
-      std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+      std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
       expected[0].x = forces[mode][point];
       CheckOutput("CHARMM-based plane activation and boundary controls",
                   Evaluate(force, coordinates), energies[mode][point],
@@ -772,9 +772,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceActivationAndSignedParameters",
   force.reset();
   force.addPlane(selection, ORIGIN, X_DIRECTION, 2.0, 2.0);
   {
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     coordinates[0].x = -1.0f;
     CheckOutput("CHARMM default INSIDE activation",
                 Evaluate(force, coordinates), 0.0, expected);
@@ -791,10 +791,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceActivationAndSignedParameters",
   for (const double k : {-2.0, 0.0, 2.0}) {
     force.reset();
     force.addPlane(selection, ORIGIN, X_DIRECTION, k, 2.0, A::SYMMETRIC);
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     coordinates[0].x = 3.0f;
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     expected[0].x = -k;
     CheckOutput("CHARMM reference values: signed force constant",
                 Evaluate(force, coordinates), k / 2.0, expected);
@@ -803,10 +803,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceActivationAndSignedParameters",
   for (const double offset : {-2.0, 0.0, 2.0}) {
     force.reset();
     force.addPlane(selection, ORIGIN, X_DIRECTION, 2.0, offset, A::SYMMETRIC);
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     coordinates[0].x = 3.0f;
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     expected[0].x = -2.0 * (3.0 - offset);
     CheckOutput("CHARMM-based signed-offset control",
                 Evaluate(force, coordinates), (3.0 - offset) * (3.0 - offset),
@@ -821,12 +821,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceAtomwiseAccumulation", "[mmfp]",
 
   auto psf = MakePsf();
   G force(psf);
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-  coordinates[0] = make_float4(3.0f, 0.0f, 0.0f, 0.0f);
-  coordinates[1] = make_float4(4.0f, 3.0f, 0.0f, 0.0f);
-  coordinates[2] = make_float4(1.0f, 4.0f, 0.0f, 0.0f);
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+  coordinates[0] = MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f);
+  coordinates[1] = MakeFloat4(4.0f, 3.0f, 0.0f, 0.0f);
+  coordinates[2] = MakeFloat4(1.0f, 4.0f, 0.0f, 0.0f);
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
 
   SECTION("ThreeSelectedAtoms") {
     coordinates[1].y = 0.0f;
@@ -844,8 +844,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceAtomwiseAccumulation", "[mmfp]",
   }
 
   SECTION("MultiplePlanarTerms") {
-    coordinates[0] = make_float4(3.0, 2.0, 1.0, 0.0);
-    coordinates[1] = make_float4(4.0, 1.0, 2.0, 0.0);
+    coordinates[0] = MakeFloat4(3.0, 2.0, 1.0, 0.0);
+    coordinates[1] = MakeFloat4(4.0, 1.0, 2.0, 0.0);
     force.addPlane(AtomReference(psf, 0), ORIGIN, X_DIRECTION, 1.0, 1.0,
                    A::SYMMETRIC);
     force.addPlane(AtomReference(psf, 1), ORIGIN, {0.0, 1.0, 0.0}, 1.5, 1.0,
@@ -868,7 +868,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceAtomwiseAccumulation", "[mmfp]",
     force.addPlane(first, ORIGIN, X_DIRECTION, 2.0, 2.0, A::SYMMETRIC);
     force.addPlane(second, ORIGIN, {0.0, 1.0, 0.0}, 2.0, 2.0, A::SYMMETRIC);
     expected[0].x = -2.0;
-    expected[1] = make_double3(-4.0, -2.0, 0.0);
+    expected[1] = MakeDouble3(-4.0, -2.0, 0.0);
     expected[2].y = -4.0;
     CheckOutput("overlap", Evaluate(force, coordinates), 10.0, expected);
   }
@@ -905,8 +905,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceInsertionOrder", "[mmfp]", float,
       "K = (+1e16, -1e16, +1)", "K = (-1e16, +1e16, +1)",
       "K = (+1e16, +1, -1e16)", "K = (-1e16, +1, +1e16)",
       "K = (+1, +1e16, -1e16)", "K = (+1, -1e16, +1e16)"};
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 3.0;
   for (std::size_t i = 0; i < constants.size(); i++) {
     force.reset();
@@ -914,7 +914,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceInsertionOrder", "[mmfp]", float,
       force.addPlane(AtomReference(psf, 0), ORIGIN, X_DIRECTION, k, 2.0,
                      A::SYMMETRIC);
     }
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     expected[0].x = (i < 2) ? -1.0 : 0.0;
     CheckOutput(std::string("insertion order / ") + ids[i],
                 Evaluate(force, coordinates), (i < 2) ? 0.5 : 0.0, expected);
@@ -935,10 +935,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceResetClearAndInitialize", "[mmfp]",
   // membership tables.
   force.addPlane(AtomReference(psf, 0), ORIGIN, X_DIRECTION, 2.0, 2.0,
                  A::SYMMETRIC);
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-  coordinates[0] = make_float4(3.0f, 2.0f, 0.0f, 0.0f);
-  std::vector<double3> zero(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+  coordinates[0] = MakeFloat4(3.0f, 2.0f, 0.0f, 0.0f);
+  std::vector<Double3> zero(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   auto expected = zero;
   expected[0].x = -2.0;
   CheckOutput("after initialize", Evaluate(force, coordinates), 1.0, expected);
@@ -1012,10 +1012,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceBoxAndVirial", "[mmfp][virial]",
   force.addPlane(AtomReference(psf, 0), {9.0, 0.0, 0.0}, X_DIRECTION, 2.0, 2.0,
                  A::SYMMETRIC);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = -10.5f;
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   expected[0].x = 43.0;
 
   CheckOutput("original box", Evaluate(force, coordinates), 462.25, expected);
@@ -1049,8 +1049,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceGrowingSelectionsAndTerms", "[mmfp]",
     CheckOutput(
         "257 atomwise contributions",
         Evaluate(force,
-                 std::vector<float4>(count, make_float4(3.0, 0.0, 0.0, 0.0))),
-        257.0, std::vector<double3>(count, make_double3(-2.0, 0.0, 0.0)));
+                 std::vector<Float4>(count, MakeFloat4(3.0, 0.0, 0.0, 0.0))),
+        257.0, std::vector<Double3>(count, MakeDouble3(-2.0, 0.0, 0.0)));
   }
 
   // JEG261007: Reference values collected from CHARMM confirm growth to 13 and
@@ -1059,14 +1059,14 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceGrowingSelectionsAndTerms", "[mmfp]",
   SECTION("CharmmTermCapacityReferencesAndNativeGrowthExtension") {
     auto psf = MakePsf();
     G force(psf);
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     coordinates[0].x = 3.0;
     for (int i = 1; i <= 300; i++) {
       force.addPlane(AtomReference(psf, 0), ORIGIN, X_DIRECTION, 2.0, 2.0,
                      A::SYMMETRIC);
       if ((i == 13) || (i == 14) || (i == 300)) {
-        std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+        std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
         expected[0].x = -2.0 * static_cast<double>(i);
         CHECK(force.getNumTerms() == static_cast<std::size_t>(i));
         CheckOutput("term-capacity reference and native extension",
@@ -1087,8 +1087,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCheckedNumericalLimits", "[mmfp]",
   G force(psf);
   force.addPlane(atom, ORIGIN, X_DIRECTION, 2.0, 2.0, A::SYMMETRIC);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 3.0;
 
   const Output previous = Evaluate(force, coordinates);
@@ -1105,7 +1105,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCheckedNumericalLimits", "[mmfp]",
     if constexpr (std::is_same<TestType, double>::value) {
       force.addPlane(atom, {-1e-93, 0.0, 0.0}, X_DIRECTION, 1e100, 0.0,
                      A::SYMMETRIC);
-      CudaContainer<float4> xyzq(coordinates);
+      CudaContainer<Float4> xyzq(coordinates);
       apo_test::CheckApoCharmmError(
           [&] { force.calcForce(xyzq.getDeviceArray().data(), true, true); },
           ApoCharmmErrorCode::Runtime,
@@ -1115,7 +1115,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCheckedNumericalLimits", "[mmfp]",
 
   SECTION("NonfiniteEvaluatedArithmetic") {
     force.addPlane(atom, ORIGIN, X_DIRECTION, 1e308, -1e308, A::SYMMETRIC);
-    CudaContainer<float4> xyzq(coordinates);
+    CudaContainer<Float4> xyzq(coordinates);
     apo_test::CheckApoCharmmError(
         [&] { force.calcForce(xyzq.getDeviceArray().data(), true, true); },
         ApoCharmmErrorCode::Runtime,
@@ -1140,7 +1140,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCheckedNumericalLimits", "[mmfp]",
   coordinates[0].x = 1.0;
 
   const Output first = Evaluate(force, coordinates, true, true);
-  CudaContainer<float4> xyzq(coordinates);
+  CudaContainer<Float4> xyzq(coordinates);
 
   apo_test::CheckApoCharmmError(
       [&] { force.calcForce(xyzq.getDeviceArray().data(), true, true); },
@@ -1165,14 +1165,14 @@ TEST_CASE("GeometricRestraintForceDoubleConversionAccuracy", "[mmfp]") {
   dual.addPlane(atom, {0.5, -1.0, 1.5}, {1.0, 2.0, 3.0}, 2.0, 2.0,
                 GeoForce<double>::Activation::SYMMETRIC);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-  coordinates[0] = make_float4(3.0f, 2.0f, 4.0f, 0.0f);
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+  coordinates[0] = MakeFloat4(3.0f, 2.0f, 4.0f, 0.0f);
 
   const long double root = std::sqrt(14.0L);
   const long double deviation = 16.0L / root - 2.0L;
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
-  expected[0] = make_double3(static_cast<double>(-2.0 * deviation / root),
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
+  expected[0] = MakeDouble3(static_cast<double>(-2.0 * deviation / root),
                              static_cast<double>(-4.0 * deviation / root),
                              static_cast<double>(-6.0 * deviation / root));
   const double energy = static_cast<double>(deviation * deviation);
@@ -1221,8 +1221,8 @@ TEST_CASE("GeometricRestraintForceArithmeticFollowsCT", "[mmfp]") {
   const std::array<double, 3> origin = {1.0 + std::ldexp(1.0, -30), 0.0, 0.0};
   const double forceConstant = std::ldexp(1.0, 20);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 1.0f;
 
   GeoForce<double> dual(psf);
@@ -1231,7 +1231,7 @@ TEST_CASE("GeometricRestraintForceArithmeticFollowsCT", "[mmfp]") {
 
   // The deviation -2^-30 gives the energy 0.5 * 2^20 * 2^-60 and the
   // physical force -(2^20 * -2^-30).
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   expected[0].x = std::ldexp(1.0, -10);
   CheckOutput("double arithmetic", Evaluate(dual, coordinates),
               std::ldexp(1.0, -41), expected);
@@ -1240,7 +1240,7 @@ TEST_CASE("GeometricRestraintForceArithmeticFollowsCT", "[mmfp]") {
   single.addPlane(atom, origin, X_DIRECTION, forceConstant, 0.0,
                   GeoForce<float>::Activation::SYMMETRIC);
   CheckOutput("float arithmetic", Evaluate(single, coordinates), 0.0,
-              std::vector<double3>(NUM_ATOMS, make_double3(0.0, 0.0, 0.0)));
+              std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0)));
 }
 
 TEST_CASE("GeometricRestraintForceSumsEnergyInDouble", "[mmfp]") {
@@ -1255,10 +1255,10 @@ TEST_CASE("GeometricRestraintForceSumsEnergyInDouble", "[mmfp]") {
   const AtomReference second(psf, 1);
   const double largeForceConstant = std::ldexp(1.0, 19);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 8.0f;
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   expected[0].x = -std::ldexp(1.0, 22);
 
   SECTION("OneTermOverTwoAtoms") {
@@ -1330,8 +1330,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
   }
 
   REQUIRE(fm->isInitialized());
-  ctx->setCoordinates(std::vector<double3>{make_double3(3.0, 0.0, 0.0),
-                                           make_double3(1.0, 2.0, 3.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(3.0, 0.0, 0.0),
+                                           MakeDouble3(1.0, 2.0, 3.0)});
   ctx->useHolonomicConstraints(false);
 
   const ManagerOutput baseline = EvaluateManager(ctx);
@@ -1342,22 +1342,22 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
   force->addPlane(AtomReference(psf, 0), ORIGIN, X_DIRECTION, 2.0, 2.0,
                   A::SYMMETRIC);
   CheckManagerDelta(baseline, EvaluateManager(ctx), 1.0,
-                    {make_double3(2.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(2.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   force->addPlane(AtomReference(psf, 1), ORIGIN, {0.0, 1.0, 0.0}, 3.0, 1.0,
                   A::SYMMETRIC);
   CheckManagerDelta(baseline, EvaluateManager(ctx), 2.5,
-                    {make_double3(2.0, 0.0, 0.0), make_double3(0.0, 3.0, 0.0)});
+                    {MakeDouble3(2.0, 0.0, 0.0), MakeDouble3(0.0, 3.0, 0.0)});
 
   force->addCylinder(AtomReference(psf, 0), ORIGIN, {0.0, 0.0, 1.0}, 4.0, 2.0,
                      A::SYMMETRIC);
   CheckManagerDelta(baseline, EvaluateManager(ctx), 4.5,
-                    {make_double3(6.0, 0.0, 0.0), make_double3(0.0, 3.0, 0.0)});
+                    {MakeDouble3(6.0, 0.0, 0.0), MakeDouble3(0.0, 3.0, 0.0)});
 
   force->addSphere(AtomReference(psf, 0), ORIGIN, 6.0, 2.0, A::SYMMETRIC);
   CheckManagerDelta(
       baseline, EvaluateManager(ctx), 7.5,
-      {make_double3(12.0, 0.0, 0.0), make_double3(0.0, 3.0, 0.0)});
+      {MakeDouble3(12.0, 0.0, 0.0), MakeDouble3(0.0, 3.0, 0.0)});
 
   ForceView mixedView(force.get());
   CHECK(mixedView.supportsPBC(PBC::P1));
@@ -1417,11 +1417,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
   CHECK(fm->getPeriodicBoundaryCondition() == PBC::P1);
   force->reset();
   CheckManagerDelta(baseline, EvaluateManager(ctx), 0.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   fm->unsubscribe(force);
   CheckManagerDelta(baseline, EvaluateManager(ctx), 0.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   // JEG261007: Reject an incompatible PBC at subscription, not only when
   // changing it
@@ -1451,7 +1451,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialMatchesCharmm", "[mmfp]",
 
   // JEG261007: CHARMM energy and physical-force value for SYMMETRIC terms with
   // forceConstant = 2 and offset = 2. Positions are exactly representable in
-  // float4, so coordinate conversion does not change these inputs.
+  // Float4, so coordinate conversion does not change these inputs.
   const std::vector<Case> cases = {
       {"Cylinder along the x axis",
        true,
@@ -1715,16 +1715,16 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialMatchesCharmm", "[mmfp]",
     } else
       force.addSphere(atom, test.origin, 2.0, 2.0, A::SYMMETRIC);
 
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     for (const double x : test.position)
       REQUIRE(static_cast<double>(static_cast<float>(x)) == x);
-    coordinates[0] = make_float4(static_cast<float>(test.position[0]),
+    coordinates[0] = MakeFloat4(static_cast<float>(test.position[0]),
                                  static_cast<float>(test.position[1]),
                                  static_cast<float>(test.position[2]), 0.0f);
 
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
-    expected[0] = make_double3(test.physicalForce[0], test.physicalForce[1],
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
+    expected[0] = MakeDouble3(test.physicalForce[0], test.physicalForce[1],
                                test.physicalForce[2]);
     const double magnitude = std::max({std::abs(test.physicalForce[0]),
                                        std::abs(test.physicalForce[1]),
@@ -1778,12 +1778,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialActivation", "[mmfp]", float,
       for (int j = 0; j < 4; j++) {
         INFO("cylinder=" << cylinder << ", mode=" << i << ", q=" << j);
 
-        std::vector<float4> coordinates(NUM_ATOMS,
-                                        make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-        coordinates[0] = make_float4(static_cast<float>(j), 0.0f,
+        std::vector<Float4> coordinates(NUM_ATOMS,
+                                        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+        coordinates[0] = MakeFloat4(static_cast<float>(j), 0.0f,
                                      cylinder ? 7.0f : 0.0f, 0.0f);
 
-        std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+        std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
         expected[0].x = forces[i][j];
 
         CheckOutput("radial activation and boundary controls",
@@ -1803,14 +1803,14 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialActivation", "[mmfp]", float,
           else
             force.addSphere(atom, ORIGIN, k, offset, mode);
 
-          std::vector<float4> coordinates(NUM_ATOMS,
-                                          make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+          std::vector<Float4> coordinates(NUM_ATOMS,
+                                          MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
           coordinates[0].x = 3.0f;
 
           const double deviation = 3.0 - offset;
           const bool active = mode != A::OUTSIDE;
           const double energy = active ? 0.5 * k * deviation * deviation : 0.0;
-          std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+          std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
           expected[0].x = active ? -k * deviation : 0.0;
 
           CheckOutput("signed radial parameters", Evaluate(force, coordinates),
@@ -1836,11 +1836,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialActivation", "[mmfp]", float,
           force.addSphere(atom, ORIGIN, 2.0, 2.0);
       }
 
-      std::vector<float4> coordinates(NUM_ATOMS,
-                                      make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+      std::vector<Float4> coordinates(NUM_ATOMS,
+                                      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
       coordinates[0].x = 1.0f;
 
-      std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+      std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
       expected[0].x = defaultOffset ? -2.0 : 0.0;
 
       CheckOutput("radial API defaults", Evaluate(force, coordinates),
@@ -1860,7 +1860,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialSingularNeighborhood",
   };
 
   // JEG261007: Store tiny displacements in the double-precision origin and keep
-  // the atom at zero. This tests CHARMM's radial suppression without float4
+  // the atom at zero. This tests CHARMM's radial suppression without Float4
   // coordinate rounding moving the input across the threshold.
   const std::array<Case, 5> translated = {
       {{"exact center/axis", 0.0, 0.0, true},
@@ -1885,13 +1885,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialSingularNeighborhood",
         force.addCylinder(atom, {1.0, -2.0, 3.0}, {1.0, 2.0, 3.0}, 2.0, offset,
                           mode);
 
-        std::vector<float4> coordinates(NUM_ATOMS,
-                                        make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-        coordinates[0] = make_float4(3.0f, 2.0f, 9.0f, 0.0f);
+        std::vector<Float4> coordinates(NUM_ATOMS,
+                                        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+        coordinates[0] = MakeFloat4(3.0f, 2.0f, 9.0f, 0.0f);
 
         CheckOutput(
             "general-axis singular suppression", Evaluate(force, coordinates),
-            0.0, std::vector<double3>(NUM_ATOMS, make_double3(0.0, 0.0, 0.0)));
+            0.0, std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0)));
       }
 
       for (const Case &test : translated) {
@@ -1912,9 +1912,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialSingularNeighborhood",
         else
           force.addSphere(atom, origin, 2.0, offset, mode);
 
-        std::vector<float4> coordinates(NUM_ATOMS,
-                                        make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-        std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+        std::vector<Float4> coordinates(NUM_ATOMS,
+                                        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+        std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
         double energy = 0.0;
 
         if (!test.suppressed) {
@@ -1923,7 +1923,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialSingularNeighborhood",
           const long double deviation = q - static_cast<long double>(offset);
           energy = static_cast<double>(deviation * deviation);
           expected[0] =
-              make_double3(static_cast<double>(-2.0L * deviation * x / q),
+              MakeDouble3(static_cast<double>(-2.0L * deviation * x / q),
                            static_cast<double>(-2.0L * deviation * y / q), 0.0);
         }
 
@@ -1956,12 +1956,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialSingularNeighborhood",
         else
           force.addSphere(atom, ORIGIN, 2.0, offset, mode);
 
-        std::vector<float4> coordinates(NUM_ATOMS,
-                                        make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+        std::vector<Float4> coordinates(NUM_ATOMS,
+                                        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
         coordinates[0] =
-            make_float4(radial, 0.0f, cylinder ? 5.0f : 0.0f, 0.0f);
+            MakeFloat4(radial, 0.0f, cylinder ? 5.0f : 0.0f, 0.0f);
 
-        std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+        std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
         const bool suppressed = radial == rounded;
         const double deviation = static_cast<double>(radial) - offset;
         expected[0].x = suppressed ? 0.0 : -2.0 * deviation;
@@ -1972,7 +1972,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialSingularNeighborhood",
                                            rounding * std::abs(expected[0].x);
 
         CheckOutput(
-            "native float4 threshold bracket", Evaluate(force, coordinates),
+            "native Float4 threshold bracket", Evaluate(force, coordinates),
             suppressed ? 0.0 : deviation * deviation, expected,
             suppressed ? 0.0 : 1.0e-12 + rounding * deviation * deviation,
             tolerance);
@@ -2029,11 +2029,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialTypedInputsAndValidation",
     CHECK(weak.expired());
     REQUIRE(force.getNumTerms() == 2);
 
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     coordinates[0].x = 3.0f;
 
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     expected[0].x = -4.0;
 
     const Output previous = Evaluate(force, coordinates);
@@ -2139,12 +2139,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedMatchesCharmm", "[mmfp]", float,
   force.addCylinder(atom, ORIGIN, {0.0, 0.0, 1.0}, 1.0, 1.0, A::SYMMETRIC);
   force.addSphere(atom, ORIGIN, 1.0, 1.0, A::SYMMETRIC);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-  coordinates[0] = make_float4(3.0f, 2.0f, 1.0f, 0.0f);
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+  coordinates[0] = MakeFloat4(3.0f, 2.0f, 1.0f, 0.0f);
 
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
-  expected[0] = make_double3(-6.3661659799, -2.9107773199, -0.7327387581);
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
+  expected[0] = MakeDouble3(-6.3661659799, -2.9107773199, -0.7327387581);
 
   const double tolerance =
       1.0e-10 + 0.5 * INV_FORCE_SCALE_TEST + 5.0e-14 +
@@ -2179,11 +2179,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedAtomwiseLifecycle", "[mmfp]",
   allThree.set(1);
   allThree.set(2);
 
-  const std::vector<double3> zero(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+  const std::vector<Double3> zero(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
   const std::array<std::array<int, 6>, 3> orders = {
       {{0, 1, 2, 0, 1, 2}, {2, 1, 0, 2, 1, 0}, {0, 0, 1, 1, 2, 2}}};
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   for (int i = 0; i < 3; i++)
     coordinates[i].x = 3.0f;
 
@@ -2262,8 +2262,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedInsertionOrder", "[mmfp]",
   const AtomReference atom(psf, 0);
   const std::array<std::array<int, 3>, 6> orders = {
       {{0, 1, 2}, {1, 0, 2}, {0, 2, 1}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}};
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 3.0f;
 
   for (std::size_t i = 0; i < orders.size(); i++) {
@@ -2278,7 +2278,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedInsertionOrder", "[mmfp]",
         force.addSphere(atom, ORIGIN, 1.0, 2.0, A::SYMMETRIC);
     }
 
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     expected[0].x = (i < 2) ? -1.0 : 0.0;
     // JEG261014: CHARMM sums terms in insertion order; cancellation can discard
     // a small contribution. Preserve that order before conversion to CT.
@@ -2298,8 +2298,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedDynamicsStress", "[mmfp]",
   G force(MakePsf(count));
   AtomSelection all(count, AtomSelection::InitialValue::ALL);
   force.initialize(count, BOX_DIMS);
-  const std::vector<float4> coordinates(count,
-                                        make_float4(3.0f, 0.0f, 0.0f, 0.0f));
+  const std::vector<Float4> coordinates(count,
+                                        MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f));
 
   // JEG261014: 303 terms and 777 atoms exercise multiple commit blocks and a
   // partial final block. Each atom contributes energy 1 and force (-2, 0, 0)
@@ -2314,18 +2314,18 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedDynamicsStress", "[mmfp]",
       CheckOutput(
           "all atoms in every mixed term", Evaluate(force, coordinates),
           terms * static_cast<double>(count),
-          std::vector<double3>(count, make_double3(-2.0 * terms, 0.0, 0.0)));
+          std::vector<Double3>(count, MakeDouble3(-2.0 * terms, 0.0, 0.0)));
     }
   }
 
   force.reset();
   CHECK(force.getNumTerms() == 0);
   CheckOutput("reset large mixed tables", Evaluate(force, coordinates), 0.0,
-              std::vector<double3>(count, make_double3(0.0, 0.0, 0.0)));
+              std::vector<Double3>(count, MakeDouble3(0.0, 0.0, 0.0)));
   force.addSphere(all, ORIGIN, 2.0, 2.0, A::SYMMETRIC);
   CheckOutput("reuse large mixed allocation", Evaluate(force, coordinates),
               static_cast<double>(count),
-              std::vector<double3>(count, make_double3(-2.0, 0.0, 0.0)));
+              std::vector<Double3>(count, MakeDouble3(-2.0, 0.0, 0.0)));
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceRadialTransactionalEvaluation",
@@ -2340,8 +2340,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialTransactionalEvaluation",
       INFO("cylinder=" << cylinder << ", calcEnergy=" << calcEnergy);
       G force(psf);
       force.addPlane(atom, ORIGIN, X_DIRECTION, 2.0, 2.0, A::SYMMETRIC);
-      std::vector<float4> coordinates(NUM_ATOMS,
-                                      make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+      std::vector<Float4> coordinates(NUM_ATOMS,
+                                      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
       coordinates[0].x = 3.0f;
 
       const Output previous = Evaluate(force, coordinates);
@@ -2351,7 +2351,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRadialTransactionalEvaluation",
       } else
         force.addSphere(atom, {1.0e308, 0.0, 0.0}, 2.0, 2.0, A::SYMMETRIC);
 
-      CudaContainer<float4> xyzq(coordinates);
+      CudaContainer<Float4> xyzq(coordinates);
 
       apo_test::CheckApoCharmmError(
           [&](void) -> void {
@@ -2404,7 +2404,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmMatchesCharmm", "[mmfp][rcm]",
   // and distributes -grad_R(E) by the signed mass fractions m_i / sum(m_i).
   // These checks cover mass signs, geometry, selection order, and boundary
   // crossings. Unselected atoms receive no force. All coordinates are exactly
-  // representable as float4, so input quantization adds no error.
+  // representable as Float4, so input quantization adds no error.
   const std::vector<Case> cases = {
       {"RCM with one atom",
        0,
@@ -2642,13 +2642,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmMatchesCharmm", "[mmfp][rcm]",
     } else
       force.addSphere(selection, test.origin, 2.0, 2.0, A::SYMMETRIC, S::RCM);
 
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     for (int i = 0; i < selected; i++) {
       for (const double value : test.positions[i])
         REQUIRE(static_cast<double>(static_cast<float>(value)) == value);
       coordinates[i] =
-          make_float4(static_cast<float>(test.positions[i][0]),
+          MakeFloat4(static_cast<float>(test.positions[i][0]),
                       static_cast<float>(test.positions[i][1]),
                       static_cast<float>(test.positions[i][2]), 0.0f);
     }
@@ -2771,12 +2771,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmActivationAndSingleAtom",
           collective.setMasses(masses);
           add(collective, pair, S::RCM);
 
-          std::vector<float4> coordinates(NUM_ATOMS,
-                                          make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+          std::vector<Float4> coordinates(NUM_ATOMS,
+                                          MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
           coordinates[0].x = static_cast<float>(x);
           coordinates[1].x = static_cast<float>(x);
 
-          std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+          std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
           expected[0].x = physicalForce;
 
           CheckOutput("one-atom atomwise control",
@@ -2837,10 +2837,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmBoundaryRotations", "[mmfp][rcm]",
       first[axis] = static_cast<float>(-BOX_DIMS[axis] * 0.5);
       second[axis] = first[axis] - 1.0f;
 
-      std::vector<float4> coordinates(NUM_ATOMS,
-                                      make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-      coordinates[0] = make_float4(first[0], first[1], first[2], 0.0f);
-      coordinates[1] = make_float4(second[0], second[1], second[2], 0.0f);
+      std::vector<Float4> coordinates(NUM_ATOMS,
+                                      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+      coordinates[0] = MakeFloat4(first[0], first[1], first[2], 0.0f);
+      coordinates[1] = MakeFloat4(second[0], second[1], second[2], 0.0f);
 
       const double separation = BOX_DIMS[axis] - 0.5;
       const double deviation =
@@ -2850,9 +2850,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmBoundaryRotations", "[mmfp][rcm]",
       std::array<double, 3> component = ORIGIN;
       component[axis] = memberForce;
 
-      std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+      std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
       expected[0] = expected[1] =
-          make_double3(component[0], component[1], component[2]);
+          MakeDouble3(component[0], component[1], component[2]);
 
       CheckOutput("raw center-reference separation",
                   Evaluate(force, coordinates), deviation * deviation,
@@ -2873,15 +2873,15 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmBoundaryRotations", "[mmfp][rcm]",
         positive[axis] = static_cast<float>(BOX_DIMS[axis] * 0.5 - 0.5);
     }
 
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-    coordinates[0] = make_float4(positive[0], positive[1], positive[2], 0.0f);
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+    coordinates[0] = MakeFloat4(positive[0], positive[1], positive[2], 0.0f);
     coordinates[1] =
-        make_float4(-positive[0], -positive[1], -positive[2], 0.0f);
+        MakeFloat4(-positive[0], -positive[1], -positive[2], 0.0f);
 
     CheckOutput("raw center of a boundary-crossing group is zero",
                 Evaluate(force, coordinates), 0.0,
-                std::vector<double3>(NUM_ATOMS, make_double3(0.0, 0.0, 0.0)));
+                std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0)));
   }
 }
 
@@ -2898,7 +2898,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmNearZeroMassRepresentation",
   };
 
   // JEG261019: These small positive and negative selected totals are valid.
-  // Cancellation amplifies changes in the mass moments, so float4 rounding of
+  // Cancellation amplifies changes in the mass moments, so Float4 rounding of
   // the decimal coordinates changes the center appreciably. Check the original
   // double coordinates and the coordinates stored by the native API separately.
   const std::array<Case, 2> cases = {
@@ -2953,12 +2953,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmNearZeroMassRepresentation",
     G force(psf);
     force.addPlane(pair, ORIGIN, X_DIRECTION, 2.0, 0.0, A::SYMMETRIC, S::RCM);
 
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     coordinates[0].x = 1.0f;
     coordinates[1].x = storedX;
 
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
     expected[0].x = represented[1];
     expected[1].x = represented[2];
 
@@ -2968,7 +2968,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmNearZeroMassRepresentation",
         64.0 * std::numeric_limits<double>::epsilon() * magnitude +
         0.5 * INV_FORCE_SCALE_TEST;
 
-    CheckOutput("actual float4 near-cancellation input",
+    CheckOutput("actual Float4 near-cancellation input",
                 Evaluate(force, coordinates), represented[0], expected,
                 64.0 * std::numeric_limits<double>::epsilon() * represented[0],
                 forceTolerance);
@@ -3024,11 +3024,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmExtremeMasses", "[mmfp][rcm]",
     pair.set(0);
     pair.set(1);
 
-    std::vector<float4> coordinates(NUM_ATOMS,
-                                    make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Float4> coordinates(NUM_ATOMS,
+                                    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
     coordinates[0].x = coordinates[1].x = 1.0f;
 
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
 
     G force(psf);
     force.addPlane(pair, ORIGIN, X_DIRECTION, 0.0, 0.0, A::SYMMETRIC, S::RCM);
@@ -3078,14 +3078,14 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmOwnedInputs", "[mmfp][rcm]",
   }
   force.initialize(2, BOX_DIMS);
 
-  const std::vector<float4> coordinates = {make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-                                           make_float4(4.0f, 0.0f, 0.0f, 0.0f)};
+  const std::vector<Float4> coordinates = {MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+                                           MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f)};
 
   // JEG261020: Copied masses (1,3) at x=(2,4) give R=3.5. With K=2 and D=0,
   // E=R^2 and physical force -2R splits into (-1.75,-5.25).
   CheckOutput("PSF and selection snapshots", Evaluate(force, coordinates),
               12.25,
-              {make_double3(-1.75, 0.0, 0.0), make_double3(-5.25, 0.0, 0.0)});
+              {MakeDouble3(-1.75, 0.0, 0.0), MakeDouble3(-5.25, 0.0, 0.0)});
 
   {
     std::vector<double> replacement = {3.0, 1.0};
@@ -3096,12 +3096,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmOwnedInputs", "[mmfp][rcm]",
   CHECK(force.getMasses() == std::vector<double>{3.0, 1.0});
   CheckOutput("replacement owns caller data", Evaluate(force, coordinates),
               6.25,
-              {make_double3(-3.75, 0.0, 0.0), make_double3(-1.25, 0.0, 0.0)});
+              {MakeDouble3(-3.75, 0.0, 0.0), MakeDouble3(-1.25, 0.0, 0.0)});
 
   // JEG261020: Borrowing the active host vector as input must also be safe.
   force.setMasses(force.getMasses());
   CheckOutput("self replacement", Evaluate(force, coordinates), 6.25,
-              {make_double3(-3.75, 0.0, 0.0), make_double3(-1.25, 0.0, 0.0)});
+              {MakeDouble3(-3.75, 0.0, 0.0), MakeDouble3(-1.25, 0.0, 0.0)});
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceMassReplacementTiming",
@@ -3125,9 +3125,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMassReplacementTiming",
     const auto streamOwner = force.getStream();
     const std::vector<double> replacement = {1.0, 3.0};
     const AtomSelection selected(2, AtomSelection::InitialValue::ALL);
-    const std::vector<float4> coordinates = {
-        make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-        make_float4(4.0f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+        MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f)};
 
     if (stage == 0)
       force.setMasses(replacement);
@@ -3144,7 +3144,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMassReplacementTiming",
       force.setMasses(replacement);
 
     if (stage == 3) {
-      CudaContainer<float4> xyzq(coordinates);
+      CudaContainer<Float4> xyzq(coordinates);
 
       force.clear();
       force.calcForce(xyzq.getDeviceArray().data(), true, false);
@@ -3153,12 +3153,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMassReplacementTiming",
       force.setMasses(replacement);
       CheckOutput("replacement preserves completed output", ReadOutput(force),
                   9.0,
-                  {make_double3(-3.0, 0.0, 0.0), make_double3(-3.0, 0.0, 0.0)});
+                  {MakeDouble3(-3.0, 0.0, 0.0), MakeDouble3(-3.0, 0.0, 0.0)});
     }
 
     CheckOutput("replacement used on next calculation",
                 Evaluate(force, coordinates), 12.25,
-                {make_double3(-1.75, 0.0, 0.0), make_double3(-5.25, 0.0, 0.0)});
+                {MakeDouble3(-1.75, 0.0, 0.0), MakeDouble3(-5.25, 0.0, 0.0)});
     CHECK(force.getMasses() == replacement);
     CHECK(force.getNumTerms() == 1);
     CHECK(force.getForce() == outputOwner);
@@ -3178,9 +3178,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceAtomwiseIgnoresActiveMasses",
   force.addPlane(selected, ORIGIN, X_DIRECTION, 2.0, 0.0, A::SYMMETRIC);
   force.initialize(3, BOX_DIMS);
 
-  const std::vector<float4> coordinates = {make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-                                           make_float4(4.0f, 0.0f, 0.0f, 0.0f),
-                                           make_float4(6.0f, 0.0f, 0.0f, 0.0f)};
+  const std::vector<Float4> coordinates = {MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+                                           MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f),
+                                           MakeFloat4(6.0f, 0.0f, 0.0f, 0.0f)};
 
   // JEG261020: API rule: atomwise terms impose no selected-total-mass
   // condition.
@@ -3190,8 +3190,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceAtomwiseIgnoresActiveMasses",
     CHECK(force.getMasses() == masses);
     CheckOutput("atomwise mass independence", Evaluate(force, coordinates),
                 56.0,
-                {make_double3(-4.0, 0.0, 0.0), make_double3(-8.0, 0.0, 0.0),
-                 make_double3(-12.0, 0.0, 0.0)});
+                {MakeDouble3(-4.0, 0.0, 0.0), MakeDouble3(-8.0, 0.0, 0.0),
+                 MakeDouble3(-12.0, 0.0, 0.0)});
   }
 }
 
@@ -3239,13 +3239,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMassReplacementTransaction",
                  A::SYMMETRIC);
   force.initialize(4, BOX_DIMS);
 
-  const std::vector<float4> coordinates = {
-      make_float4(2.0f, 0.0f, 0.0f, 0.0f), make_float4(4.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(6.0f, 0.0f, 0.0f, 0.0f), make_float4(8.0f, 0.0f, 0.0f, 0.0f)};
+  const std::vector<Float4> coordinates = {
+      MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(6.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(8.0f, 0.0f, 0.0f, 0.0f)};
   const std::vector<double> original = force.getMasses();
-  const std::vector<double3> expected = {
-      make_double3(-1.75, 0.0, 0.0), make_double3(-5.25, 0.0, 0.0),
-      make_double3(-7.0, 0.0, 0.0), make_double3(-23.0, 0.0, 0.0)};
+  const std::vector<Double3> expected = {
+      MakeDouble3(-1.75, 0.0, 0.0), MakeDouble3(-5.25, 0.0, 0.0),
+      MakeDouble3(-7.0, 0.0, 0.0), MakeDouble3(-23.0, 0.0, 0.0)};
 
   CheckOutput("transaction baseline", Evaluate(force, coordinates), 125.25,
               expected);
@@ -3277,8 +3277,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMassReplacementTransaction",
   force.setMasses({3.0, 1.0, 3.0, 1.0});
   CheckOutput("valid replacement after failures", Evaluate(force, coordinates),
               112.5,
-              {make_double3(-3.75, 0.0, 0.0), make_double3(-1.25, 0.0, 0.0),
-               make_double3(-9.75, 0.0, 0.0), make_double3(-19.25, 0.0, 0.0)});
+              {MakeDouble3(-3.75, 0.0, 0.0), MakeDouble3(-1.25, 0.0, 0.0),
+               MakeDouble3(-9.75, 0.0, 0.0), MakeDouble3(-19.25, 0.0, 0.0)});
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceMassValidationCoverage",
@@ -3315,10 +3315,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMassValidationCoverage",
                   S::RCM);
   force.initialize(3, BOX_DIMS);
 
-  const std::vector<float4> coordinates(3, make_float4(2.0f, 0.0f, 0.0f, 0.0f));
-  const std::vector<double3> expected = {make_double3(-4.0, 0.0, 0.0),
-                                         make_double3(0.0, 0.0, 0.0),
-                                         make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Float4> coordinates(3, MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f));
+  const std::vector<Double3> expected = {MakeDouble3(-4.0, 0.0, 0.0),
+                                         MakeDouble3(0.0, 0.0, 0.0),
+                                         MakeDouble3(0.0, 0.0, 0.0)};
 
   CheckOutput("zero-K term baseline", Evaluate(force, coordinates), 4.0,
               expected);
@@ -3367,9 +3367,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmArithmeticEnvelope",
   force.addPlane(selected, ORIGIN, X_DIRECTION, 3.0, 1.0, A::SYMMETRIC, S::RCM);
   force.initialize(3, BOX_DIMS);
 
-  const std::vector<float4> coordinates(3, make_float4(3.0f, 0.0f, 0.0f, 0.0f));
+  const std::vector<Float4> coordinates(3, MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f));
   const std::vector<double> original = force.getMasses();
-  const std::vector<double3> expected(3, make_double3(-2.0, 0.0, 0.0));
+  const std::vector<Double3> expected(3, MakeDouble3(-2.0, 0.0, 0.0));
 
   CheckOutput("arithmetic-envelope baseline", Evaluate(force, coordinates), 6.0,
               expected);
@@ -3398,8 +3398,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmArithmeticEnvelope",
   // x=4.
   force.setMasses({1.0e308, 0.0, 0.0});
 
-  CudaContainer<float4> overflowCoordinates(
-      std::vector<float4>(3, make_float4(4.0f, 0.0f, 0.0f, 0.0f)));
+  CudaContainer<Float4> overflowCoordinates(
+      std::vector<Float4>(3, MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f)));
   for (const bool calcEnergy : {true, false}) {
     apo_test::CheckApoCharmmError(
         [&] {
@@ -3413,11 +3413,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmArithmeticEnvelope",
   }
 
   CheckOutput("successful evaluation after weighted-moment rejection",
-              Evaluate(force, std::vector<float4>(
-                                  3, make_float4(0.5f, 0.0f, 0.0f, 0.0f))),
+              Evaluate(force, std::vector<Float4>(
+                                  3, MakeFloat4(0.5f, 0.0f, 0.0f, 0.0f))),
               0.375,
-              {make_double3(1.5, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-               make_double3(0.0, 0.0, 0.0)});
+              {MakeDouble3(1.5, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+               MakeDouble3(0.0, 0.0, 0.0)});
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceRcmTypedInputsAndFailedAddition",
@@ -3463,11 +3463,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmTypedInputsAndFailedAddition",
     CHECK(weak.expired());
     force.initialize(4, BOX_DIMS);
 
-    const std::vector<float4> coordinates(4,
-                                          make_float4(3.0f, 0.0f, 0.0f, 0.0f));
-    const std::vector<double3> expected = {
-        make_double3(-4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0),
-        make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Float4> coordinates(4,
+                                          MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f));
+    const std::vector<Double3> expected = {
+        MakeDouble3(-4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0),
+        MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)};
 
     CheckOutput("two owned one-atom RCM terms", Evaluate(force, coordinates),
                 2.0, expected);
@@ -3560,24 +3560,24 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedRcmLifecycle", "[mmfp][rcm]",
   force.addSphere(third, ORIGIN, 2.0, 0.0, A::SYMMETRIC, S::RCM);
   force.initialize(3, BOX_DIMS);
 
-  const std::vector<float4> coordinates = {make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-                                           make_float4(4.0f, 0.0f, 0.0f, 0.0f),
-                                           make_float4(6.0f, 0.0f, 0.0f, 0.0f)};
+  const std::vector<Float4> coordinates = {MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+                                           MakeFloat4(4.0f, 0.0f, 0.0f, 0.0f),
+                                           MakeFloat4(6.0f, 0.0f, 0.0f, 0.0f)};
   // JEG261020: Each term contributes independently. On shared atoms, add the
   // atomwise force and the mass-weighted shares from every RCM term. All three
   // RCM geometries use the force object's single active mass vector.
   const Output original = Evaluate(force, coordinates, true, true);
   CheckOutput("mixed overlapping RCM selections", original, 52.5,
-              {make_double3(-9.75, 0.0, 0.0), make_double3(-12.0, 0.0, 0.0),
-               make_double3(-6.25, 0.0, 0.0)});
+              {MakeDouble3(-9.75, 0.0, 0.0), MakeDouble3(-12.0, 0.0, 0.0),
+               MakeDouble3(-6.25, 0.0, 0.0)});
   CheckVirial("mixed overlapping RCM selections", original.virial, {});
 
   const std::vector<double> custom = {3.0, 1.0, 1.0};
   force.setMasses(custom);
 
-  const std::vector<double3> changed = {make_double3(-12.25, 0.0, 0.0),
-                                        make_double3(-6.25, 0.0, 0.0),
-                                        make_double3(-6.5, 0.0, 0.0)};
+  const std::vector<Double3> changed = {MakeDouble3(-12.25, 0.0, 0.0),
+                                        MakeDouble3(-6.25, 0.0, 0.0),
+                                        MakeDouble3(-6.5, 0.0, 0.0)};
 
   const Output preserved = ReadOutput(force);
   CheckOutput("mass replacement preserves previous output", preserved,
@@ -3594,7 +3594,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedRcmLifecycle", "[mmfp][rcm]",
   CHECK(force.getNumTerms() == 4);
   CHECK(force.getMasses() == custom);
 
-  const std::vector<double3> zero(3, make_double3(0.0, 0.0, 0.0));
+  const std::vector<Double3> zero(3, MakeDouble3(0.0, 0.0, 0.0));
 
   const Output cleared = ReadOutput(force);
   CheckOutput("clear changes only output", cleared, 0.0, zero);
@@ -3627,8 +3627,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceMixedRcmLifecycle", "[mmfp][rcm]",
   force.addSphere(first, ORIGIN, 2.0, 0.0, A::SYMMETRIC, S::RCM);
   CheckOutput("reset reuse retains custom masses", Evaluate(force, coordinates),
               6.25,
-              {make_double3(-3.75, 0.0, 0.0), make_double3(-1.25, 0.0, 0.0),
-               make_double3(0.0, 0.0, 0.0)});
+              {MakeDouble3(-3.75, 0.0, 0.0), MakeDouble3(-1.25, 0.0, 0.0),
+               MakeDouble3(0.0, 0.0, 0.0)});
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceRcmManagerMassReplacement",
@@ -3662,8 +3662,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmManagerMassReplacement",
 
   REQUIRE(fm->isInitialized());
 
-  ctx->setCoordinates(std::vector<double3>{make_double3(2.0, 0.0, 0.0),
-                                           make_double3(4.0, 4.0, 4.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(2.0, 0.0, 0.0),
+                                           MakeDouble3(4.0, 4.0, 4.0)});
   ctx->useHolonomicConstraints(false);
 
   const ManagerOutput baseline = EvaluateManager(ctx);
@@ -3675,14 +3675,14 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmManagerMassReplacement",
   force->addPlane(selected, ORIGIN, X_DIRECTION, 2.0, 0.0, A::SYMMETRIC,
                   S::RCM);
   CheckManagerDelta(baseline, EvaluateManager(ctx), 9.0,
-                    {make_double3(3.0, 0.0, 0.0), make_double3(3.0, 0.0, 0.0)});
+                    {MakeDouble3(3.0, 0.0, 0.0), MakeDouble3(3.0, 0.0, 0.0)});
 
   // JEG261020: API-only integration regression: no resubscription or manager
   // rebuild.
   force->setMasses({1.0, 3.0});
   CheckManagerDelta(
       baseline, EvaluateManager(ctx), 12.25,
-      {make_double3(1.75, 0.0, 0.0), make_double3(5.25, 0.0, 0.0)});
+      {MakeDouble3(1.75, 0.0, 0.0), MakeDouble3(5.25, 0.0, 0.0)});
   apo_test::CheckApoCharmmError(
       [&] { force->setMasses({1.0, -1.0}); },
       ApoCharmmErrorCode::InvalidArgument,
@@ -3690,7 +3690,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmManagerMassReplacement",
   CHECK(force->getMasses() == std::vector<double>{1.0, 3.0});
   CheckManagerDelta(
       baseline, EvaluateManager(ctx), 12.25,
-      {make_double3(1.75, 0.0, 0.0), make_double3(5.25, 0.0, 0.0)});
+      {MakeDouble3(1.75, 0.0, 0.0), MakeDouble3(5.25, 0.0, 0.0)});
   CHECK(force->getForce() == outputOwner);
   CHECK(force->getEnergyVirial() == energyOwner);
   CHECK(force->getStream() == streamOwner);
@@ -3698,12 +3698,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmManagerMassReplacement",
   force->reset();
   CHECK(force->getMasses() == std::vector<double>{1.0, 3.0});
   CheckManagerDelta(baseline, EvaluateManager(ctx), 0.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   force->addSphere(selected, ORIGIN, 2.0, 0.0, A::SYMMETRIC, S::RCM);
   CheckManagerDelta(
       baseline, EvaluateManager(ctx), 30.25,
-      {make_double3(1.75, 1.5, 1.5), make_double3(5.25, 4.5, 4.5)});
+      {MakeDouble3(1.75, 1.5, 1.5), MakeDouble3(5.25, 4.5, 4.5)});
 
   fm->unsubscribe(force);
 }
@@ -3729,10 +3729,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmDynamicCapacity", "[mmfp][rcm]",
                    S::RCM);
     force.initialize(count, BOX_DIMS);
 
-    const std::vector<float4> coordinates(count,
-                                          make_float4(3.0f, 0.0f, 0.0f, 0.0f));
+    const std::vector<Float4> coordinates(count,
+                                          MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f));
     const double share = -2.0 / static_cast<double>(count);
-    const std::vector<double3> expected(count, make_double3(share, 0.0, 0.0));
+    const std::vector<Double3> expected(count, MakeDouble3(share, 0.0, 0.0));
     const double tolerance =
         0.5 * INV_FORCE_SCALE_TEST + 1.0e-15 +
         ((std::is_same<TestType, float>::value)
@@ -3761,8 +3761,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmDynamicCapacity", "[mmfp][rcm]",
     G force(psf);
     force.initialize(2, BOX_DIMS);
 
-    const std::vector<float4> coordinates(2,
-                                          make_float4(3.0f, 0.0f, 0.0f, 0.0f));
+    const std::vector<Float4> coordinates(2,
+                                          MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f));
 
     constexpr int count = 1025;
     for (int term = 0; term < count; term++) {
@@ -3780,7 +3780,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmDynamicCapacity", "[mmfp][rcm]",
         CHECK(force.getNumTerms() == static_cast<std::size_t>(term + 1));
         CheckOutput(
             "dynamic RCM term growth", Evaluate(force, coordinates), number,
-            {make_double3(-number, 0.0, 0.0), make_double3(-number, 0.0, 0.0)});
+            {MakeDouble3(-number, 0.0, 0.0), MakeDouble3(-number, 0.0, 0.0)});
       }
     }
   }
@@ -3791,10 +3791,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceVirialCalculationControls",
   using G = GeoForce<TestType>;
   using A = typename G::Activation;
 
-  const std::vector<float4> original = {make_float4(3.0f, 2.0f, -1.0f, 0.0f)};
-  const std::vector<float4> changed = {make_float4(4.0f, -1.0f, 2.0f, 0.0f)};
+  const std::vector<Float4> original = {MakeFloat4(3.0f, 2.0f, -1.0f, 0.0f)};
+  const std::vector<Float4> changed = {MakeFloat4(4.0f, -1.0f, 2.0f, 0.0f)};
   const std::array<double, 9> zeroVirial{};
-  const std::vector<double3> zeroForce(1, make_double3(0.0, 0.0, 0.0));
+  const std::vector<Double3> zeroForce(1, MakeDouble3(0.0, 0.0, 0.0));
 
   for (const bool calcEnergy : {true, false}) {
     for (const bool calcVirial : {true, false}) {
@@ -3812,13 +3812,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceVirialCalculationControls",
       // request must leave the virial at zero. Only calcEnergy changes output.
       const Output seeded = Evaluate(force, original, true, true);
       CheckOutput("seeded output", seeded, 9.0,
-                  {make_double3(-4.0, -4.0, -6.0)});
+                  {MakeDouble3(-4.0, -4.0, -6.0)});
       CheckVirial("seeded output", seeded.virial, zeroVirial);
 
       const Output accumulated =
           Evaluate(force, changed, calcEnergy, calcVirial, false);
       CheckOutput("flags preserve force accumulation", accumulated,
-                  (calcEnergy) ? 74.0 : 9.0, {make_double3(-10.0, 4.0, -30.0)});
+                  (calcEnergy) ? 74.0 : 9.0, {MakeDouble3(-10.0, 4.0, -30.0)});
       CheckVirial("virial flag adds no virial", accumulated.virial, zeroVirial);
 
       force.reset();
@@ -3849,7 +3849,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceVirialCalculationControls",
 
       const Output fresh = Evaluate(force, changed, calcEnergy, calcVirial);
       CheckOutput("fresh flags preserve forces", fresh,
-                  (calcEnergy) ? 65.0 : 0.0, {make_double3(-6.0, 8.0, -24.0)});
+                  (calcEnergy) ? 65.0 : 0.0, {MakeDouble3(-6.0, 8.0, -24.0)});
       CheckVirial("fresh flags add no virial", fresh.virial, zeroVirial);
     }
   }
@@ -3861,8 +3861,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmVirialActivationControls",
   using A = typename G::Activation;
   using S = typename G::SelectionMode;
 
-  const std::vector<float4> coordinates = {make_float4(1.0f, 2.0f, 3.0f, 0.0f),
-                                           make_float4(3.0f, 4.0f, 5.0f, 0.0f)};
+  const std::vector<Float4> coordinates = {MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f),
+                                           MakeFloat4(3.0f, 4.0f, 5.0f, 0.0f)};
   const std::array<double, 3> origin = {-0.5, 3.5, 4.5};
   struct Mode {
     A activation;
@@ -3904,8 +3904,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceRcmVirialActivationControls",
         const double sign = mode.signs[offsetIndex];
         const Output observed = Evaluate(force, coordinates, true, true);
         CheckOutput("RCM activation", observed, sign * sign,
-                    {make_double3(-0.5 * sign, 0.0, 0.0),
-                     make_double3(-1.5 * sign, 0.0, 0.0)});
+                    {MakeDouble3(-0.5 * sign, 0.0, 0.0),
+                     MakeDouble3(-1.5 * sign, 0.0, 0.0)});
         CheckVirial("RCM activation", observed.virial, {});
       }
     }
@@ -3925,15 +3925,15 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceVirialMultipleBlocks",
   force.addPlane(all, ORIGIN, {0.0, 1.0, 0.0}, 4.0, 1.0, A::SYMMETRIC);
   force.addPlane(all, ORIGIN, {0.0, 0.0, 1.0}, 6.0, -2.0, A::SYMMETRIC);
 
-  const std::vector<float4> coordinates(count,
-                                        make_float4(3.0f, 2.0f, -1.0f, 0.0f));
+  const std::vector<Float4> coordinates(count,
+                                        MakeFloat4(3.0f, 2.0f, -1.0f, 0.0f));
 
   const Output observed = Evaluate(force, coordinates, true, true);
 
   // JEG261020: Native size control: three 256-thread blocks, including a
   // one-atom tail.
   CheckOutput("multiple virial blocks", observed, 3078.0,
-              std::vector<double3>(count, make_double3(-2.0, -4.0, -6.0)));
+              std::vector<Double3>(count, MakeDouble3(-2.0, -4.0, -6.0)));
   CheckVirial("multiple virial blocks", observed.virial, {});
 }
 
@@ -3971,8 +3971,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerVirial", "[mmfp][virial]",
   }
 
   REQUIRE(fm->isInitialized());
-  ctx->setCoordinates(std::vector<double3>{make_double3(2.0, 1.0, -1.0),
-                                           make_double3(4.0, 4.0, 3.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(2.0, 1.0, -1.0),
+                                           MakeDouble3(4.0, 4.0, 3.0)});
   ctx->useHolonomicConstraints(false);
   const ManagerOutput baseline = EvaluateManager(ctx, true, true);
   CHECK(
@@ -3998,10 +3998,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerVirial", "[mmfp][virial]",
   ForceView view(rcm.get());
   CHECK(!view.contributesVirial());
 
-  const std::vector<double3> oldGradients = {make_double3(5.75, 1.625, 1.0),
-                                             make_double3(5.25, 4.875, 3.0)};
-  const std::vector<double3> newGradients = {make_double3(7.0, 2.5, 1.0),
-                                             make_double3(3.0, 2.5, 1.0)};
+  const std::vector<Double3> oldGradients = {MakeDouble3(5.75, 1.625, 1.0),
+                                             MakeDouble3(5.25, 4.875, 3.0)};
+  const std::vector<Double3> newGradients = {MakeDouble3(7.0, 2.5, 1.0),
+                                             MakeDouble3(3.0, 2.5, 1.0)};
 
   for (const bool calcEnergy : {false, true}) {
     for (const bool calcVirial : {false, true}) {
@@ -4060,13 +4060,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerVirial", "[mmfp][virial]",
       // must not convert them to double or reconstruct a virial from them.
       const Output atomwiseOutput = ReadOutput(*atomwise);
       CheckOutput("manager atomwise output", atomwiseOutput, 4.0,
-                  {make_double3(-4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                  {MakeDouble3(-4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
       CheckVirial("manager atomwise virial", atomwiseOutput.virial, {});
 
       const Output rcmOutput = ReadOutput(*rcm);
       CheckOutput(
           "manager RCM output", rcmOutput, calcEnergy ? 16.25 : 26.8125,
-          {make_double3(-3.0, -2.5, -1.0), make_double3(-3.0, -2.5, -1.0)});
+          {MakeDouble3(-3.0, -2.5, -1.0), MakeDouble3(-3.0, -2.5, -1.0)});
       CheckVirial("manager RCM virial", rcmOutput.virial, {});
     }
   }
@@ -4079,7 +4079,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerVirial", "[mmfp][virial]",
 
   const ManagerOutput afterRemoval = EvaluateManager(ctx, true, true);
   CheckManagerDelta(baseline, afterRemoval, 4.0,
-                    {make_double3(4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   CheckVirial("manager virial after RCM reset", afterRemoval.virial,
               baseline.virial, 1.0e-8);
@@ -4089,7 +4089,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerVirial", "[mmfp][virial]",
 
   const ManagerOutput unsubscribed = EvaluateManager(ctx, true, true);
   CheckManagerDelta(baseline, unsubscribed, 0.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
   CheckVirial("unsubscribed baseline", unsubscribed.virial, baseline.virial,
               1.0e-8);
 }
@@ -4099,7 +4099,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerVirial", "[mmfp][virial]",
 // physical force with CHARMM values. As in CHARMM, where GEO restraints stay
 // out of the internal virial, every phase must leave the virial at zero.
 // Empty reset phases use the separate zero-energy consistency check below.
-// Every coordinate in this table is exactly representable by float4. Further
+// Every coordinate in this table is exactly representable by Float4. Further
 // tests cover boundary resolution, direction acceptance, and native
 // coordinate/output representation limits.
 TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmNumericalBehavior",
@@ -5546,11 +5546,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmNumericalBehavior",
     auto psf = MakePsf();
     psf->getMasses() = masses;
 
-    std::vector<float4> coordinates;
+    std::vector<Float4> coordinates;
     for (const auto &position : positions) {
       for (const double value : position)
         REQUIRE(static_cast<double>(static_cast<float>(value)) == value);
-      coordinates.push_back(make_float4(static_cast<float>(position[0]),
+      coordinates.push_back(MakeFloat4(static_cast<float>(position[0]),
                                         static_cast<float>(position[1]),
                                         static_cast<float>(position[2]), 0.0f));
     }
@@ -5598,11 +5598,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmNumericalBehavior",
       INFO("energy reported by CHARMM=" << phase.energyReportedByCharmm);
 
       const auto observed = Evaluate(force, coordinates, true, true);
-      std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
+      std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
       double forceMagnitude = 0.0;
 
       for (std::size_t i = 0; i < phase.forces.size(); i++) {
-        expected[i] = make_double3(phase.forces[i][0], phase.forces[i][1],
+        expected[i] = MakeDouble3(phase.forces[i][0], phase.forces[i][1],
                                    phase.forces[i][2]);
         for (const double component : phase.forces[i])
           forceMagnitude = std::max(forceMagnitude, std::abs(component));
@@ -5656,11 +5656,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmTranslatedCoordinates",
 
   // JEG261027: CHARMM suppresses radial energy and force near the center or
   // axis and resumes the harmonic law outside that region. The plane probe
-  // approaches its activation boundary. float4 cannot preserve these decimal
+  // approaches its activation boundary. Float4 cannot preserve these decimal
   // positions. Translate the atom to zero and shift its double origin by the
   // same amount to preserve the displacement used for the CHARMM energy/force
   // comparison. These checks compare translated inputs; they do not
-  // demonstrate that float4 retains the original positions.
+  // demonstrate that Float4 retains the original positions.
   const std::vector<Case> cases = {
       {"OUTSIDE plane just inside the boundary",
        Shape::PLANE,
@@ -5726,10 +5726,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmTranslatedCoordinates",
     else
       force.addSphere(atom, translatedOrigin, 2.0, 2.0, test.activation);
 
-    const std::vector<float4> coordinates(NUM_ATOMS,
-                                          make_float4(0.0f, 0.0f, 0.0f, 0.0f));
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
-    expected[0] = make_double3(test.physicalForce[0], test.physicalForce[1],
+    const std::vector<Float4> coordinates(NUM_ATOMS,
+                                          MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
+    expected[0] = MakeDouble3(test.physicalForce[0], test.physicalForce[1],
                                test.physicalForce[2]);
     const double conversion = 0.5 * INV_FORCE_SCALE_TEST;
     const double forceTolerance = 1.0e-10 + conversion + 1.0e-13;
@@ -5741,7 +5741,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmTranslatedCoordinates",
                 forceTolerance);
     CheckVirial(test.id, observed.virial, {});
   }
-  // float4 rounds the two sphere boundary positions to the same value and
+  // Float4 rounds the two sphere boundary positions to the same value and
   // moves the first active cylinder radius below the suppression threshold.
   // Preserve this resolution limit explicitly instead of widening tolerances.
   CHECK(static_cast<float>(1.2500099999) == static_cast<float>(1.2500100000));
@@ -5791,8 +5791,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmDirectionCompatibility",
     auto psf = MakePsf();
     G force(psf);
     const AtomReference atom(psf, 0);
-    std::vector<float4> coordinates(NUM_ATOMS, make_float4(0, 0, 0, 0));
-    std::vector<double3> expected(NUM_ATOMS, make_double3(0, 0, 0));
+    std::vector<Float4> coordinates(NUM_ATOMS, MakeFloat4(0, 0, 0, 0));
+    std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0, 0, 0));
     if (test.cylinder) {
       force.addCylinder(atom, ORIGIN, test.direction, 2, 2, A::SYMMETRIC);
       coordinates[0].z = 3.0f;
@@ -5819,11 +5819,11 @@ TEST_CASE("GeometricRestraintForceNormalizesSubnormalDirections", "[mmfp]") {
   force.addPlane(atom, ORIGIN, {5e-324, 5e-324, 0.0}, 2.0, 0.0,
                  GeoForce<double>::Activation::SYMMETRIC);
 
-  std::vector<float4> coordinates(NUM_ATOMS,
-                                  make_float4(0.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<Float4> coordinates(NUM_ATOMS,
+                                  MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f));
   coordinates[0].x = 3.0f;
-  std::vector<double3> expected(NUM_ATOMS, make_double3(0.0, 0.0, 0.0));
-  expected[0] = make_double3(-3.0, -3.0, 0.0);
+  std::vector<Double3> expected(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0));
+  expected[0] = MakeDouble3(-3.0, -3.0, 0.0);
 
   CheckOutput("subnormal plane direction", Evaluate(force, coordinates), 4.5,
               expected, 1.0e-12, 1.0e-12 + 0.5 * INV_FORCE_SCALE_TEST);
@@ -5872,7 +5872,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCharmmInputValidation",
 
 // CHARMM forms an RCM center from the signed mass sum even when that sum
 // nearly cancels. GeometricRestraintForceRcmNearZeroMassRepresentation checks
-// decimal-coordinate results separately from GPU results at float4-rounded
+// decimal-coordinate results separately from GPU results at Float4-rounded
 // coordinates: near-cancellation can amplify rounding enough to reverse force.
 // CHARMM can also produce Fx=-1e7, outside the native signed 2^40-scaled output
 // range. GeometricRestraintForceCheckedNumericalLimits checks that both native
@@ -5888,7 +5888,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceEmptySelectionMutation",
   G force(psf);
   force.setMasses(std::vector<double>(NUM_ATOMS, 0.0));
   force.addSphere(AtomReference(psf, 0), ORIGIN, 2.0, 2.0, A::SYMMETRIC);
-  std::vector<float4> coordinates(NUM_ATOMS, make_float4(0, 0, 0, 0));
+  std::vector<Float4> coordinates(NUM_ATOMS, MakeFloat4(0, 0, 0, 0));
   coordinates[0].x = 3.0f;
   const auto previous = Evaluate(force, coordinates, true, true);
   const auto stream = force.getStream();
@@ -5955,8 +5955,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerResubscription",
   auto ctx = std::make_shared<CharmmContext>(psf, prm);
   auto fm = ctx->getForceManager();
   ctx->setBoxDimensions({30.0, 32.0, 34.0});
-  ctx->setCoordinates(std::vector<double3>{make_double3(2.0, 1.0, -1.0),
-                                           make_double3(4.0, 4.0, 3.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(2.0, 1.0, -1.0),
+                                           MakeDouble3(4.0, 4.0, 3.0)});
   ctx->useHolonomicConstraints(false);
   const ManagerOutput baseline = EvaluateManager(ctx, true, true);
   auto force = std::make_shared<G>(psf);
@@ -5967,8 +5967,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerResubscription",
   const auto streamOwner = force->getStream();
   const auto outputOwner = force->getForce();
   const auto energyOwner = force->getEnergyVirial();
-  const std::vector<double3> planeGradient = {make_double3(4.0, 0.0, 0.0),
-                                              make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> planeGradient = {MakeDouble3(4.0, 0.0, 0.0),
+                                              MakeDouble3(0.0, 0.0, 0.0)};
   const ManagerOutput subscribed = EvaluateManager(ctx, true, true);
   CheckManagerDelta(baseline, subscribed, 4.0, planeGradient);
 
@@ -6013,7 +6013,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerResubscription",
   fm->unsubscribe(force);
   const ManagerOutput removed = EvaluateManager(ctx, true, true);
   CheckManagerDelta(baseline, removed, 0.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
   CheckVirial("unsubscribe restores baseline", removed.virial, baseline.virial,
               1.0e-8);
   CHECK_NOTHROW(fm->setPeriodicBoundaryCondition(PBC::P21));
@@ -6035,10 +6035,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerResubscription",
   force->addPlane(AtomReference(psf, 1), ORIGIN, {0.0, 1.0, 0.0}, 2.0, 1.0,
                   A::SYMMETRIC);
   CheckManagerDelta(baseline, EvaluateManager(ctx), 9.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 6.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 6.0, 0.0)});
   fm->unsubscribe("mmfp_lifecycle");
   CheckManagerDelta(baseline, EvaluateManager(ctx), 0.0,
-                    {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceManagerBoxPropagation",
@@ -6078,8 +6078,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerBoxPropagation",
   CHECK(force->initializedAtomCount == 2);
   CHECK(force->initializedBox == firstBox);
 
-  ctx->setCoordinates(std::vector<double3>{make_double3(2.0, 1.0, -1.0),
-                                           make_double3(4.0, 4.0, 3.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(2.0, 1.0, -1.0),
+                                           MakeDouble3(4.0, 4.0, 3.0)});
   ctx->useHolonomicConstraints(false);
   const ManagerOutput firstRestrained = EvaluateManager(ctx, true, true);
   const Output firstNative = ReadOutput<TestType>(*force);
@@ -6099,12 +6099,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerBoxPropagation",
   fm->unsubscribe(force);
   const ManagerOutput secondBaseline = EvaluateManager(ctx, true, true);
   CheckManagerDelta(secondBaseline, secondRestrained, 4.0,
-                    {make_double3(4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
   ctx->setBoxDimensions(firstBox);
   CHECK(force->boxUpdateCalls == oldBoxUpdates + 1);
   const ManagerOutput firstBaseline = EvaluateManager(ctx, true, true);
   CheckManagerDelta(firstBaseline, firstRestrained, 4.0,
-                    {make_double3(4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceManagerAtomCountMismatch",
@@ -6168,8 +6168,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerOwnershipAndDestruction",
   auto ctx = std::make_shared<CharmmContext>(psf, prm);
   auto fm = ctx->getForceManager();
   ctx->setBoxDimensions({30.0, 32.0, 34.0});
-  ctx->setCoordinates(std::vector<double3>{make_double3(2.0, 1.0, -1.0),
-                                           make_double3(4.0, 4.0, 3.0)});
+  ctx->setCoordinates(std::vector<Double3>{MakeDouble3(2.0, 1.0, -1.0),
+                                           MakeDouble3(4.0, 4.0, 3.0)});
   ctx->useHolonomicConstraints(false);
   const ManagerOutput baseline = EvaluateManager(ctx);
   auto force = std::make_shared<G>(psf);
@@ -6182,7 +6182,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerOwnershipAndDestruction",
   fm->subscribe(force, "mmfp_owned", force->getStream(), force->getForce(),
                 force->getEnergyVirial());
   CheckManagerDelta(baseline, EvaluateManager(ctx), 4.0,
-                    {make_double3(4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                    {MakeDouble3(4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   SECTION("CallerReleasesFirstThenUnsubscribeByTag") {
     force.reset();
@@ -6192,11 +6192,11 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerOwnershipAndDestruction",
     CHECK(!weakEnergy.expired());
     CheckManagerDelta(
         baseline, EvaluateManager(ctx), 4.0,
-        {make_double3(4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+        {MakeDouble3(4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
     fm->unsubscribe("mmfp_owned");
     CheckManagerDelta(
         baseline, EvaluateManager(ctx), 0.0,
-        {make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+        {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
   }
   SECTION("CallerReleasesFirstThenManagerDestruction") {
     force.reset();
@@ -6212,12 +6212,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerOwnershipAndDestruction",
     REQUIRE(!weakStream.expired());
     REQUIRE(!weakOutput.expired());
     REQUIRE(!weakEnergy.expired());
-    const std::vector<float4> coordinates = {
-        make_float4(2.0f, 1.0f, -1.0f, 0.0f),
-        make_float4(4.0f, 4.0f, 3.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(2.0f, 1.0f, -1.0f, 0.0f),
+        MakeFloat4(4.0f, 4.0f, 3.0f, 0.0f)};
     CheckOutput("native force survives manager destruction",
                 Evaluate(*force, coordinates), 4.0,
-                {make_double3(-4.0, 0.0, 0.0), make_double3(0.0, 0.0, 0.0)});
+                {MakeDouble3(-4.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
     force.reset();
   }
   SECTION("OutputOwnersOutliveForceAndManager") {
@@ -6275,8 +6275,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCombinedNativeCapacity",
 
   G force(psf);
   force.initialize(count, BOX_DIMS);
-  const std::vector<float4> coordinates(count,
-                                        make_float4(3.0f, 4.0f, 12.0f, 0.0f));
+  const std::vector<Float4> coordinates(count,
+                                        MakeFloat4(3.0f, 4.0f, 12.0f, 0.0f));
 
   // One three-geometry group has energy 1 + 25 + 169 = 195 and
   // energetic gradient (2,0,0) + (6,8,0) + (6,8,24) = (14,16,24).
@@ -6298,12 +6298,12 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCombinedNativeCapacity",
       INFO("repeated six-term group: " << repeat);
       CHECK(force.getNumTerms() == static_cast<std::size_t>(6 * repeat));
       const double repetitions = static_cast<double>(repeat);
-      std::vector<double3> expected;
+      std::vector<Double3> expected;
       expected.reserve(count);
       for (int atom = 0; atom < count; atom++) {
         const double weight = ((atom < selectedCount) ? 1.0 : 0.0) +
                               ((atom > 0) ? 1.0 / 256.0 : 0.0);
-        expected.push_back(make_double3(-14.0 * repetitions * weight,
+        expected.push_back(MakeDouble3(-14.0 * repetitions * weight,
                                         -16.0 * repetitions * weight,
                                         -24.0 * repetitions * weight));
       }
@@ -6320,13 +6320,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceCombinedNativeCapacity",
   CHECK(force.getMasses() == std::vector<double>(count, 1.0));
   const Output empty = Evaluate(force, coordinates, true, true);
   CheckOutput("reset combined capacity tables", empty, 0.0,
-              std::vector<double3>(count, make_double3(0.0, 0.0, 0.0)));
+              std::vector<Double3>(count, MakeDouble3(0.0, 0.0, 0.0)));
   CheckVirial("reset combined capacity tables", empty.virial, {});
 
   force.addSphere(rcm, ORIGIN, 2.0, 0.0, A::SYMMETRIC, S::RCM);
-  std::vector<double3> reused(
-      count, make_double3(-6.0 / 256.0, -8.0 / 256.0, -24.0 / 256.0));
-  reused[0] = make_double3(0.0, 0.0, 0.0);
+  std::vector<Double3> reused(
+      count, MakeDouble3(-6.0 / 256.0, -8.0 / 256.0, -24.0 / 256.0));
+  reused[0] = MakeDouble3(0.0, 0.0, 0.0);
   const Output afterReuse = Evaluate(force, coordinates, true, true);
   CheckOutput("reuse combined capacity tables", afterReuse, 169.0, reused);
   CheckVirial("reuse combined capacity tables", afterReuse.virial, {});
@@ -6350,10 +6350,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceFiniteDifferenceGradients",
   AtomSelection selected(3);
   selected.set(0);
   selected.set(1);
-  const std::vector<float4> coordinates = {
-      make_float4(3.0f, 4.0f, 12.0f, 0.0f),
-      make_float4(5.0f, 6.0f, 14.0f, 0.0f),
-      make_float4(7.0f, 8.0f, 16.0f, 0.0f)};
+  const std::vector<Float4> coordinates = {
+      MakeFloat4(3.0f, 4.0f, 12.0f, 0.0f),
+      MakeFloat4(5.0f, 6.0f, 14.0f, 0.0f),
+      MakeFloat4(7.0f, 8.0f, 16.0f, 0.0f)};
   const std::array<double, 3> origin = {1.0, -2.0, 0.5};
   const std::array<double, 3> direction = {1.0, 2.0, 2.0};
   constexpr float step = 1.0f / 4096.0f;
@@ -6381,7 +6381,7 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceFiniteDifferenceGradients",
 
         // All selected points and centers are well away from activation
         // boundaries, the plane cusp, and radial suppression. Every branch is
-        // active. Both perturbations are exactly representable as float4,
+        // active. Both perturbations are exactly representable as Float4,
         // including perturbations of the unselected third atom.
         const Output central = Evaluate(force, coordinates);
         REQUIRE(std::isfinite(central.energy));
@@ -6393,8 +6393,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceFiniteDifferenceGradients",
           for (std::size_t component = 0; component < physicalForce.size();
                component++) {
             INFO("atom " << atom << ", component " << component);
-            std::vector<float4> plus = coordinates;
-            std::vector<float4> minus = coordinates;
+            std::vector<Float4> plus = coordinates;
+            std::vector<Float4> minus = coordinates;
             if (component == 0) {
               plus[atom].x += step;
               minus[atom].x -= step;

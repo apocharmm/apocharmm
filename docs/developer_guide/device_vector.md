@@ -105,7 +105,7 @@ Storage is one contiguous array of `capacity()` elements in device memory. The
 active range is the prefix `[0, size())`; the spare range
 `[size(), capacity())` has no defined contents. There is no additional shape,
 stride, padding, or host mirror imposed by `DeviceVector`. CUDA vector element
-types such as `float4` retain the layout defined by their CUDA type.
+types such as `Float4` retain the layout defined by their CUDA type.
 
 `size()` and `capacity()` are dimensionless element counts. `DeviceVector`
 does not assign physical meaning or AKMA units to an element. Units, component

@@ -11,11 +11,11 @@
 #pragma once
 
 #include "DeviceVector.h"
+#include "cuda_utils.h"
 
 #include <cstddef>
 #include <cuda_runtime.h>
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Owns explicity synchronized host and CUDA-device array mirrors.
@@ -49,11 +49,11 @@
  * compatible source allocation and creates the missing mirror.
  *
  * @tparam T Element representation copied byte-for-byte between host and
- * device memory. The library currently instantiates `int`, `int2`, `int3`,
- * `int4`, `unsigned int`, `float`, `float2`, `float3`, `float4`,
- * `long long int`, `longlong2`, `longlong3`, `longlong4`,
- * `unsigned long long int`, `std::size_t`, `double`, `double2`, `double3`,
- * and `double4`.
+ * device memory. The library currently instantiates `int`, `Int2`, `Int3`,
+ * `Int4`, `unsigned int`, `float`, `Float2`, `Float3`, `Float4`,
+ * `long long int`, `LongLong2`, `LongLong3`, `LongLong4`,
+ * `unsigned long long int`, `std::size_t`, `double`, `Double2`, `Double3`,
+ * and `Double4`.
  *
  * @note The container assigns no physical meaning or AKMA unit to `T`. Units
  * and component interpretation belong to the owning subsystem.
@@ -939,21 +939,21 @@ private:
 };
 
 template class CudaContainer<int>;
-template class CudaContainer<int2>;
-template class CudaContainer<int3>;
-template class CudaContainer<int4>;
+template class CudaContainer<Int2>;
+template class CudaContainer<Int3>;
+template class CudaContainer<Int4>;
 template class CudaContainer<unsigned int>;
 template class CudaContainer<float>;
-template class CudaContainer<float2>;
-template class CudaContainer<float3>;
-template class CudaContainer<float4>;
+template class CudaContainer<Float2>;
+template class CudaContainer<Float3>;
+template class CudaContainer<Float4>;
 template class CudaContainer<long long int>;
-template class CudaContainer<longlong2>;
-template class CudaContainer<longlong3>;
-template class CudaContainer<longlong4>;
+template class CudaContainer<LongLong2>;
+template class CudaContainer<LongLong3>;
+template class CudaContainer<LongLong4>;
 template class CudaContainer<unsigned long long int>;
 template class CudaContainer<std::size_t>;
 template class CudaContainer<double>;
-template class CudaContainer<double2>;
-template class CudaContainer<double3>;
-template class CudaContainer<double4>;
+template class CudaContainer<Double2>;
+template class CudaContainer<Double3>;
+template class CudaContainer<Double4>;

@@ -176,7 +176,7 @@ void GeometricRestraintForce<AT, CT>::setMasses(
     const std::vector<double> &masses) {
   this->validateMasses(masses);
 
-  const std::vector<int4> &types = m_TermTypes.getHostArray();
+  const std::vector<Int4> &types = m_TermTypes.getHostArray();
   const std::vector<std::size_t> &offsets = m_TermOffsets.getHostArray();
   const std::vector<int> &indices = m_AtomIndices.getHostArray();
   for (std::size_t i = 0; i < types.size(); i++) {
@@ -319,7 +319,7 @@ void GeometricRestraintForce<AT, CT>::clear(const bool calcEnergy,
 template <typename CT, typename CT3, int blockSize>
 __global__ static void BuildRcmPartialsKernel(
     CT3 *__restrict__ partials, int *__restrict__ error,
-    const float4 *__restrict__ xyzq, const int *__restrict__ atomIndices,
+    const Float4 *__restrict__ xyzq, const int *__restrict__ atomIndices,
     const double *__restrict__ masses,
     const std::size_t *__restrict__ chunkBegins,
     const std::size_t *__restrict__ chunkEnds, const std::size_t numChunks) {
@@ -334,7 +334,7 @@ __global__ static void BuildRcmPartialsKernel(
     const std::size_t member = chunkBegins[chunk] + threadIdx.x;
     if (member < chunkEnds[chunk]) {
       const int atom = atomIndices[member];
-      const float4 position = xyzq[atom];
+      const Float4 position = xyzq[atom];
       const CT mass = static_cast<CT>(masses[atom]);
       weighted[0] = mass * static_cast<CT>(position.x);
       weighted[1] = mass * static_cast<CT>(position.y);
@@ -362,7 +362,7 @@ __global__ static void BuildRcmPartialsKernel(
 template <typename AT, typename CT, typename CT3, bool calcEnergy>
 __device__ static void
 EvaluateGeometricPoint(CT3 &gradient, double &energy, int *error,
-                       const CT3 position, const int4 types, const CT3 origin,
+                       const CT3 position, const Int4 types, const CT3 origin,
                        const CT3 normal, const CT offset,
                        const CT forceConstant) {
   constexpr CT ZERO = static_cast<CT>(0);
@@ -474,11 +474,11 @@ template <typename AT, typename CT, typename CT3, int blockSize,
           bool calcEnergy>
 __global__ static void EvaluateGeometricTermsKernel(
     CT3 *__restrict__ membershipGradients, double *__restrict__ termEnergies,
-    int *__restrict__ error, const float4 *__restrict__ xyzq,
+    int *__restrict__ error, const Float4 *__restrict__ xyzq,
     const int *__restrict__ atomIndices, const double *__restrict__ masses,
     const std::size_t *__restrict__ termOffsets,
-    const int4 *__restrict__ termTypes, const double3 *__restrict__ origins,
-    const double3 *__restrict__ directions, const double *__restrict__ offsets,
+    const Int4 *__restrict__ termTypes, const Double3 *__restrict__ origins,
+    const Double3 *__restrict__ directions, const double *__restrict__ offsets,
     const double *__restrict__ forceConstants,
     const double *__restrict__ selectedMassTotals,
     const std::size_t *__restrict__ rcmChunkOffsets,
@@ -494,7 +494,7 @@ __global__ static void EvaluateGeometricTermsKernel(
   __shared__ CT3 centerGradient;
 
   for (std::size_t i = blockIdx.x; i < numTerms; i += gridDim.x) {
-    const int4 types = termTypes[i];
+    const Int4 types = termTypes[i];
     const bool rcm = types.z == static_cast<int>(GeoForce::SelectionMode::RCM);
     const bool supportedGeometry =
         (types.x == static_cast<int>(GeoForce::Geometry::PLANE)) ||
@@ -577,7 +577,7 @@ __global__ static void EvaluateGeometricTermsKernel(
         double energy = 0.0;
 
         if (supported) {
-          const float4 position = xyzq[atomIndices[j]];
+          const Float4 position = xyzq[atomIndices[j]];
 
           EvaluateGeometricPoint<AT, CT, CT3, calcEnergy>(
               gradient, energy, error,
@@ -605,7 +605,7 @@ __global__ static void EvaluateGeometricTermsKernel(
 
 template <typename AT, typename CT, typename CT3, bool calcEnergy>
 __global__ static void StageGeometricOutputKernel(
-    longlong3 *__restrict__ pendingForces, double *__restrict__ pendingEnergy,
+    LongLong3 *__restrict__ pendingForces, double *__restrict__ pendingEnergy,
     int *__restrict__ error, const std::size_t *__restrict__ atomMemberships,
     const CT3 *__restrict__ membershipGradients,
     const std::size_t *__restrict__ atomOffsets, const int numAtoms,
@@ -669,7 +669,7 @@ __global__ static void StageGeometricOutputKernel(
     }
 
     if (valid)
-      pendingForces[i] = make_longlong3(result[0], result[1], result[2]);
+      pendingForces[i] = MakeLongLong3(result[0], result[1], result[2]);
   }
 
   return;
@@ -678,7 +678,7 @@ __global__ static void StageGeometricOutputKernel(
 template <typename AT, bool calcEnergy>
 __global__ static void CommitGeometricOutputKernel(
     AT *__restrict__ forces, double *__restrict__ energy, const int forceStride,
-    const longlong3 *__restrict__ pendingForces, const int numAtoms,
+    const LongLong3 *__restrict__ pendingForces, const int numAtoms,
     const double *__restrict__ pendingEnergy) {
   if constexpr (calcEnergy) {
     if ((blockIdx.x == 0) && (threadIdx.x == 0))
@@ -689,7 +689,7 @@ __global__ static void CommitGeometricOutputKernel(
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = idx; i < numAtoms; i += stride) {
-    const longlong3 value = pendingForces[i];
+    const LongLong3 value = pendingForces[i];
     forces[forceStride * 0 + i] = value.x;
     forces[forceStride * 1 + i] = value.y;
     forces[forceStride * 2 + i] = value.z;
@@ -699,7 +699,7 @@ __global__ static void CommitGeometricOutputKernel(
 }
 
 template <typename AT, typename CT>
-void GeometricRestraintForce<AT, CT>::calcForce(const float4 *xyzq,
+void GeometricRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
                                                 const bool calcEnergy,
                                                 const bool calcVirial) {
   static_cast<void>(calcVirial);
@@ -888,7 +888,7 @@ void GeometricRestraintForce<AT, CT>::appendTerm(
                     "Invalid MMFP activation value; observed " +
                         std::to_string(static_cast<int>(activation)));
 
-  double3 normal = make_double3(0.0, 0.0, 0.0);
+  Double3 normal = MakeDouble3(0.0, 0.0, 0.0);
   if (geometry != Geometry::SPHERE) {
     const double norm = std::hypot(direction[0], direction[1], direction[2]);
     APOCHARMM_REQUIRE(std::isfinite(norm) && (norm > 0.0),
@@ -907,7 +907,7 @@ void GeometricRestraintForce<AT, CT>::appendTerm(
                               direction[2] / scale);
     }
 
-    normal = make_double3(direction[0] / scale / scaledNorm,
+    normal = MakeDouble3(direction[0] / scale / scaledNorm,
                           direction[1] / scale / scaledNorm,
                           direction[2] / scale / scaledNorm);
   }
@@ -935,20 +935,20 @@ void GeometricRestraintForce<AT, CT>::appendTerm(
   // install a term
   std::vector<int> indices = m_AtomIndices.getHostArray();
   std::vector<std::size_t> termOffsets = m_TermOffsets.getHostArray();
-  std::vector<int4> types = m_TermTypes.getHostArray();
-  std::vector<double3> origins = m_Origins.getHostArray();
-  std::vector<double3> directions = m_Directions.getHostArray();
+  std::vector<Int4> types = m_TermTypes.getHostArray();
+  std::vector<Double3> origins = m_Origins.getHostArray();
+  std::vector<Double3> directions = m_Directions.getHostArray();
   std::vector<double> offsets = m_Offsets.getHostArray();
   std::vector<double> forceConstants = m_ForceConstants.getHostArray();
   std::vector<double> selectedMassTotals = m_SelectedMassTotals.getHostArray();
 
   indices.insert(indices.end(), atomIndices.begin(), atomIndices.end());
   termOffsets.push_back(indices.size());
-  types.push_back(make_int4(static_cast<int>(geometry),
+  types.push_back(MakeInt4(static_cast<int>(geometry),
                             static_cast<int>(activation),
                             static_cast<int>(selectionMode),
                             static_cast<int>(PotentialType::HARMONIC)));
-  origins.push_back(make_double3(origin[0], origin[1], origin[2]));
+  origins.push_back(MakeDouble3(origin[0], origin[1], origin[2]));
   directions.push_back(normal);
   offsets.push_back(offset);
   forceConstants.push_back(forceConstant);

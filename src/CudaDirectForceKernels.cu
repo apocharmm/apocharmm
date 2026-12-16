@@ -31,16 +31,16 @@ __constant__ DirectSettings_t d_setup;
 
 #ifndef USE_TEXTURE_OBJECTS
 // VdW parameter texture reference
-texture<float2, 1, cudaReadModeElementType> vdwparam_texref;
+texture<Float2, 1, cudaReadModeElementType> vdwparam_texref;
 bool vdwparam_texref_bound = false;
-texture<float2, 1, cudaReadModeElementType> vdwparam14_texref;
+texture<Float2, 1, cudaReadModeElementType> vdwparam14_texref;
 bool vdwparam14_texref_bound = false;
 texture<float, 1, cudaReadModeElementType> blockParamTexRef;
 bool blockParamTexRefBound = false;
-texture<float2, 1, cudaReadModeElementType> *get_vdwparam_texref() {
+texture<Float2, 1, cudaReadModeElementType> *get_vdwparam_texref() {
   return &vdwparam_texref;
 }
-texture<float2, 1, cudaReadModeElementType> *get_vdwparam14_texref() {
+texture<Float2, 1, cudaReadModeElementType> *get_vdwparam14_texref() {
   return &vdwparam14_texref;
 }
 texture<float, 1, cudaReadModeElementType> *getBlockParamTexRef() {
@@ -63,7 +63,7 @@ const int tilesize = 32;
 //
 // Nonbonded virial
 //
-__global__ void calc_virial_kernel(const int ncoord, const float4* __restrict__
+__global__ void calc_virial_kernel(const int ncoord, const Float4* __restrict__
 xyzq,
                                    const int stride, DirectEnergyVirial_t*
 __restrict__ energy_virial,
@@ -79,7 +79,7 @@ __restrict__ energy_virial,
 
   double vir[9];
   if (i < ncoord) {
-    float4 xyzqi = xyzq[i];
+    Float4 xyzqi = xyzq[i];
     double x = (double)xyzqi.x;
     double y = (double)xyzqi.y;
     double z = (double)xyzqi.z;
@@ -641,7 +641,7 @@ template <typename AT, typename CT, int elec_model, bool calc_energy,
           bool calc_virial>
 __device__ void
 calc_ex14_force_device(const int pos, const xx14list_t *ex14list,
-                       const float4 *xyzq, const float fscale, const int stride,
+                       const Float4 *xyzq, const float fscale, const int stride,
                        AT *force, double &elec_pot,
                        Virial_t *__restrict__ virial) {
   int i = ex14list[pos].i;
@@ -651,8 +651,8 @@ calc_ex14_force_device(const int pos, const xx14list_t *ex14list,
   calc_box_shift<float>(ish, d_setup.boxx, d_setup.boxy, d_setup.boxz, shx, shy,
                         shz);
   // Load atom coordinates
-  float4 xyzqi = xyzq[i];
-  float4 xyzqj = xyzq[j];
+  Float4 xyzqi = xyzq[i];
+  Float4 xyzqj = xyzq[j];
   // Calculate distance
   CT dx = xyzqi.x - xyzqj.x + shx;
   CT dy = xyzqi.y - xyzqj.y + shy;
@@ -716,7 +716,7 @@ __device__ void calc_in14_force_device(
     const cudaTextureObject_t vdwParam14TexObj,
 #endif
     const int pos, const xx14list_t *in14list, const int *vdwtype,
-    const float *vdwparam14, const float4 *xyzq, const float fscale,
+    const float *vdwparam14, const Float4 *xyzq, const float fscale,
     const int stride, AT *force, double &vdw_pot, double &elec_pot,
     double &soft_f, Virial_t *__restrict__ virial) {
 
@@ -727,8 +727,8 @@ __device__ void calc_in14_force_device(
   calc_box_shift<float>(ish, d_setup.boxx, d_setup.boxy, d_setup.boxz, shx, shy,
                         shz);
   // Load atom coordinates
-  float4 xyzqi = xyzq[i];
-  float4 xyzqj = xyzq[j];
+  Float4 xyzqi = xyzq[i];
+  Float4 xyzqj = xyzq[j];
   // Calculate distance
   CT dx = xyzqi.x - xyzqj.x + shx;
   CT dy = xyzqi.y - xyzqj.y + shy;
@@ -749,9 +749,9 @@ __device__ void calc_in14_force_device(
 // c6 = __ldg(&vdwparam14[ivdw]);
 // c12 = __ldg(&vdwparam14[ivdw+1]);
 #ifdef USE_TEXTURE_OBJECTS
-    float2 c6c12 = tex1Dfetch<float2>(vdwParam14TexObj, ivdw);
+    Float2 c6c12 = tex1Dfetch<Float2>(vdwParam14TexObj, ivdw);
 #else
-    float2 c6c12 = tex1Dfetch(vdwparam14_texref, ivdw);
+    Float2 c6c12 = tex1Dfetch(vdwparam14_texref, ivdw);
 #endif
     c6 = c6c12.x;
     c12 = c6c12.y;
@@ -1093,7 +1093,7 @@ void calcForceKernelChoice(const int nblock_tot_in, const int nthread,
 #ifdef USE_TEXTURE_OBJECTS
                            cudaTextureObject_t &vdwParamTexObj,
 #endif
-                           const float4 *xyzq, const int stride, AT *force,
+                           const Float4 *xyzq, const int stride, AT *force,
                            Virial_t *virial, double *energy_vdw,
                            double *energy_elec, CudaBlock *cudaBlock,
                            AT *biflam, AT *biflam2) {
@@ -1103,7 +1103,7 @@ void calcForceKernelChoice(const int nblock_tot_in, const int nthread,
   }
 
   unsigned int nblock_tot = static_cast<unsigned int>(nblock_tot_in);
-  int3 max_nblock3 = get_max_nblock();
+  Int3 max_nblock3 = get_max_nblock();
   unsigned int max_nblock = max_nblock3.x;
   unsigned int base = 0;
 
@@ -1184,7 +1184,7 @@ void calcForce14KernelChoice(
 #ifdef USE_TEXTURE_OBJECTS
     cudaTextureObject_t &vdwParam14TexObj,
 #endif
-    const float4 *xyzq, const float fscale, const int stride, AT *force,
+    const Float4 *xyzq, const float fscale, const int stride, AT *force,
     Virial_t *virial, double *energy_vdw, double *energy_elec,
     double *energy_excl, CudaBlock *cudaBlock) {
 
@@ -1252,7 +1252,7 @@ void calcForce14KernelChoice(
 }
 
 /*
-void calcVirial(const int ncoord, const float4 *xyzq,
+void calcVirial(const int ncoord, const Float4 *xyzq,
                 DirectEnergyVirial_t* energy_virial,
                 const int stride, double *force,
                 cudaStream_t stream) {
@@ -1285,7 +1285,7 @@ template void calcForceKernelChoice<long long int, float>(
 #ifdef USE_TEXTURE_OBJECTS
     cudaTextureObject_t &vdwParamTexObj,
 #endif
-    const float4 *xyzq, const int stride, long long int *force,
+    const Float4 *xyzq, const int stride, long long int *force,
     Virial_t *virial, double *energy_vdw, double *energy_elec,
     CudaBlock *cudaBlock, long long int *biflam, long long int *biflam2);
 
@@ -1301,11 +1301,11 @@ template void calcForce14KernelChoice<long long int, float>(
 #ifdef USE_TEXTURE_OBJECTS
     cudaTextureObject_t &vdwParam14TexObj,
 #endif
-    const float4 *xyzq, const float fscale, const int stride,
+    const Float4 *xyzq, const float fscale, const int stride,
     long long int *force, Virial_t *virial, double *energy_vdw,
     double *energy_elec, double *energy_excl, CudaBlock *cudaBlock);
 
-// void calcVirial(const int ncoord, const float4 *xyzq,
+// void calcVirial(const int ncoord, const Float4 *xyzq,
 //		DirectEnergyVirial_t* energy_virial,
 //		const int stride, double* force,
 //		cudaStream_t stream);

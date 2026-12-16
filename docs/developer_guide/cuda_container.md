@@ -114,7 +114,7 @@ Each mirror is one contiguous array of active elements in index order
 `[0, size())`. The host mirror uses `std::vector<T>` storage and the device
 mirror uses [DeviceVector](@ref DeviceVector) storage. `CudaContainer` adds no
 multidimensional shape, stride, transposition, or component reordering. CUDA
-vector types such as `float4` retain the binary layout and `x`, `y`, `z`, `w`
+vector types such as `Float4` retain the binary layout and `x`, `y`, `z`, `w`
 component order defined by the CUDA type.
 
 `size()` and element indices are dimensionless counts. The container does not
@@ -209,11 +209,11 @@ count used by its kernel indexing. Values are printed as one scalar or in CUDA
 component order, and line order across threads is not guaranteed. The method
 does not transfer pending host changes before printing.
 
-The implementation provides library instantiations only for `int`, `int2`,
-`int3`, `int4`, `unsigned int`, `float`, `float2`, `float3`, `float4`,
-`long long int`, `longlong2`, `longlong3`, `longlong4`,
-`unsigned long long int`, `std::size_t`, `double`, `double2`, `double3`, and
-`double4`. It has no iterator interface, allocator customization, stored
+The implementation provides library instantiations only for `int`, `Int2`,
+`Int3`, `Int4`, `unsigned int`, `float`, `Float2`, `Float3`, `Float4`,
+`long long int`, `LongLong2`, `LongLong3`, `LongLong4`,
+`unsigned long long int`, `std::size_t`, `double`, `Double2`, `Double3`, and
+`Double4`. It has no iterator interface, allocator customization, stored
 stream, device tracking, automatic dirty-state tracking, or internal locking.
 Callers must serialize overlapping access whenever any operation can mutate a
 mirror or its contents.
