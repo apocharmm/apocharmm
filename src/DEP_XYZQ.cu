@@ -101,9 +101,9 @@ set_xyz_shift_kernel(const int ncoord, const double *__restrict__ x,
   }
 }
 
-//##########################################################################################
-//##########################################################################################
-//##########################################################################################
+// ##########################################################################################
+// ##########################################################################################
+// ##########################################################################################
 
 //
 // Return xyzq length that has extra align:
@@ -196,7 +196,7 @@ XYZQ::XYZQ(const char *filename, int align) : align(align) {
     delete[] xyzq_cpu;
 
   } else {
-     std::stringstream tmpexc; 
+    std::stringstream tmpexc;
     tmpexc << "Error opening file " << filename << std::endl;
     throw std::invalid_argument(tmpexc.str());
     exit(1);
@@ -384,7 +384,7 @@ void XYZQ::save(const char *filename) {
     }
     delete[] h_xyzq;
   } else {
-     std::stringstream tmpexc; 
+    std::stringstream tmpexc;
     tmpexc << "Error opening file " << filename << std::endl;
     throw std::invalid_argument(tmpexc.str());
     exit(1);
@@ -432,12 +432,12 @@ std::vector<float> XYZQ::get_xyz() {
 }
 
 std::vector<float> XYZQ::get_q() {
-   transferFromDevice();
-   std::vector<float> qs(ncoord);
-   for (int i = 0; i < ncoord; i++) {
-      qs[i] = host_xyzq->at(i).w;
-   }
-   return qs;
+  transferFromDevice();
+  std::vector<float> qs(ncoord);
+  for (int i = 0; i < ncoord; i++) {
+    qs[i] = host_xyzq->at(i).w;
+  }
+  return qs;
 }
 
 __global__ static void imageCenterKernel(float3 boxSize, int numGroups,

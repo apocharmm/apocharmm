@@ -23,38 +23,40 @@ PertForceManager::PertForceManager() {
   std::cout << "Pert Force Manager created\n";
 }
 
-//PertForceManager::setLambdaElecSchedule(std::vector<float> lambdasElecIn) { 
-//   /* Check that:
-//      - initial value is 1.0, 
-//      - last value is 0.0, 
-//      - values ordered in decreasing order.
-//    */
-//   nLambdasElec = lambdasElecIn.size()
-//   if (lambdasElecIn[0] != 1.0) {
-//      throw std::invalid_argument("Initial alchemical window lambda should be 1.0");
-//   }
-//   if (lambdasElecin[n-1] != 0.0) {
-//      throw std::invalid_argument("Final alchemical window lambda should be 0.0");
-//   }
+// PertForceManager::setLambdaElecSchedule(std::vector<float> lambdasElecIn) {
+//    /* Check that:
+//       - initial value is 1.0,
+//       - last value is 0.0,
+//       - values ordered in decreasing order.
+//     */
+//    nLambdasElec = lambdasElecIn.size()
+//    if (lambdasElecIn[0] != 1.0) {
+//       throw std::invalid_argument("Initial alchemical window lambda should
+//       be 1.0");
+//    }
+//    if (lambdasElecin[n-1] != 0.0) {
+//       throw std::invalid_argument("Final alchemical window lambda should be
+//       0.0");
+//    }
 //
-//   throw std::invalid_argument("Not implemented yet !");
-//}
+//    throw std::invalid_argument("Not implemented yet !");
+// }
 //
-//PertForceManager::addForceManager(std::shared_ptr<ForceManager> fmIn, float lambdaElecIn) {
-//   this.addForceManager(std::shared_ptr<ForceManager> fmIn);
-//   lambdaElectrostatics.push_back(lambdaElecIn);
-//}
+// PertForceManager::addForceManager(std::shared_ptr<ForceManager> fmIn, float
+// lambdaElecIn) {
+//    this.addForceManager(std::shared_ptr<ForceManager> fmIn);
+//    lambdaElectrostatics.push_back(lambdaElecIn);
+// }
 //
 //
 ///*
 //   Loop over all steps of the alchemical schedule. For each step, prepare a
 //   ForceManager object. Add it as a child.
 // */
-//PertForceManager::prepareAllForceManagers(){
+// PertForceManager::prepareAllForceManagers(){
 //   std::shared_ptr<ForceManager> tmpfm;
 //   for (int i = 1 ; i < nLambdasElec ; i++) {
 //      tmpfm = generateAlchemicallyModifiedForceManager();
 //      this->addForceManager(tmpfm);
 //   }
 //}
-

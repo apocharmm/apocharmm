@@ -15,6 +15,7 @@
 #include "CudaHolonomicConstraint.h"
 #include "EnergyTable.h"
 #include "MinimizationExitReason.h"
+#include "cuda_utils.h"
 
 #include <cuda_runtime.h>
 #include <filesystem>
@@ -304,7 +305,7 @@ protected:
    * @param[in] coordsRef Device coordinates that supply the constraint
    * directions. Without holonomic constraints they are not read.
    */
-  void evaluate(const double4 *coordsRef);
+  void evaluate(const Double4 *coordsRef);
 
   /**
    * @brief Writes an energy table of the last evaluation.

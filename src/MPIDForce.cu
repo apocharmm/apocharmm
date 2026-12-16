@@ -129,7 +129,7 @@ template <typename AT, typename CT> void MPIDForce<AT, CT>::setup() {
 
 // Each thread computes the spherical multipole moments for one atom
 __global__ void
-computeLabFrameMoments(int numAtoms, const float4 *__restrict__ coordsCharge,
+computeLabFrameMoments(int numAtoms, const Float4 *__restrict__ coordsCharge,
                        const float *__restrict__ molecularDipoles,
                        const float *__restrict__ molecularQuadrupoles,
                        const float *__restrict__ molecularOctopoles,
@@ -195,7 +195,7 @@ computeLabFrameMoments(int numAtoms, const float4 *__restrict__ coordsCharge,
 }
 
 template <typename AT, typename CT>
-void MPIDForce<AT, CT>::calculateForce(const float4 *xyzq, bool calcEnergy,
+void MPIDForce<AT, CT>::calculateForce(const Float4 *xyzq, bool calcEnergy,
                                        bool calcVirial) {
 
   std::cout << "MPIDForce::calculateForces starts" << std::endl;
@@ -224,8 +224,8 @@ void MPIDForce<AT, CT>::printSphericalDipoles(void) {
   std::cout << "Printing spherical dipoles" << std::endl;
   sphericalDipoles.transferFromDevice();
   for (int i = 0; i < numAtoms; i++) {
-      std::cout << sphericalDipoles[3*i] << " " << sphericalDipoles[3*i+1] << " "
-                << sphericalDipoles[3*i+2] << std::endl;    
+    std::cout << sphericalDipoles[3 * i] << " " << sphericalDipoles[3 * i + 1]
+              << " " << sphericalDipoles[3 * i + 2] << std::endl;
   }
 }
 
@@ -234,9 +234,11 @@ void MPIDForce<AT, CT>::printSphericalQuadrupoles(void) {
   std::cout << "Printing spherical quadrupoles" << std::endl;
   sphericalQuadrupoles.transferFromDevice();
   for (int i = 0; i < numAtoms; i++) {
-      std::cout << sphericalQuadrupoles[5*i] << " " << sphericalQuadrupoles[5*i+1] << " "
-                << sphericalQuadrupoles[5*i+2] << " " << sphericalQuadrupoles[5*i+3] << " "
-                << sphericalQuadrupoles[5*i+4] << std::endl;    
+    std::cout << sphericalQuadrupoles[5 * i] << " "
+              << sphericalQuadrupoles[5 * i + 1] << " "
+              << sphericalQuadrupoles[5 * i + 2] << " "
+              << sphericalQuadrupoles[5 * i + 3] << " "
+              << sphericalQuadrupoles[5 * i + 4] << std::endl;
   }
 }
 

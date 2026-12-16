@@ -3,14 +3,14 @@
 [TOC]
 
 This page takes you from a fresh checkout to a short simulation that writes a
-trajectory and a restart file. Each step runs one of the example scripts; its
+trajectory and a restart file. Each step runs one of the example scripts. Its
 page under [Examples](@ref example_scripts) shows the whole script and explains
 it.
 
 ## Install apoCHARMM
 
 Build apoCHARMM and set up Python as described in the
-[Installation section of the README](https://github.com/samarjeet/apocharmm#installation).
+[Installation section of the README](https://github.com/apocharmm/apocharmm#installation).
 Its last step sets `APOCHARMM_LIBRARY_PATH` and `PYTHONPATH`, so that
 `import apocharmm` finds the package and the library. Run the scripts from the
 repository root, because they read `toppar/` and `test/data/` by relative path.
@@ -48,7 +48,7 @@ ctx.setCoordinates(crd)
 [CharmmPsf](@ref charmm_psf) the topology, and [CharmmCrd](@ref coordinates)
 the coordinates. The [CharmmContext](@ref charmm_context) holds the system: it
 creates its own force manager and finishes setting it up once it has the box.
-Lengths are in angstroms and energies in kilocalories per mole; the other units
+Lengths are in angstroms and energies in kilocalories per mole. The other units
 are listed in [Units and Conventions](@ref units_and_conventions).
 
 ## Minimize

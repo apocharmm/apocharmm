@@ -97,10 +97,10 @@ TEST_CASE("CudaVelocityVerletIntegratorRequiresCenterOfMassInterval") {
 TEST_CASE("CudaVelocityVerletIntegratorStartsLikeCharmm") {
   SECTION("WithoutConstraints") {
     auto ctx = CreateContext("nacl_pair.psf", "nacl_pair.cor", false);
-    const std::vector<double4> coordinates =
-        apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-    const std::vector<double4> velocities =
-        apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+    const std::vector<Double4> coordinates =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    const std::vector<Double4> velocities =
+        apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
 
     auto integrator = CreateIntegrator(ctx);
 
@@ -112,8 +112,8 @@ TEST_CASE("CudaVelocityVerletIntegratorStartsLikeCharmm") {
     std::vector<double> gradientZ(numAtoms);
     ctx->getForces()->getXYZ(gradientX.data(), gradientY.data(),
                              gradientZ.data());
-    const std::vector<double4> kicked =
-        apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+    const std::vector<Double4> kicked =
+        apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
     const double timeStep = TIME_STEP / charmm::constants::timfac;
 
     for (std::size_t i = 0; i < numAtoms; i++) {
@@ -123,25 +123,25 @@ TEST_CASE("CudaVelocityVerletIntegratorStartsLikeCharmm") {
       CHECK(kicked[i].z == Approx(velocities[i].z - fact * gradientZ[i]));
     }
 
-    apo_test::CheckVectorsClose<double4>(
-        apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP()),
+    apo_test::CheckVectorsClose<Double4>(
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP()),
         coordinates, 0.0);
     CHECK(integrator->getTotNumSteps() == 0ULL);
   }
 
   SECTION("WithConstraints") {
     auto ctx = CreateContext("waterbox.psf", "waterbox.crd", true);
-    const std::vector<double4> coordinates =
-        apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+    const std::vector<Double4> coordinates =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
     auto integrator = CreateIntegrator(ctx);
 
     // The start-up takes one constrained step, which the step counter does not
     // count.
-    const std::vector<double4> moved =
-        apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-    const std::vector<double4> delta =
-        apo_test::CopyToHost<double4>(integrator->getCoordsDelta());
+    const std::vector<Double4> moved =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    const std::vector<Double4> delta =
+        apo_test::CopyToHost<Double4>(integrator->getCoordsDelta());
     CHECK(integrator->getTotNumSteps() == 0ULL);
     CHECK((moved[0].x != coordinates[0].x || moved[0].y != coordinates[0].y ||
            moved[0].z != coordinates[0].z));
@@ -153,13 +153,13 @@ TEST_CASE("CudaVelocityVerletIntegratorShortPropagation") {
   auto ctx = CreateContext("nacl_pair.psf", "nacl_pair.cor", false);
   auto integrator = CreateIntegrator(ctx);
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CHECK(integrator->getTotNumSteps() ==
         static_cast<unsigned long long int>(NUM_STEPS));
@@ -235,15 +235,15 @@ TEST_CASE("CudaVelocityVerletIntegratorKeepsFixedAtomsInPlace") {
   // With a fixed atom, no global motion is removed.
   CHECK(integrator->getNumDegreesOfFreedom() == ctx->getNumDegreesOfFreedom());
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
 
   CHECK(finalCoordinates[0].x == initialCoordinates[0].x);
   CHECK(finalCoordinates[0].y == initialCoordinates[0].y);
@@ -265,13 +265,13 @@ TEST_CASE("CudaVelocityVerletIntegratorDeterministicTrajectory") {
   integrator1->propagate(NUM_STEPS);
   integrator2->propagate(NUM_STEPS);
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       DETERMINISTIC_TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getVelocitiesInverseMasses()),
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses()),
       DETERMINISTIC_TOLERANCE);
   apo_test::CheckVectorsClose<double>(
       apo_test::CopyToHost<double>(integrator1->getKineticEnergyEstimators()),
@@ -287,22 +287,22 @@ TEST_CASE("CudaVelocityVerletIntegratorVelocitiesSatisfyTheConstraints") {
 
   // The relative velocity of each constrained pair of a water is perpendicular
   // to its bond, so no bond length changes.
-  const std::vector<double4> coordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
-  const std::vector<int4> waters =
-      apo_test::CopyToHost<int4>(ctx->getWaterMolecules());
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Int4> waters =
+      apo_test::CopyToHost<Int4>(ctx->getWaterMolecules());
   REQUIRE(!waters.empty());
 
-  for (const int4 &water : waters) {
+  for (const Int4 &water : waters) {
     const int atoms[3] = {water.x, water.y, water.z};
     for (int a = 0; a < 3; a++) {
       for (int b = a + 1; b < 3; b++) {
-        const double4 &ri = coordinates[atoms[a]];
-        const double4 &rj = coordinates[atoms[b]];
-        const double4 &vi = velocities[atoms[a]];
-        const double4 &vj = velocities[atoms[b]];
+        const Double4 &ri = coordinates[atoms[a]];
+        const Double4 &rj = coordinates[atoms[b]];
+        const Double4 &vi = velocities[atoms[a]];
+        const Double4 &vj = velocities[atoms[b]];
         const double rate = (ri.x - rj.x) * (vi.x - vj.x) +
                             (ri.y - rj.y) * (vi.y - vj.y) +
                             (ri.z - rj.z) * (vi.z - vj.z);
@@ -331,8 +331,8 @@ TEST_CASE("CudaVelocityVerletIntegratorProjectsTheLaterHalfStepVelocities") {
     std::vector<double> gradientZ(numAtoms);
     ctx->getForces()->getXYZ(gradientX.data(), gradientY.data(),
                              gradientZ.data());
-    const std::vector<double4> velocities =
-        apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+    const std::vector<Double4> velocities =
+        apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
     const double timeStep = TIME_STEP / charmm::constants::timfac;
 
     double kickedKineticEnergy = 0.0;
@@ -372,8 +372,8 @@ TEST_CASE(
   integrator1->propagate(NUM_STEPS);
   integrator2->propagate(NUM_STEPS);
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       ROUNDING_TOLERANCE);
 }

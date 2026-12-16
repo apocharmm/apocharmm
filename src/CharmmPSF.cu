@@ -22,7 +22,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector_functions.h>
 
 namespace {
 
@@ -239,15 +238,15 @@ const std::vector<int> &CharmmPSF::getIblo14(void) const { return m_Iblo14; }
 
 const std::vector<int> &CharmmPSF::getInb14(void) const { return m_Inb14; }
 
-const CudaContainer<int4> &CharmmPSF::getWaterMolecules(void) const {
+const CudaContainer<Int4> &CharmmPSF::getWaterMolecules(void) const {
   return m_WaterMolecules;
 }
 
-const CudaContainer<int2> &CharmmPSF::getResidues(void) const {
+const CudaContainer<Int2> &CharmmPSF::getResidues(void) const {
   return m_Residues;
 }
 
-const CudaContainer<int2> &CharmmPSF::getGroups(void) const { return m_Groups; }
+const CudaContainer<Int2> &CharmmPSF::getGroups(void) const { return m_Groups; }
 
 const std::filesystem::path &CharmmPSF::getFilePath(void) const {
   return m_FilePath;
@@ -299,13 +298,13 @@ std::vector<int> &CharmmPSF::getIblo14(void) { return m_Iblo14; }
 
 std::vector<int> &CharmmPSF::getInb14(void) { return m_Inb14; }
 
-CudaContainer<int4> &CharmmPSF::getWaterMolecules(void) {
+CudaContainer<Int4> &CharmmPSF::getWaterMolecules(void) {
   return m_WaterMolecules;
 }
 
-CudaContainer<int2> &CharmmPSF::getResidues(void) { return m_Residues; }
+CudaContainer<Int2> &CharmmPSF::getResidues(void) { return m_Residues; }
 
-CudaContainer<int2> &CharmmPSF::getGroups(void) { return m_Groups; }
+CudaContainer<Int2> &CharmmPSF::getGroups(void) { return m_Groups; }
 
 std::filesystem::path &CharmmPSF::getFilePath(void) { return m_FilePath; }
 
@@ -454,7 +453,7 @@ void CharmmPSF::initializeWaterMolecules(void) {
   for (int i = 0; i < m_NumAtoms - 2; i++) {
     if ((m_AtomTypes[i + 0] == "OT") && (m_AtomTypes[i + 1] == "HT") &&
         (m_AtomTypes[i + 2] == "HT")) {
-      m_WaterMolecules.push_back(make_int4(i + 0, i + 1, i + 2, 0));
+      m_WaterMolecules.push_back(MakeInt4(i + 0, i + 1, i + 2, 0));
       i += 2;
     }
   }
@@ -490,7 +489,7 @@ void CharmmPSF::createConnectedComponents(void) {
   int startAtom = 0;
   while (startAtom < m_NumAtoms) {
     int endAtom = find(startAtom, link);
-    m_Groups.push_back(make_int2(startAtom, endAtom));
+    m_Groups.push_back(MakeInt2(startAtom, endAtom));
     startAtom = endAtom + 1;
   }
   m_Groups.shrink_to_fit();
@@ -648,7 +647,7 @@ void CharmmPSF::readCharmmPSF(const std::filesystem::path &filePath) {
 
     if (resiOld != resi) {
       resiEndIdx = static_cast<int>(i) - 1;
-      m_Residues.push_back(make_int2(resiStartIdx, resiEndIdx));
+      m_Residues.push_back(MakeInt2(resiStartIdx, resiEndIdx));
       resiStartIdx = static_cast<int>(i);
     }
 
@@ -656,7 +655,7 @@ void CharmmPSF::readCharmmPSF(const std::filesystem::path &filePath) {
   }
 
   if (m_NumAtoms > 0)
-    m_Residues.push_back(make_int2(resiStartIdx, m_NumAtoms - 1));
+    m_Residues.push_back(MakeInt2(resiStartIdx, m_NumAtoms - 1));
 
   m_Residues.shrink_to_fit();
 

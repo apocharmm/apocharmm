@@ -320,7 +320,7 @@ FinalizeGradientSquaredNormKernel(double *__restrict__ squaredNorm,
   return;
 }
 
-void CudaMinimizer::evaluate(const double4 *coordsRef) {
+void CudaMinimizer::evaluate(const Double4 *coordsRef) {
   if (m_HolonomicConstraint != nullptr)
     m_HolonomicConstraint->handleUnweightedHolonomicConstraints(coordsRef);
 
@@ -398,8 +398,8 @@ void CudaMinimizer::writeEnergyTable(std::ostream &output,
 }
 
 __global__ static void
-UpdateSinglePrecisionCoordinatesKernel(float4 *__restrict__ xyzq,
-                                       const double4 *__restrict__ coords,
+UpdateSinglePrecisionCoordinatesKernel(Float4 *__restrict__ xyzq,
+                                       const Double4 *__restrict__ coords,
                                        const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;

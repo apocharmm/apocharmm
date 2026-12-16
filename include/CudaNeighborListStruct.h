@@ -11,6 +11,7 @@
 #ifndef NOCUDAC
 #ifndef CUDANEIGHBORLISTSTRUCT_H
 #define CUDANEIGHBORLISTSTRUCT_H
+#include "cuda_utils.h"
 #include <iostream>
 
 // Constants
@@ -25,8 +26,8 @@ const int maxNumZone = 8;
 
 class CellParam_t {
 public:
-  float3 min_xyz;
-  float3 max_xyz;
+  Float3 min_xyz;
+  Float3 max_xyz;
   int numAtoms;
 
   int nCellx, nCelly, nCellzMax;
@@ -39,10 +40,10 @@ public:
 //
 struct ZoneParam_t {
   // Minimum x, y, and z
-  float3 min_xyz;
+  Float3 min_xyz;
 
   // Maximum x, y, and z
-  float3 max_xyz;
+  Float3 max_xyz;
 
   // Number of cells (NOTE: ncellz_max is the maximum value for this zone)
   int ncellx;

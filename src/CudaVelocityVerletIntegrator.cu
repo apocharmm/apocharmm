@@ -18,7 +18,6 @@
 #include <array>
 #include <filesystem>
 #include <string>
-#include <vector_functions.h>
 
 CudaVelocityVerletIntegrator::CudaVelocityVerletIntegrator(
     const double timeStep)
@@ -28,13 +27,13 @@ const char *CudaVelocityVerletIntegrator::getIntegratorName(void) const {
   return "CudaVelocityVerletIntegrator";
 }
 
-const CudaContainer<double4> &
+const CudaContainer<Double4> &
 CudaVelocityVerletIntegrator::getCoordsDelta(void) const {
   m_CoordsDelta.transferToHost(*m_Stream);
   return m_CoordsDelta;
 }
 
-__global__ static void HalfKickKernel(double4 *__restrict__ velMass,
+__global__ static void HalfKickKernel(Double4 *__restrict__ velMass,
                                       const double *__restrict__ forces,
                                       const int forceStride, const int numAtoms,
                                       const double timeStep) {
@@ -59,20 +58,20 @@ void CudaVelocityVerletIntegrator::initializeImpl(void) {
   const int numBlocks = (numAtoms + numThreads - 1) / numThreads;
 
   cudaCheck(cudaMemsetAsync(m_CoordsDelta.getDeviceArray().data(), 0,
-                            numAtoms * sizeof(double4), *m_Stream));
+                            numAtoms * sizeof(Double4), *m_Stream));
 
   // CHARMM starts velocity Verlet this way. With holonomic constraints, it
   // constrains the starting coordinates and takes one constrained step that the
   // step counter does not count. Without them, it kicks the velocities by half
   // a step, as if they belonged half a step before the coordinates.
   if (m_UsingHolonomicConstraints) {
-    copy_DtoD_async<double4>(
+    copy_DtoD_async<Double4>(
         m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
         m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
     m_HolonomicConstraint->handleHolonomicConstraints(
         m_CoordsRef.getDeviceArray().data(), false);
     this->updateSinglePrecisionCoordinates();
-    copy_DtoD_async<double4>(
+    copy_DtoD_async<Double4>(
         m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
         m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
     cudaCheck(cudaStreamSynchronize(*m_Stream));
@@ -142,8 +141,8 @@ void CudaVelocityVerletIntegrator::initializeFromRestartFileImpl(
   const bool holdsOldCoordinates = (snapshot.dynamicsType == -1);
   const double leapFrogFactor = 2.0 * m_TimeStep;
 
-  CudaContainer<double4> &coordinates = m_Context->getCoordinatesChargesDP();
-  CudaContainer<double4> &velocities = m_Context->getVelocitiesInverseMasses();
+  CudaContainer<Double4> &coordinates = m_Context->getCoordinatesChargesDP();
+  CudaContainer<Double4> &velocities = m_Context->getVelocitiesInverseMasses();
   coordinates.transferToHost();
   velocities.transferToHost();
   m_CoordsDelta.transferToHost();
@@ -207,7 +206,7 @@ void CudaVelocityVerletIntegrator::propagateOneStepImpl(void) {
   this->updateNeighborListIfDue();
   this->removeCenterOfMassMotionIfDue(m_TotNumSteps);
 
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
       m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
 
@@ -281,8 +280,8 @@ void CudaVelocityVerletIntegrator::computeRunStartState(
 }
 
 __global__ static void PositionUpdateKernel(
-    double4 *__restrict__ coordsCharges, double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ velMass, const double *__restrict__ forces,
+    Double4 *__restrict__ coordsCharges, Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ velMass, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -335,9 +334,9 @@ void CudaVelocityVerletIntegrator::applyHolonomicConstraints(void) {
 }
 
 __global__ static void VelocityUpdateKernel(
-    double4 *__restrict__ coordsDelta, double4 *__restrict__ velMass,
-    const double4 *__restrict__ coordsCharges,
-    const double4 *__restrict__ coordsRef, const double *__restrict__ forces,
+    Double4 *__restrict__ coordsDelta, Double4 *__restrict__ velMass,
+    const Double4 *__restrict__ coordsCharges,
+    const Double4 *__restrict__ coordsRef, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -387,9 +386,9 @@ void CudaVelocityVerletIntegrator::updateVelocities(void) {
 template <int blockSize, bool atRunStart>
 __global__ static void KineticEnergyPartialSumsKernel(
     double *__restrict__ kineticEnergyPartialSums,
-    const double4 *__restrict__ velMass,
-    const double4 *__restrict__ laterVelocities,
-    const double4 *__restrict__ coordsDelta, const double *__restrict__ forces,
+    const Double4 *__restrict__ velMass,
+    const Double4 *__restrict__ laterVelocities,
+    const Double4 *__restrict__ coordsDelta, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double timeStep) {
   constexpr double oneThird = 1.0 / 3.0;
   constexpr int numComponents = atRunStart ? 5 : 4;
@@ -400,19 +399,19 @@ __global__ static void KineticEnergyPartialSumsKernel(
 
   double sums[numComponents] = {};
   for (int i = index; i < numAtoms; i += stride) {
-    const double4 v = velMass[i];
-    const double4 u2 = laterVelocities[i];
+    const Double4 v = velMass[i];
+    const Double4 u2 = laterVelocities[i];
 
     // The half-step velocities around the on-step one. A step has the earlier
     // one from its displacement. A run start rebuilds it with the half kick
     // reversed, which is 2 v - u2 because the on-step velocity satisfies the
     // constraints.
-    const double3 u1 =
+    const Double3 u1 =
         atRunStart
-            ? make_double3(2.0 * v.x - u2.x, 2.0 * v.y - u2.y, 2.0 * v.z - u2.z)
-            : make_double3(invTimeStep * coordsDelta[i].x,
-                           invTimeStep * coordsDelta[i].y,
-                           invTimeStep * coordsDelta[i].z);
+            ? MakeDouble3(2.0 * v.x - u2.x, 2.0 * v.y - u2.y, 2.0 * v.z - u2.z)
+            : MakeDouble3(invTimeStep * coordsDelta[i].x,
+                          invTimeStep * coordsDelta[i].y,
+                          invTimeStep * coordsDelta[i].z);
 
     const double earlierKineticEnergy =
         0.5 * (u1.x * u1.x + u1.y * u1.y + u1.z * u1.z) / v.w;
@@ -450,7 +449,7 @@ void CudaVelocityVerletIntegrator::computeKineticEnergies(
   // The later half-step velocities: the on-step velocities kicked by half a
   // step, without their components along the constraints, which the on-step
   // velocities do not have either.
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_Context->getVelocitiesInverseMasses().getDeviceArray().data(),
       m_KickedVelocities.getDeviceArray().data(), numAtoms, *m_Stream);
   cudaCheckLaunch(HalfKickKernel<<<numBlocks, numThreads, 0, *m_Stream>>>(
@@ -504,8 +503,8 @@ void CudaVelocityVerletIntegrator::computeKineticEnergies(
 // before its velocity constraints: the half-step velocities kicked by the
 // second half step.
 __global__ static void StepVelocityKernel(
-    double4 *__restrict__ velocities, const double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ velMass, const double *__restrict__ forces,
+    Double4 *__restrict__ velocities, const Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ velMass, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;

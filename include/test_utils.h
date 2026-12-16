@@ -8,7 +8,7 @@
 //
 // ENDLICENSE
 
-//#pragma once
+// #pragma once
 #include <cuda_runtime.h>
 #include <iostream>
 

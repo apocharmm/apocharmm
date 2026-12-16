@@ -26,7 +26,7 @@ CudaSteepestDescentMinimizer::CudaSteepestDescentMinimizer(void)
 // is zero, so it stays in place.
 //
 __global__ static void SteepestDescentStepKernel(
-    double4 *__restrict__ coords, const double *__restrict__ forces,
+    Double4 *__restrict__ coords, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double scale) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -50,7 +50,7 @@ MinimizationExitReason CudaSteepestDescentMinimizer::minimizeImpl(
   if (m_BestCoords.size() != numRecords)
     m_BestCoords.resize(numRecords);
 
-  double4 *coords =
+  Double4 *coords =
       m_Context->getCoordinatesChargesDP().getDeviceArray().data();
 
   double step = this->getStepSize();
@@ -84,7 +84,7 @@ MinimizationExitReason CudaSteepestDescentMinimizer::minimizeImpl(
   for (;; cycle++) {
     // The trial point is its own constraint reference.
     if (m_HolonomicConstraint != nullptr) {
-      copy_DtoD_async<double4>(coords, m_CoordsRef.getDeviceArray().data(),
+      copy_DtoD_async<Double4>(coords, m_CoordsRef.getDeviceArray().data(),
                                numRecords, *m_Stream);
     }
 
@@ -98,7 +98,7 @@ MinimizationExitReason CudaSteepestDescentMinimizer::minimizeImpl(
     if (cycle == 0) {
       previousEnergy = m_Energy;
       bestEnergy = m_Energy;
-      copy_DtoD_async<double4>(coords, m_BestCoords.getDeviceArray().data(),
+      copy_DtoD_async<Double4>(coords, m_BestCoords.getDeviceArray().data(),
                                numRecords, *m_Stream);
     }
 
@@ -108,7 +108,7 @@ MinimizationExitReason CudaSteepestDescentMinimizer::minimizeImpl(
 
     if (m_Energy < bestEnergy) {
       bestEnergy = m_Energy;
-      copy_DtoD_async<double4>(coords, m_BestCoords.getDeviceArray().data(),
+      copy_DtoD_async<Double4>(coords, m_BestCoords.getDeviceArray().data(),
                                numRecords, *m_Stream);
     }
 
@@ -152,7 +152,7 @@ MinimizationExitReason CudaSteepestDescentMinimizer::minimizeImpl(
   }
 
   // The context ends at the coordinates of the lowest energy.
-  copy_DtoD_async<double4>(m_BestCoords.getDeviceArray().data(), coords,
+  copy_DtoD_async<Double4>(m_BestCoords.getDeviceArray().data(), coords,
                            numRecords, *m_Stream);
   cudaCheck(cudaStreamSynchronize(*m_Stream));
 

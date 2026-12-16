@@ -23,12 +23,12 @@
 /** Update the box time dirivative based on the virial.*/
 __global__ void volumePistonKickKernel(
     // inputs
-    const double3 *__restrict__ box, /**< device pointer to box dimensions.*/
-    const double3 *old_box_dot, /**< device pointer to box time dirivative.*/
-    const double3
+    const Double3 *__restrict__ box, /**< device pointer to box dimensions.*/
+    const Double3 *old_box_dot, /**< device pointer to box time dirivative.*/
+    const Double3
         *__restrict__ virial, /**< device pointer to Corrected virial.*/
     // outputs
-    double3 *new_box_dot, /**< device pointer to new box time dirivatives.*/
+    Double3 *new_box_dot, /**< device pointer to new box time dirivatives.*/
     // parameters
     double timestep,   /**< Time step. */
     double piston_mass /**< Piston mass, dimensions of mass/length^4. */
@@ -40,12 +40,12 @@ public:
   /** Create graph that updates the box time dirivative.*/
   VolumePistonKick(
       // inputs
-      const double3 *__restrict__ box, /**< device pointer to box dimensions.*/
-      const double3 *old_box_dot, /**< device pointer to box time dirivative.*/
-      const double3
+      const Double3 *__restrict__ box, /**< device pointer to box dimensions.*/
+      const Double3 *old_box_dot, /**< device pointer to box time dirivative.*/
+      const Double3
           *__restrict__ virial, /**< device pointer to Corrected virial.*/
       // outputs
-      double3 *new_box_dot, /**< device pointer to new box time dirivatives.*/
+      Double3 *new_box_dot, /**< device pointer to new box time dirivatives.*/
       // parameters
       double timestep,   /**< Time step. */
       double piston_mass /**< Piston mass, dimensions of mass/length^4. */
@@ -57,11 +57,11 @@ private:
   std::array<void *, 6> kernelArgs;
   cudaGraphNode_t mynode;
   // inputs
-  const double3 *__restrict__ box; /**< device pointer to box dimensions.*/
-  const double3 *old_box_dot;      /**< device pointer to box time dirivative.*/
-  const double3 *__restrict__ virial; /**< device pointer to Corrected virial.*/
+  const Double3 *__restrict__ box; /**< device pointer to box dimensions.*/
+  const Double3 *old_box_dot;      /**< device pointer to box time dirivative.*/
+  const Double3 *__restrict__ virial; /**< device pointer to Corrected virial.*/
   // outputs
-  double3 *new_box_dot; /**< device pointer to new box time dirivatives.*/
+  Double3 *new_box_dot; /**< device pointer to new box time dirivatives.*/
   // parameters
   double timestep;    /**< Time step. */
   double piston_mass; /**< Piston mass, dimensions of mass/length^4. */

@@ -301,7 +301,7 @@ void HarmonicCenterOfMassRestraintForce<AT, CT>::clear(void) {
  * indices.
  * @param[in] atomWeights Non-NULL device array of `numSelected` finite weights
  * corresponding to `atomIndices`.
- * @param[in] xyzq Non-NULL device array containing every indexed `float4`
+ * @param[in] xyzq Non-NULL device array containing every indexed `Float4`
  * coordinate-charge record. Cartesian components use angstroms; component `w`
  * is ignored.
  * @param[in] numSelected Positive dimensionless selected-atom count.
@@ -315,7 +315,7 @@ template <typename CT, typename CT4, int blockSize>
 __global__ static void PartialSumsKernel(CT4 *__restrict__ partialSums,
                                          const int *__restrict__ atomIndices,
                                          const double *__restrict__ atomWeights,
-                                         const float4 *__restrict__ xyzq,
+                                         const Float4 *__restrict__ xyzq,
                                          const int numSelected) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -324,7 +324,7 @@ __global__ static void PartialSumsKernel(CT4 *__restrict__ partialSums,
                 static_cast<CT>(0)};
   for (int i = index; i < numSelected; i += stride) {
     const CT weight = static_cast<CT>(atomWeights[i]);
-    const float4 xyzqi = xyzq[atomIndices[i]];
+    const Float4 xyzqi = xyzq[atomIndices[i]];
 
     sums[0] += weight * static_cast<CT>(xyzqi.x);
     sums[1] += weight * static_cast<CT>(xyzqi.y);
@@ -484,7 +484,7 @@ ApplyForcesKernel(AT *__restrict__ forces, const int forceStride,
 
 template <typename AT, typename CT>
 void HarmonicCenterOfMassRestraintForce<AT, CT>::calcForce(
-    const float4 *xyzq, const bool calcEnergy, const bool calcVirial) {
+    const Float4 *xyzq, const bool calcEnergy, const bool calcVirial) {
   static_cast<void>(calcVirial);
 
   if (m_NumSelected <= 0 || m_ForceConstant == 0.0)

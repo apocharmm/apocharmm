@@ -83,9 +83,9 @@ static_assert(std::is_nothrow_destructible<CudaNeighborListSort>::value);
 static_assert(std::is_nothrow_destructible<CudaNeighborList<32>>::value);
 
 static_assert(
-    std::is_nothrow_destructible<CudaPMERecip<int, float, float2>>::value);
+    std::is_nothrow_destructible<CudaPMERecip<int, float, Float2>>::value);
 static_assert(std::is_nothrow_move_constructible<
-              CudaPMERecip<int, float, float2>>::value);
+              CudaPMERecip<int, float, Float2>>::value);
 
 static_assert(noexcept(std::declval<Subscriber &>().~Subscriber()));
 static_assert(std::is_nothrow_destructible<DcdSubscriber>::value);

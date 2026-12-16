@@ -69,9 +69,9 @@ Testing/
 
 # Custom ignores
 clean.sh
-compile.sh
-bin*
-lib*
+action.sh
+/bin/
+/lib/
 *__pycache__*
 OLD*
 ORIG*

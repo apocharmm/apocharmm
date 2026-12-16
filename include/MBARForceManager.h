@@ -11,6 +11,7 @@
 #pragma once
 
 #include "ForceManagerComposite.h"
+#include "cuda_utils.h"
 
 /* Question : how do I run standard FEP(via MBAR) computation ? One way would be
  * to save n_lambda traj and post-process. Another is to run n_lambda dynamics,
@@ -28,7 +29,7 @@ public:
   MBARForceManager(std::vector<std::shared_ptr<ForceManager>> fmList);
   void initialize() override;
   void setSelectorVec(const std::vector<float> &lambdas) override;
-  void calcForce(const float4 *xyzq, bool reset = false,
+  void calcForce(const Float4 *xyzq, bool reset = false,
                  bool calcEnergy = false, bool calcVirial = false) override;
   std::shared_ptr<Force<double>> getForces() override;
   CudaContainer<double> &getVirial() override;

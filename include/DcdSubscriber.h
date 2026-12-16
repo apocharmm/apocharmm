@@ -228,7 +228,7 @@ private:
   /**
    * @brief Transfers and writes the X, Y, and Z coordinate blocks.
    *
-   * The complete context-owned `CudaContainer<float4>` is copied from device to
+   * The complete context-owned `CudaContainer<Float4>` is copied from device to
    * host and synchronized. Three Fortran-style records then store `float`
    * components in X-all-atoms, Y-all-atoms, Z-all-atoms order. With fixed
    * atoms, every frame after the first stores only the free atoms.

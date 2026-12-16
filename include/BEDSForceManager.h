@@ -10,6 +10,7 @@
 
 #pragma once
 #include "ForceManagerComposite.h"
+#include "cuda_utils.h"
 
 /**
  * @brief Composite force manager designed to handle Branch Enveloping
@@ -51,7 +52,7 @@ public:
    *
    * Computes energies and forces for all children.
    */
-  void calcForce(const float4 *xyzq, bool reset = false,
+  void calcForce(const Float4 *xyzq, bool reset = false,
                  bool calcEnergy = false, bool calcVirial = false) override;
 
   /**

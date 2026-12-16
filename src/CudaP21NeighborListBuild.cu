@@ -126,7 +126,7 @@ __device__ __forceinline__ int max_shfl_local(int val) {
   //
 }
 __global__ void p21buildKernel(
-    const int4 *__restrict__ cell_xyz_zone, const int *__restrict__ col_ncellz,
+    const Int4 *__restrict__ cell_xyz_zone, const int *__restrict__ col_ncellz,
     const int *__restrict__ col_cell, const float *__restrict__ cell_bz,
     const float boxx, const float boxy, const float boxz, const float rcut,
     const float rcut2, const bb_t *__restrict__ bb, int *__restrict__ tile_indj,
@@ -145,7 +145,7 @@ __global__ void p21buildKernel(
     return;
   }
 
-  int4 icell_xyz_zone = cell_xyz_zone[icell];
+  Int4 icell_xyz_zone = cell_xyz_zone[icell];
   int icellz = icell_xyz_zone.z;
 
   int shbuf_pos = 0;
@@ -409,7 +409,7 @@ __global__ void p21buildExclKernel(
     const int maxNumExcl, const int cellStart,
     const int *__restrict__ cell_patom, const int *__restrict__ loc2glo,
     const int *__restrict__ glo2loc, const int *__restrict__ atom_excl_pos,
-    const int *__restrict__ atom_excl, const float4 *__restrict__ xyzq,
+    const int *__restrict__ atom_excl, const Float4 *__restrict__ xyzq,
     const float boxx, const float boxy, const float boxz, const float rcut2,
     int *__restrict__ exclAtomHeap, int *__restrict__ tile_indj,
     tile_excl_t<32> *__restrict__ tile_excl, ientry_t *__restrict__ ientry,
@@ -441,7 +441,7 @@ __global__ void p21buildExclKernel(
   int iatom = iatomStart + wid;
   int jstart_excl = 0;
   int jend_excl = -1;
-  float4 xyzq_i;
+  Float4 xyzq_i;
   if (iatom <= iatomEnd) {
     int ig = loc2glo[iatom];
     jstart_excl = atom_excl_pos[ig];
@@ -511,7 +511,7 @@ __global__ void p21buildExclKernel(
 
     // Load j-atoms into registers (CUDA_ARCH >= 3.0) or shared memory
     // (CUDA_ARCH < 3.0)
-    float4 xyzq_j;
+    Float4 xyzq_j;
     if (jatomStart + wid <= jatomEnd)
       xyzq_j = xyzq[jatomStart + wid];
     float xj = xyzq_j.x;
@@ -677,9 +677,9 @@ void CudaP21NeighborListBuild::build(
     int ncell, const int maxNumExcl,
     const ZoneParam_t *__restrict__ h_zoneParam,
     const ZoneParam_t *__restrict__ d_zoneParam, const float boxx,
-    const float boxy, const float boxz, const float rcut, const float4 *xyzq,
+    const float boxy, const float boxz, const float rcut, const Float4 *xyzq,
     const int *loc2glo, const int *glo2loc, const int *atomExclPos,
-    const int *atomExcl, const int4 *cell_xyz_zone, const int *col_ncellz,
+    const int *atomExcl, const Int4 *cell_xyz_zone, const int *col_ncellz,
     const int *col_cell, const float *cell_bz, const int *cell_patom,
     const bb_t *bb, NlistParam_t *h_NlistParam, NlistParam_t *d_NlistParam,
     cudaStream_t stream) {

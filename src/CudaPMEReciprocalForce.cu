@@ -11,8 +11,8 @@
 #include "CudaPMEReciprocalForce.h"
 
 __global__ void createFullUnitCellKernel(int numAtoms, float xdim,
-                                         const float4 *__restrict__ coords,
-                                         float4 *__restrict__ fullCoords) {
+                                         const Float4 *__restrict__ coords,
+                                         Float4 *__restrict__ fullCoords) {
   int i = threadIdx.x + blockDim.x * blockIdx.x;
 
   if (i < numAtoms) {
@@ -28,7 +28,7 @@ __global__ void updateEWKS(double *ewksEnergy) { *ewksEnergy /= 2.0; }
 
 void CudaPMEReciprocalForce::solvePoisson(
     const double inv_boxx, const double inv_boxy, const double inv_boxz,
-    const float4 *coord, const int ncoord, const bool calc_energy,
+    const Float4 *coord, const int ncoord, const bool calc_energy,
     const bool calc_virial, double *recip) {
   for (int i = 0; i < 9; i++)
     recip[i] = 0.0;
@@ -74,7 +74,7 @@ int CudaPMEReciprocalForce::getFFTX() { return nfftx; }
 // Strided add into Force<long long int>
 //
 void CudaPMEReciprocalForce::calc(const double inv_boxx, const double inv_boxy,
-                                  const double inv_boxz, const float4 *coord,
+                                  const double inv_boxz, const Float4 *coord,
                                   const int ncoord, const bool calc_energy,
                                   const bool calc_virial,
                                   Force<long long int> &force) {

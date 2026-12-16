@@ -760,14 +760,14 @@ TEST_CASE("CudaLangevinPistonIntegratorShortPropagation") {
   ConfigureIntegrator(integrator);
   integrator->resetAverages();
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
   const std::vector<double> initialBoxDimensions = ctx->getBoxDimensions();
 
   integrator->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
   const std::vector<double> finalBoxDimensions = ctx->getBoxDimensions();
 
   CHECK(integrator->getCurrentPropagatedStep() == NUM_STEPS);
@@ -840,13 +840,13 @@ TEST_CASE("CudaLangevinPistonIntegratorDeterministicTrajectory") {
   ctx2->setRandomSeed(RANDOM_SEED);
   ctx2->assignVelocitiesAtTemperature(TEMPERATURE);
 
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       DETERMINISTIC_TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getVelocitiesInverseMasses()),
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses()),
       DETERMINISTIC_TOLERANCE);
 
   auto integrator1 = std::make_shared<CudaLangevinPistonIntegrator>(TIME_STEP);
@@ -860,24 +860,24 @@ TEST_CASE("CudaLangevinPistonIntegratorDeterministicTrajectory") {
   CheckIntegratorStateMatches(integrator1, integrator2,
                               DETERMINISTIC_TOLERANCE);
 
-  const std::vector<double4> initialCoordinates1 =
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP());
-  const std::vector<double4> initialCoordinates2 =
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates1 =
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates2 =
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP());
 
   integrator1->propagate(NUM_STEPS);
   integrator2->propagate(NUM_STEPS);
 
-  const std::vector<double4> finalCoordinates1 =
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP());
-  const std::vector<double4> finalCoordinates2 =
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates1 =
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates2 =
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP());
 
-  apo_test::CheckVectorsClose<double4>(finalCoordinates1, finalCoordinates2,
+  apo_test::CheckVectorsClose<Double4>(finalCoordinates1, finalCoordinates2,
                                        DETERMINISTIC_TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx1->getVelocitiesInverseMasses()),
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx1->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses()),
       DETERMINISTIC_TOLERANCE);
   CheckIntegratorStateMatches(integrator1, integrator2,
                               DETERMINISTIC_TOLERANCE);
@@ -950,7 +950,7 @@ TEST_CASE("CudaLangevinPistonIntegratorReinitializesChangedCrystalPhase") {
   integrator->setThermostatForce(4.0);
   integrator->setThermostatForceOld(5.0);
   const auto velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
   const auto completedSteps = integrator->getTotNumSteps();
   const auto sequence = integrator->getRngSequencePos();
   const auto seed = integrator->getPistonRngSeed();
@@ -996,23 +996,23 @@ TEST_CASE("CudaLangevinPistonIntegratorReinitializesChangedCrystalPhase") {
       std::vector<double>(3, 0.0), 0.0);
   // The start-up removes the net motion that the two steps left in the
   // velocities.
-  std::vector<double4> expectedVelocities = velocities;
+  std::vector<Double4> expectedVelocities = velocities;
   double momentum[3] = {0.0, 0.0, 0.0};
   double totalMass = 0.0;
-  for (const double4 &velocity : velocities) {
+  for (const Double4 &velocity : velocities) {
     const double mass = 1.0 / velocity.w;
     momentum[0] += mass * velocity.x;
     momentum[1] += mass * velocity.y;
     momentum[2] += mass * velocity.z;
     totalMass += mass;
   }
-  for (double4 &velocity : expectedVelocities) {
+  for (Double4 &velocity : expectedVelocities) {
     velocity.x -= momentum[0] / totalMass;
     velocity.y -= momentum[1] / totalMass;
     velocity.z -= momentum[2] / totalMass;
   }
-  apo_test::CheckVectorsClose<double4>(
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses()),
+  apo_test::CheckVectorsClose<Double4>(
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses()),
       expectedVelocities, 0.0);
   CHECK(integrator->getTotNumSteps() == completedSteps);
   CHECK(integrator->getRngSequencePos() == sequence);

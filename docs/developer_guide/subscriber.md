@@ -237,7 +237,7 @@ base methods operate on borrowed embedded views, and the integrator retains
 Python wrappers to preserve those views. Status translation is centralized in
 `configure_status_function()` rather than duplicated by subscriber wrappers.
 
-Host/device data flow is explicit. DCD copies `CudaContainer<float4>` device
+Host/device data flow is explicit. DCD copies `CudaContainer<Float4>` device
 coordinates to host before splitting components. Restart copies each required
 context or integrator container to host before text formatting. These transfers
 are blocking at the device level.

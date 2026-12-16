@@ -175,13 +175,13 @@ void Force<T>::convert(Force<T2> &force, cudaStream_t stream) {
   if (force.stride() == this->stride()) {
     constexpr int nthread = 512;
     const int nblock = (3 * this->stride() - 1) / nthread + 1;
-    reduce_force<T, T2><<<nblock, nthread, 0, stream>>>(
-        3 * this->stride(), this->xyz(), force.xyz());
+    reduce_force<<<nblock, nthread, 0, stream>>>(3 * this->stride(),
+                                                 this->xyz(), force.xyz());
     cudaCheck(cudaGetLastError());
   } else {
     constexpr int nthread = 512;
     const int nblock = (this->size() - 1) / nthread + 1;
-    reduce_force<T, T2><<<nblock, nthread, 0, stream>>>(
+    reduce_force<<<nblock, nthread, 0, stream>>>(
         this->size(), this->stride(), this->xyz(), force.stride(), force.xyz());
     cudaCheck(cudaGetLastError());
   }
@@ -201,8 +201,7 @@ void Force<T>::convert(cudaStream_t stream) {
   constexpr int nthread = 512;
   const int nblock = (3 * this->stride() - 1) / nthread + 1;
 
-  reduce_force<T, T2>
-      <<<nblock, nthread, 0, stream>>>(3 * this->stride(), this->xyz());
+  reduce_force<<<nblock, nthread, 0, stream>>>(3 * this->stride(), this->xyz());
   cudaCheck(cudaGetLastError());
 
   return;
@@ -221,8 +220,8 @@ void Force<T>::convert_to(Force<T3> &force, cudaStream_t stream) {
   constexpr int nthread = 512;
   const int nblock = (3 * this->stride() - 1) / nthread + 1;
 
-  reduce_force<T, T2><<<nblock, nthread, 0, stream>>>(
-      3 * this->stride(), this->xyz(), (T2 *)force.xyz());
+  reduce_force<<<nblock, nthread, 0, stream>>>(3 * this->stride(), this->xyz(),
+                                               (T2 *)force.xyz());
   cudaCheck(cudaGetLastError());
 
   return;
@@ -242,8 +241,8 @@ void Force<T>::convert_add(Force<T3> &force, cudaStream_t stream) {
   constexpr int nthread = 512;
   const int nblock = (3 * this->stride() - 1) / nthread + 1;
 
-  reduce_add_force<T, T2, T3><<<nblock, nthread, 0, stream>>>(
-      3 * this->stride(), force.xyz(), this->xyz());
+  reduce_add_force<<<nblock, nthread, 0, stream>>>(3 * this->stride(),
+                                                   force.xyz(), this->xyz());
   cudaCheck(cudaGetLastError());
 
   return;
@@ -263,8 +262,8 @@ void Force<T>::add(Force<T3> &force, cudaStream_t stream) {
   constexpr int nthread = 512;
   const int nblock = (3 * this->stride() - 1) / nthread + 1;
 
-  add_force<T2, T3><<<nblock, nthread, 0, stream>>>(
-      3 * this->stride(), force.xyz(), (T2 *)this->xyz());
+  add_force<<<nblock, nthread, 0, stream>>>(3 * this->stride(), force.xyz(),
+                                            (T2 *)this->xyz());
   cudaCheck(cudaGetLastError());
 
   return;
@@ -275,7 +274,7 @@ void Force<T>::add(Force<T3> &force, cudaStream_t stream) {
 //
 template <typename T>
 template <typename T2>
-void Force<T>::add(float3 *force_data, int force_n, cudaStream_t stream) {
+void Force<T>::add(Float3 *force_data, int force_n, cudaStream_t stream) {
   assert(force_n <= this->size());
   assert(sizeof(T) == sizeof(T2));
 
@@ -365,7 +364,7 @@ template void Force<long long int>::convert<double>(Force<double> &force,
                                                     cudaStream_t stream);
 template void Force<float>::convert_to<double>(Force<long long int> &force,
                                                cudaStream_t stream);
-template void Force<long long int>::add<double>(float3 *force_data, int force_n,
+template void Force<long long int>::add<double>(Float3 *force_data, int force_n,
                                                 cudaStream_t stream);
 template void Force<long long int>::save<double>(const char *filename);
 template void Force<long long int>::save<float>(const char *filename);

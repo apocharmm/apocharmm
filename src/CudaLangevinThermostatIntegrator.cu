@@ -160,10 +160,10 @@ std::string CudaLangevinThermostatIntegrator::getRestartKind(void) const {
 }
 
 __global__ static void PositionUpdateKernel(
-    double4 *__restrict__ coordsCharges, double4 *__restrict__ coordsDelta,
+    Double4 *__restrict__ coordsCharges, Double4 *__restrict__ coordsDelta,
     curandStatePhilox4_32_10_t *__restrict__ rngStates,
-    const double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ velMass, const int *__restrict__ fixedAtomFlags,
+    const Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ velMass, const int *__restrict__ fixedAtomFlags,
     const double *__restrict__ forces, const int forceStride,
     const int numAtoms, const double gamma, const double kbt,
     const double timeStep) {
@@ -177,7 +177,7 @@ __global__ static void PositionUpdateKernel(
   for (int i = index; i < numAtoms; i += stride) {
     curandStatePhilox4_32_10_t state = rngStates[i];
     const double rdf = sqrt(2.0 * gamma * kbt / velMass[i].w) / timeStep;
-    const float4 rn = curand_normal4(&state);
+    const Float4 rn = curand_normal4(&state);
     const double fact = timeStep2 * velMass[i].w * denomGamma;
     const double fx =
         forces[0 * forceStride + i] + rdf * static_cast<double>(rn.x);
@@ -231,7 +231,7 @@ void CudaLangevinThermostatIntegrator::updatePositions(void) {
 __global__ static void
 StartUpRandomForceKernel(curandStatePhilox4_32_10_t *__restrict__ rngStates,
                          double *__restrict__ forces, const int forceStride,
-                         const double4 *__restrict__ velMass,
+                         const Double4 *__restrict__ velMass,
                          const int *__restrict__ fixedAtomFlags,
                          const int numAtoms, const double gamma,
                          const double kbt, const double timeStep) {
@@ -240,7 +240,7 @@ StartUpRandomForceKernel(curandStatePhilox4_32_10_t *__restrict__ rngStates,
 
   for (int i = index; i < numAtoms; i += stride) {
     curandStatePhilox4_32_10_t state = rngStates[i];
-    const float4 rn = curand_normal4(&state);
+    const Float4 rn = curand_normal4(&state);
 
     // A fixed atom still draws its random numbers but feels no force.
     if (fixedAtomFlags[i] == 0) {

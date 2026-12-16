@@ -134,7 +134,7 @@ For a restraint containing `N` atoms:
 | Reference distance | `double` | `double` | `float()`-convertible object | Finite `r0` of either sign, angstroms |
 | Masses | `std::vector<double>` of length `N` | `double[N]` | Iterable of `N` `float()`-convertible values | Finite values of either sign with a finite nonzero selected total, normally atomic mass units |
 | Box | `std::vector<double>` of length 3 | Supplied through `ForceManager` | Supplied through `CharmmContext` or `ForceManager` | Orthorhombic `[x, y, z]` lengths, angstroms; stored but not used in evaluation |
-| Current coordinates | Device `float4[N]` | Not exposed directly | Not exposed directly | `[x, y, z, charge]`; Cartesian values in angstroms, charge ignored |
+| Current coordinates | Device `Float4[N]` | Not exposed directly | Not exposed directly | `[x, y, z, charge]`. Cartesian values in angstroms, charge ignored |
 | Force output | `Force<AT>` | Managed through `ForceManager` | Managed through `ForceManager` | Structure-of-arrays potential gradient, kcal mol^-1 angstrom^-1 |
 | Energy output | `CudaEnergyVirial` term `hmcm` | Managed through `ForceManager` | Managed through `ForceManager` | Kilocalories per mole |
 

@@ -18,6 +18,7 @@
 // aphynninen@hotmail.com
 //
 #include "CudaNeighborListStruct.h"
+#include "cuda_utils.h"
 #include <cuda.h>
 
 struct keyval_t {
@@ -65,7 +66,7 @@ private:
 
   // x and y coordinates and zone of each column
   int col_xy_zone_len;
-  int3 *col_xy_zone;
+  Int3 *col_xy_zone;
 
   // Column index of each atom
   int atom_icol_len;
@@ -77,7 +78,7 @@ private:
 
   // Temporary array used for constructing xyzq
   int xyzqTmpLen;
-  float4 *xyzqTmp;
+  Float4 *xyzqTmp;
 
 #ifdef BUCKET_SORT_IN_USE
   //-------------------------------------------------
@@ -112,7 +113,7 @@ private:
   bool test;
 
   bool test_z_columns(const int *zone_patom, const ZoneParam_t *h_ZoneParam,
-                      const float4 *xyzq, const float4 *xyzq_sorted,
+                      const Float4 *xyzq, const Float4 *xyzq_sorted,
                       const int *col_patom, const int *ind_sorted);
 
   void setZoneParam(ZoneParam_t *h_ZoneParam, ZoneParam_t *d_ZoneParam,
@@ -131,7 +132,7 @@ public:
                        const int izoneEnd);
   ~CudaNeighborListSort() noexcept;
 
-  void calc_min_max_xyz(const int *zone_patom, const float4 *xyzq,
+  void calc_min_max_xyz(const int *zone_patom, const Float4 *xyzq,
                         ZoneParam_t *h_ZoneParam, ZoneParam_t *d_ZoneParam,
                         cudaStream_t stream);
 
@@ -143,17 +144,17 @@ public:
   void sort_core(const int *zone_patom, const int cellStart, const int colStart,
                  ZoneParam_t *h_ZoneParam, ZoneParam_t *d_ZoneParam,
                  NlistParam_t *d_NlistParam, int *cell_patom, int *col_ncellz,
-                 int4 *cell_xyz_zone, int *col_cell, int *ind_sorted,
-                 const float4 *xyzq, float4 *xyzq_sorted, cudaStream_t stream);
+                 Int4 *cell_xyz_zone, int *col_cell, int *ind_sorted,
+                 const Float4 *xyzq, Float4 *xyzq_sorted, cudaStream_t stream);
 
   void sort_build_indices(const int *zone_patom, const int cellStart,
-                          int *cell_patom, const float4 *xyzq, int *loc2glo,
+                          int *cell_patom, const Float4 *xyzq, int *loc2glo,
                           int *glo2loc, int *ind_sorted, bb_t *bb,
                           float *cell_bz, cudaStream_t stream);
 
   bool test_sort(const int *zone_patom, const int cellStart,
-                 const ZoneParam_t *h_ZoneParam, const float4 *xyzq,
-                 const float4 *xyzq_sorted, const int *ind_sorted,
+                 const ZoneParam_t *h_ZoneParam, const Float4 *xyzq,
+                 const Float4 *xyzq_sorted, const int *ind_sorted,
                  const int *cell_patom);
 
   // void reset();
@@ -170,15 +171,15 @@ public:
 
   /*
   void sort(const int *zone_patom,
-            const float3 *max_xyz, const float3 *min_xyz,
-            float4 *xyzq,
-            float4 *xyzq_sorted,
+            const Float3 *max_xyz, const Float3 *min_xyz,
+            Float4 *xyzq,
+            Float4 *xyzq_sorted,
             int *loc2glo,
             cudaStream_t stream=0);
 
   void sort(const int *zone_patom,
-            float4 *xyzq,
-            float4 *xyzq_sorted,
+            Float4 *xyzq,
+            Float4 *xyzq_sorted,
             int *loc2glo,
             cudaStream_t stream=0);
   */

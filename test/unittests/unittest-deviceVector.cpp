@@ -368,7 +368,8 @@ TEST_CASE("CopyAssignmentSwap") {
     const std::size_t originalSize = v.size();
     const std::size_t originalCapacity = v.capacity();
 
-    CHECK_NOTHROW(v = std::move(v));
+    DeviceVector<int> &self = v;
+    CHECK_NOTHROW(v = std::move(self));
 
     CHECK(v.data() == originalData);
     CHECK(v.size() == originalSize);

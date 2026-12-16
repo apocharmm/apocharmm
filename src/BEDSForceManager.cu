@@ -170,7 +170,7 @@ void BEDSForceManager::weighForces() {
       m_TotalForceValues->xyz());
 }
 
-void BEDSForceManager::calcForce(const float4 *xyzq, bool reset,
+void BEDSForceManager::calcForce(const Float4 *xyzq, bool reset,
                                  bool calcEnergy, bool calcVirial) {
 
   calcEnergy = true; // need the energies to weight the forces

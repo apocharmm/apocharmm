@@ -14,12 +14,12 @@
  * absolute coordinates.*/
 __global__ void constantPressurePostDriftSimpleKernel(
     // inputs
-    const double4 *__restrict__ relative_xyzq, /**< The device pointer to the
+    const Double4 *__restrict__ relative_xyzq, /**< The device pointer to the
                                                   array of atom positions
                                                   relative to the
                                                   center of mass of their
                                                   pressure group.*/
-    const double4 *__restrict__ relative_vel_mass, /**< The device pointer to
+    const Double4 *__restrict__ relative_vel_mass, /**< The device pointer to
                                                       the array of relative
                                                       velocity and mass of
                                                       every atom.*/
@@ -27,14 +27,14 @@ __global__ void constantPressurePostDriftSimpleKernel(
                                             the position of the center of mass
                                             of each pressure group, and the
                                             atoms that are in the group.*/
-    const double4 *__restrict__ com_momentum_invmass, /**< The device pointer to
+    const Double4 *__restrict__ com_momentum_invmass, /**< The device pointer to
                                                          the array of the group
                                                          net momentums and
                                                          inverse masses.*/
     // outputs
-    double4 *__restrict__ absolute_xyzq, /**< The device pointer to the array of
+    Double4 *__restrict__ absolute_xyzq, /**< The device pointer to the array of
                                             absolute atom positions.*/
-    double4 *__restrict__ absolute_vel_mass, /**< The device pointer to the
+    Double4 *__restrict__ absolute_vel_mass, /**< The device pointer to the
                                                 array of absolute velocity and
                                                 mass of every atom.*/
     // parameters
@@ -68,12 +68,12 @@ __global__ void constantPressurePostDriftSimpleKernel(
 
 ConstantPressurePostDrift::ConstantPressurePostDrift(
     // inputs
-    const double4 *__restrict__ relative_xyzq, /**< The device pointer to the
+    const Double4 *__restrict__ relative_xyzq, /**< The device pointer to the
                                                   array of atom positions
                                                   relative to
                                                   the center of mass of their
                                                   pressure group.*/
-    const double4 *__restrict__ relative_vel_mass, /**< The device pointer to
+    const Double4 *__restrict__ relative_vel_mass, /**< The device pointer to
                                                       the array of relative
                                                       velocity and
                                                       mass of every atom.*/
@@ -81,14 +81,14 @@ ConstantPressurePostDrift::ConstantPressurePostDrift(
                                             the position of the center of mass
                                             of each pressure group, and the
                                             atoms that are in the group.*/
-    const double4 *__restrict__ com_momentum_invmass, /**< The device pointer to
+    const Double4 *__restrict__ com_momentum_invmass, /**< The device pointer to
                                                          the array of the group
                                                          net momentums and
                                                          inverse masses.*/
     // outputs
-    double4 *__restrict__ absolute_xyzq, /**< The device pointer to the array of
+    Double4 *__restrict__ absolute_xyzq, /**< The device pointer to the array of
                                             absolute atom positions.*/
-    double4 *__restrict__ absolute_vel_mass, /**< The device pointer to the
+    Double4 *__restrict__ absolute_vel_mass, /**< The device pointer to the
                                                 array of absolute velocity and
                                                 mass of every atom.*/
     // parameters

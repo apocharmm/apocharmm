@@ -32,7 +32,7 @@ pressureGroupVirialSimpleKernel(const double *__restrict__ forcex,
                                 const double *__restrict__ relative_coordsx,
                                 const double *__restrict__ relative_coordsy,
                                 const double *__restrict__ relative_coordsz,
-                                int numAtoms, double3 *__restrict__ virial);
+                                int numAtoms, Double3 *__restrict__ virial);
 
 /** Creates a graph that calculates the virial correction for pressure groups*/
 class PressureGroupVirialGraph : public CudaIntegratorGraph {
@@ -62,7 +62,7 @@ public:
                            const double *__restrict__ x,
                            const double *__restrict__ y,
                            const double *__restrict__ z, int numAtoms,
-                           double3 *__restrict__ virial);
+                           Double3 *__restrict__ virial);
   /** Destroy the graph, its nodes, and free internal memory.*/
   ~PressureGroupVirialGraph();
 
@@ -77,6 +77,6 @@ private:
   const double *__restrict__ x;
   const double *__restrict__ y;
   const double *__restrict__ z;
-  double3 *__restrict__ virial;
+  Double3 *__restrict__ virial;
   int numAtoms;
 };

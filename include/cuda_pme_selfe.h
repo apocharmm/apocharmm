@@ -11,7 +11,7 @@
 // calc_self_energy_kernel body
 // Calculates self energy
 // kappa_ccelec_sqrtpi = kappa*ccelec/sqrt(pi)
-(const int ncoord, const float4 *xyzq, const double kappa_ccelec_sqrtpi,
+(const int ncoord, const Float4 *xyzq, const double kappa_ccelec_sqrtpi,
 #ifdef DOMDEC_MSLDPME
  const float *bixlam, double *biflam, const int *blockIndexes,
 #endif

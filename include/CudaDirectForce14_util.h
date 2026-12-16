@@ -28,7 +28,7 @@ __global__ void CUDA_14_KERNEL_NAME(
     const int *in14BlockToBlock, const int *ex14BlockToBlock,
     const int *in14BlockToTblPos, const int *ex14BlockToTblPos,
 #endif
-    const int *vdwtype, const float *vdwparam14, const float4 *xyzq,
+    const int *vdwtype, const float *vdwparam14, const Float4 *xyzq,
 #ifdef USE_BLOCK
 #ifdef USE_TEXTURE_OBJECTS
     const cudaTextureObject_t blockParamTexObj,
@@ -44,14 +44,14 @@ __global__ void CUDA_14_KERNEL_NAME(
     double *__restrict__ energy_vdw, double *__restrict__ energy_elec,
     double *__restrict__ energy_excl) {
   // Amount of shared memory required:
-  // blockDim.x*sizeof(double2)
+  // blockDim.x*sizeof(Double2)
   // #ifdef USE_BLOCK_SOFTCORE
-  extern __shared__ double3 shpot[]; // Only need double3 if soft cores are in
+  extern __shared__ Double3 shpot[]; // Only need Double3 if soft cores are in
                                      // use, but compiler doesn't seem smart
                                      // enough to see that, or else I've missed
                                      // a subtle bug
                                      // #else
-                                     //   extern __shared__ double2 shpot[];
+                                     //   extern __shared__ Double2 shpot[];
                                      // #endif
 
   if (blockIdx.x < nin14block) { // for USE_BLOCK, this is ALL nin14block

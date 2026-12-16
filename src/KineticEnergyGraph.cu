@@ -12,7 +12,7 @@
 /** calculate the total kinetic energy*/
 __global__ void kineticEnergySimpleKernel(
     // inputs
-    const double4 *__restrict__ vel_mass, /**< The device pointer to the array
+    const Double4 *__restrict__ vel_mass, /**< The device pointer to the array
                                              of velocity and mass of every
                                              atom.*/
     // outputs
@@ -35,7 +35,7 @@ __global__ void kineticEnergySimpleKernel(
 
 KineticEnergyGraph::KineticEnergyGraph(
     // inputs
-    const double4 *__restrict__ vel_mass,
+    const Double4 *__restrict__ vel_mass,
     double *__restrict__ total_kinetic_energy,
     // parameters
     int numAtoms)

@@ -38,8 +38,8 @@ public:
 
   // virtual void get_energy_virial(const bool calc_energy, const bool
   // calc_virial,
-  //				 double& energy, double& energy_self, double *virial) =
-  //0;
+  //				 double& energy, double& energy_self, double
+  //*virial) = 0;
 };
 
 #endif // DOMDECRECIP_H

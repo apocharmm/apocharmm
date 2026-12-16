@@ -116,10 +116,10 @@ CudaPressureCalculator::getAveragePressureScalar(void) const {
 template <int blockSize>
 __global__ static void HolonomicConstraintVirialPartialSumsKernel(
     double *__restrict__ holonomicConstraintVirialPartialSums,
-    const double4 *__restrict__ coordsRef,
-    const double4 *__restrict__ coordsCharges,
-    const double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ velMass, const int numAtoms,
+    const Double4 *__restrict__ coordsRef,
+    const Double4 *__restrict__ coordsCharges,
+    const Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ velMass, const int numAtoms,
     const double forceFactor) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -127,7 +127,7 @@ __global__ static void HolonomicConstraintVirialPartialSumsKernel(
   double virial[9] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   for (int i = index; i < numAtoms; i += stride) {
     const double fact = 1.0 / (forceFactor * velMass[i].w);
-    const double4 r = coordsRef[i];
+    const Double4 r = coordsRef[i];
     const double fx = fact * (coordsCharges[i].x - r.x - coordsDelta[i].x);
     const double fy = fact * (coordsCharges[i].y - r.y - coordsDelta[i].y);
     const double fz = fact * (coordsCharges[i].z - r.z - coordsDelta[i].z);
@@ -150,10 +150,10 @@ __global__ static void HolonomicConstraintVirialPartialSumsKernel(
 }
 
 void CudaPressureCalculator::computeHolonomicConstraintVirial(
-    const CudaContainer<double4> &coordsRef,
-    const CudaContainer<double4> &coordsCharges,
-    const CudaContainer<double4> &coordsDelta,
-    const CudaContainer<double4> &velMass, const double forceFactor) {
+    const CudaContainer<Double4> &coordsRef,
+    const CudaContainer<Double4> &coordsCharges,
+    const CudaContainer<Double4> &coordsDelta,
+    const CudaContainer<Double4> &velMass, const double forceFactor) {
   constexpr int numThreads = 256;
   const int numBlocks = (m_NumAtoms + numThreads - 1) / numThreads;
 
@@ -178,10 +178,10 @@ void CudaPressureCalculator::computeHolonomicConstraintVirial(
 template <int blockSize>
 __global__ static void HolonomicConstraintResidualVirialPartialSumsKernel(
     double *__restrict__ holonomicConstraintVirialPartialSums,
-    const double4 *__restrict__ coordsCharges,
-    const double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ velMass, const double *__restrict__ forces,
+    const Double4 *__restrict__ coordsCharges,
+    const Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ velMass, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double displacementFactor,
     const double forceFactor) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
@@ -203,7 +203,7 @@ __global__ static void HolonomicConstraintResidualVirialPartialSumsKernel(
     const double fx = fact * (coordsDelta[i].x - ux);
     const double fy = fact * (coordsDelta[i].y - uy);
     const double fz = fact * (coordsDelta[i].z - uz);
-    const double4 r = coordsCharges[i];
+    const Double4 r = coordsCharges[i];
 
     virial[0] += r.x * fx;
     virial[1] += r.x * fy;
@@ -223,10 +223,10 @@ __global__ static void HolonomicConstraintResidualVirialPartialSumsKernel(
 }
 
 void CudaPressureCalculator::computeHolonomicConstraintResidualVirial(
-    const CudaContainer<double4> &coordsCharges,
-    const CudaContainer<double4> &coordsDelta,
-    const CudaContainer<double4> &coordsDeltaOld,
-    const CudaContainer<double4> &velMass, const double *forces,
+    const CudaContainer<Double4> &coordsCharges,
+    const CudaContainer<Double4> &coordsDelta,
+    const CudaContainer<Double4> &coordsDeltaOld,
+    const CudaContainer<Double4> &velMass, const double *forces,
     const int forceStride, const double displacementFactor,
     const double forceFactor) {
   constexpr int numThreads = 256;
@@ -253,9 +253,9 @@ void CudaPressureCalculator::computeHolonomicConstraintResidualVirial(
 template <int blockSize>
 __global__ static void KineticPressurePartialSumsKernel(
     double *__restrict__ kineticPressureTensorPartialSums,
-    const double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ velMass, const int numAtoms,
+    const Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ velMass, const int numAtoms,
     const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -264,8 +264,8 @@ __global__ static void KineticPressurePartialSumsKernel(
   double kinetic[9] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   for (int i = index; i < numAtoms; i += stride) {
     const double fact = 0.5 / (timeStep2 * velMass[i].w);
-    const double4 u = coordsDelta[i];
-    const double4 v = coordsDeltaOld[i];
+    const Double4 u = coordsDelta[i];
+    const Double4 v = coordsDeltaOld[i];
 
     kinetic[0] += fact * (u.x * u.x + v.x * v.x);
     kinetic[1] += fact * (u.x * u.y + v.x * v.y);
@@ -285,9 +285,9 @@ __global__ static void KineticPressurePartialSumsKernel(
 }
 
 void CudaPressureCalculator::computeKineticPressureTensor(
-    const CudaContainer<double4> &coordsDelta,
-    const CudaContainer<double4> &coordsDeltaOld,
-    const CudaContainer<double4> &velMass, const double timeStep) {
+    const CudaContainer<Double4> &coordsDelta,
+    const CudaContainer<Double4> &coordsDeltaOld,
+    const CudaContainer<Double4> &velMass, const double timeStep) {
   constexpr int numThreads = 256;
   const int numBlocks = (m_NumAtoms + numThreads - 1) / numThreads;
 

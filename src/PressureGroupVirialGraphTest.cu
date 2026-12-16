@@ -28,16 +28,16 @@ TEST_CASE("Pressure group simple kernel") {
   double *coordsx_d;
   double *coordsy_d;
   double *coordsz_d;
-  double3 *virial_d;
-  double3 virial;
-  double3 *virial_h = &virial;
+  Double3 *virial_d;
+  Double3 virial;
+  Double3 *virial_h = &virial;
   forcex_h = (double *)malloc(numAtoms * sizeof(double));
   forcey_h = (double *)malloc(numAtoms * sizeof(double));
   forcez_h = (double *)malloc(numAtoms * sizeof(double));
   cudaCheck(cudaMalloc((void **)&forcex_d, numAtoms * sizeof(double)));
   cudaCheck(cudaMalloc((void **)&forcey_d, numAtoms * sizeof(double)));
   cudaCheck(cudaMalloc((void **)&forcez_d, numAtoms * sizeof(double)));
-  cudaCheck(cudaMalloc((void **)&virial_d, sizeof(double3)));
+  cudaCheck(cudaMalloc((void **)&virial_d, sizeof(Double3)));
   coordsx_h = (double *)malloc(numAtoms * sizeof(double));
   coordsy_h = (double *)malloc(numAtoms * sizeof(double));
   coordsz_h = (double *)malloc(numAtoms * sizeof(double));
@@ -76,7 +76,7 @@ TEST_CASE("Pressure group simple kernel") {
     cudaCheck(cudaGraphInstantiate(&exec_graph, mygraph, NULL, NULL, 0));
     cudaCheck(cudaGraphLaunch(exec_graph, 0));
     cudaCheck(cudaDeviceSynchronize());
-    cudaCheck(cudaMemcpy(virial_h, virial_d, sizeof(double3),
+    cudaCheck(cudaMemcpy(virial_h, virial_d, sizeof(Double3),
                          cudaMemcpyDeviceToHost));
 
     cudaCheck(cudaGraphExecDestroy(exec_graph));

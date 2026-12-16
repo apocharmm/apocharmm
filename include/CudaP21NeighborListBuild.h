@@ -12,6 +12,7 @@
 
 #include "CudaNeighborListBuild.h"
 #include "CudaNeighborListStruct.h"
+#include "cuda_utils.h"
 // #include "gpu_utils.h"
 #include <cuda_runtime.h>
 
@@ -24,9 +25,9 @@ public:
              const ZoneParam_t *__restrict__ h_zoneParam,
              const ZoneParam_t *__restrict__ d_zoneParam, const float boxx,
              const float boxy, const float boxz, const float rcut,
-             const float4 *xyzq, const int *loc2glo, const int *glo2loc,
+             const Float4 *xyzq, const int *loc2glo, const int *glo2loc,
              const int *atomExclPos, const int *atomExcl,
-             const int4 *cell_xyz_zone, const int *col_ncellz,
+             const Int4 *cell_xyz_zone, const int *col_ncellz,
              const int *col_cell, const float *cell_bz, const int *cell_patom,
              const bb_t *bb, NlistParam_t *h_NlistParam,
              NlistParam_t *d_NlistParam, cudaStream_t stream);

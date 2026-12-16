@@ -17,6 +17,7 @@
 
 #include "CudaContainer.h"
 #include "CudaEnergyVirial.h"
+#include "cuda_utils.h"
 #include <memory>
 
 class Multipole {
@@ -75,12 +76,12 @@ public:
 
   void setup();
 
-  void calculateForce(const float4 *xyzq, bool calcEnergy, bool calcVirial);
-  void calc_force(const float4 *xyzq, bool calcEnergy, bool calcVirial);
+  void calculateForce(const Float4 *xyzq, bool calcEnergy, bool calcVirial);
+  void calc_force(const Float4 *xyzq, bool calcEnergy, bool calcVirial);
 
   // for debugging
   void printSphericalDipoles(void);
-  void printSphericalQuadrupoles(void) ;
+  void printSphericalQuadrupoles(void);
 
 private:
   CudaEnergyVirial &energyVirial;
@@ -105,5 +106,5 @@ private:
 
   CudaContainer<float> labFrameDipoles, labFrameQuadrupoles, labFrameOctopoles;
 
-  CudaContainer<int4> multipoleParticles;
+  CudaContainer<Int4> multipoleParticles;
 };

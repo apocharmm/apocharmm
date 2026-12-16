@@ -9,7 +9,7 @@ the working unit tests (cf. run_tests.sh) can be used for performing molecular
 dynamics simulations. The Python API is under active development, and some
 apoCHARMM features may not yet be available through Python.
 
-The [apoCHARMM documentation site](https://jeg7.github.io/apocharmm/) has
+The [apoCHARMM documentation site](https://apocharmm.github.io/apocharmm/) has
 worked examples, a user guide, the API reference, and developer documentation.
 
 Any work that uses apoCHARMM should cite the following publication:
@@ -21,7 +21,7 @@ methods," J. Chem. Phys. 162, 182501
 
 The examples in that paper use the earlier pybind11-based Python interface. The
 last version of the repository with that interface is tagged
-`pre-merge-2026-12`.
+`pre-merge-2026-12`. [CHANGELOG.md](CHANGELOG.md) lists the changes since then.
 
 ## License
 
@@ -61,14 +61,32 @@ Bernard R. Brooks (NIH)
 The source code was developed using the following tool and compiler versions.
 Other versions may work.
 
-* GCC [12.2.0]
-* CUDA [12.2.140]
+* GCC [14.3.0]
+* CUDA [12.8] and [13.2]
 * CMake [3.25.1]
+
+### CUDA toolkits
+
+apoCHARMM builds with CUDA 12 and with CUDA 13. CUDA 13 can't compile for GPUs
+older than Turing (compute capability 7.5), so Pascal and Volta GPUs need a
+CUDA 12 build. CMake picks the default architectures from the toolkit's version:
+
+| Toolkit   | GPUs             | Default architectures | GCC     | Driver |
+| --------- | ---------------- | --------------------- | ------- | ------ |
+| CUDA 12.x | Pascal and newer | `60;70;80;90`         | 6 to 14 | 525+   |
+| CUDA 13.x | Turing and newer | `75;80;90;100;120`    | 6 to 15 | 580+   |
+
+The GCC column gives the versions that CUDA 12.8, 12.9, 13.0, and 13.2 accept.
+Older CUDA 12 releases accept fewer, and CUDA 13.4 and newer also accept GCC 16.
+GCC 14 works with both toolkits. The driver column gives the oldest NVIDIA
+driver that runs a build from that toolkit. With a driver older than the
+toolkit, the build must include the GPU's own architecture. A CUDA 13 build
+asked for an architecture below 75 stops at configure time.
 
 ### 0. Clone this repository
 
 ```
-git clone https://github.com/samarjeet/apocharmm.git
+git clone https://github.com/apocharmm/apocharmm.git
 cd apocharmm/
 ```
 
@@ -112,6 +130,21 @@ cmake -S . -B build -DAPOCHARMM_CUDA_ARCHITECTURES="80;90"
 cmake --build build --parallel
 ```
 
+To build with both toolkits, give each one its own build directory and choose
+its compiler with `CMAKE_CUDA_COMPILER`. Each build directory holds its own
+`bin/` and `lib/`:
+
+```
+cmake -S . -B build-cuda12 -DCMAKE_CUDA_COMPILER=/usr/local/cuda-12.9/bin/nvcc
+cmake --build build-cuda12 --parallel
+cmake -S . -B build-cuda13 -DCMAKE_CUDA_COMPILER=/usr/local/cuda-13.2/bin/nvcc
+cmake --build build-cuda13 --parallel
+```
+
+nvcc compiles host code with the `g++` on the `PATH`. When that GCC is outside
+the toolkit's range, add `-DCMAKE_CUDA_HOST_COMPILER=g++-14` (or another
+supported GCC).
+
 ### 2. Build the API documentation
 
 Documentation generation is optional and is not part of the default build.
@@ -138,9 +171,13 @@ that leads to the `apocharmm/` directory (i.e. Where you cloned it).**
 
 ```
 # For apoCHARMM
-export APOCHARMM_LIBRARY_PATH=/absolute/path/to/apocharmm/lib/libapocharmm_c.so
+export APOCHARMM_LIBRARY_PATH=/absolute/path/to/apocharmm/build/lib/libapocharmm_c.so
 export PYTHONPATH=/absolute/path/to/apocharmm/python:$PYTHONPATH
 ```
+
+The library is in the `lib/` directory of the build directory. With more than
+one build, point `APOCHARMM_LIBRARY_PATH` at the one to use, for example
+`build-cuda13/lib/libapocharmm_c.so`.
 
 ## Testing and Examples
 
@@ -200,16 +237,20 @@ test suite:
 ./run_tests.sh
 ```
 
+It tests the first of `build-cuda<N>-release`, `build-cuda<N>-debug`, and
+`build-cuda<N>` that exists, where `N` is the major version of the `nvcc` on the
+`PATH`, and `build` otherwise.
+
 Example scripts for common tasks are in the [example directory](examples). The
 Examples section of the documentation site explains each one.
 
 ## Getting Help, Feature Requests, and Contributing
 
-Please report bugs and request features through the
-[issue tracker](https://github.com/samarjeet/apocharmm/issues).
+Please report bugs, request features, and ask questions through the
+[issue tracker](https://github.com/apocharmm/apocharmm/issues).
 
-Please contact <james.gonzales@nih.gov> for any of the following:
+Code and documentation contributions are made through pull requests, as
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) describes.
 
-* Trouble installing
-* Trouble using
-* Code/feature contributions
+For trouble installing or using apoCHARMM, you can also contact
+<james.gonzales@nih.gov>.

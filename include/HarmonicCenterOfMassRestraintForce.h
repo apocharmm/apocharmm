@@ -459,7 +459,7 @@ public:
    *
    * Changed selected arrays are first copied to the device on the private
    * stream, which is then synchronized. The method then reads `m_NumAtoms`
-   * device `float4` coordinate-charge records, computes the selected center
+   * device `Float4` coordinate-charge records, computes the selected center
    * from raw coordinates, computes the energy and the CHARMM gradient factors,
    * and distributes them to the selected atoms in proportion to their weights.
    * All three kernels use the private stream and return after immediate launch
@@ -470,7 +470,7 @@ public:
    * therefore be stale.
    *
    * @param[in] xyzq Borrowed non-NULL CUDA-device pointer to at least
-   * `m_NumAtoms` contiguous `float4` records in `[x, y, z, charge]` order.
+   * `m_NumAtoms` contiguous `Float4` records in `[x, y, z, charge]` order.
    * Coordinates use angstroms and the charge component is ignored. The pointer
    * must remain valid until the private stream completes all queued work.
    * @param[in] calcEnergy Whether to add the current restraint energy to the
@@ -494,7 +494,7 @@ public:
    * @warning A launch failure after earlier kernels were enqueued can leave a
    * partially updated calculation once the stream completes.
    */
-  void calcForce(const float4 *xyzq, const bool calcEnergy,
+  void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial);
 
 private:

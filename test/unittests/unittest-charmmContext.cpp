@@ -668,7 +668,7 @@ TEST_CASE("CharmmContextEnergyTableTracksPrintedEvaluations") {
   REQUIRE(potentialEnergy.size() == 1);
   const double firstEnergy = potentialEnergy[0];
 
-  std::vector<double3> coordinates = crd->getCoordinatesDP();
+  std::vector<Double3> coordinates = crd->getCoordinatesDP();
   REQUIRE(coordinates.empty() == false);
 
   coordinates[0].x += 0.25;
@@ -888,8 +888,8 @@ TEST_CASE("CharmmContextFixesAtoms") {
 
   ctx->setRandomSeed(314159);
   ctx->assignVelocitiesAtTemperature(300.0);
-  const std::vector<double4> velocities =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
   for (std::size_t i = 0; i < 3; i++) {
     CHECK(velocities[i].x == 0.0);
     CHECK(velocities[i].y == 0.0);
@@ -1003,21 +1003,21 @@ TEST_CASE("CharmmContextVelocityAssignmentsContinueTheRandomSequence") {
   ctx->setRandomSeed(314159);
 
   ctx->assignVelocitiesAtTemperature(300.0);
-  const std::vector<double4> first =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> first =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
 
   // A second assignment continues the sequence instead of repeating it.
   ctx->assignVelocitiesAtTemperature(300.0);
-  const std::vector<double4> second =
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses());
+  const std::vector<Double4> second =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
   CHECK(second[0].x != first[0].x);
 
   // Setting the seed again restarts the sequence.
   ctx->setRandomSeed(314159);
   ctx->assignVelocitiesAtTemperature(300.0);
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "velocities after the seed is set again",
-      apo_test::CopyToHost<double4>(ctx->getVelocitiesInverseMasses()), first,
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses()), first,
       TOLERANCE);
 }
 

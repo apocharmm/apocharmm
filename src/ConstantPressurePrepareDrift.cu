@@ -14,30 +14,30 @@
  * kinetic energies from the internal motions.*/
 __global__ void constantPressurePrepareDriftSimpleKernel(
     // inputs
-    const double4 *__restrict__ absolute_vel_mass, /**< The device pointer to
+    const Double4 *__restrict__ absolute_vel_mass, /**< The device pointer to
                                                       the array of absolute
                                                       velocity and mass of
                                                       every atom.*/
-    const double4 *__restrict__ absolute_xyzq, /**< The device pointer to the
+    const Double4 *__restrict__ absolute_xyzq, /**< The device pointer to the
                                                   array of absolute atom
                                                   positions.*/
     // outputs
-    double4 *__restrict__ relative_xyzq, /**< The device pointer to the array of
+    Double4 *__restrict__ relative_xyzq, /**< The device pointer to the array of
                                             atom positions relative to the
                                             center of mass of their pressure
                                             group.*/
-    double4 *__restrict__ relative_vel_mass, /**< The device pointer to the
+    Double4 *__restrict__ relative_vel_mass, /**< The device pointer to the
                                                 array of relative velocity and
                                                 mass of every atom.*/
     ComID_t *__restrict__ com_ids, /**< The device pointer to the array of the
                                       position of the center of mass of each
                                       pressure group, and the atoms that are in
                                       the group.*/
-    double4 *__restrict__ com_momentum_invmass, /**< The device pointer to the
+    Double4 *__restrict__ com_momentum_invmass, /**< The device pointer to the
                                                    array of the group net
                                                    momentums and inverse
                                                    masses.*/
-    double3 *__restrict__ com_kinetic_energy,  /**< The xx,yy, and zz components
+    Double3 *__restrict__ com_kinetic_energy,  /**< The xx,yy, and zz components
                                                   of the groups center of mass
                                                   kinetic  energy.*/
     double *__restrict__ total_kinetic_energy, /**< The total kinetic energy.*/
@@ -112,30 +112,30 @@ __global__ void constantPressurePrepareDriftSimpleKernel(
 
 ConstantPressurePrepareDrift::ConstantPressurePrepareDrift(
     // inputs
-    const double4 *__restrict__ absolute_vel_mass, /**< The device pointer to
+    const Double4 *__restrict__ absolute_vel_mass, /**< The device pointer to
                                                       the array of absolute
                                                       velocity and
                                                       mass of every atom.*/
-    const double4 *__restrict__ absolute_xyzq, /**< The device pointer to the
+    const Double4 *__restrict__ absolute_xyzq, /**< The device pointer to the
                                                   array of absolute atom
                                                   positions.*/
     // outputs
-    double4 *__restrict__ relative_xyzq, /**< The device pointer to the array of
+    Double4 *__restrict__ relative_xyzq, /**< The device pointer to the array of
                                             atom positions relative to the
                                             center of mass of their pressure
                                             group.*/
-    double4 *__restrict__ relative_vel_mass, /**< The device pointer to the
+    Double4 *__restrict__ relative_vel_mass, /**< The device pointer to the
                                                 array of relative velocity and
                                                 mass of every atom.*/
     ComID_t *__restrict__ com_ids, /**< The device pointer to the array of the
                                       position of the center of mass of each
                                       pressure group, and the atoms that are in
                                       the group.*/
-    double4 *__restrict__ com_momentum_invmass, /**< The device pointer to the
+    Double4 *__restrict__ com_momentum_invmass, /**< The device pointer to the
                                                    array of the group net
                                                    momentums and inverse
                                                    masses.*/
-    double3 *__restrict__ com_kinetic_energy,  /**< The xx,yy, and zz components
+    Double3 *__restrict__ com_kinetic_energy,  /**< The xx,yy, and zz components
                                                   of the groups center of mass
                                                   kinetic  energy.*/
     double *__restrict__ total_kinetic_energy, /**< The total kinetic energy,

@@ -336,7 +336,7 @@ struct shVars_t {
 template <int tilesize, bool IvsI>
 __global__ void buildKernel(
     const bool q_p21, const int cellStart,
-    const int4 *__restrict__ cell_xyz_zone, const int *__restrict__ col_ncellz,
+    const Int4 *__restrict__ cell_xyz_zone, const int *__restrict__ col_ncellz,
     const int *__restrict__ col_cell, const float *__restrict__ cell_bz,
     const float boxx, const float boxy, const float boxz, const float rcut,
     const float rcut2, const bb_t *__restrict__ bb, int *__restrict__ tile_indj,
@@ -355,7 +355,7 @@ __global__ void buildKernel(
     return;
 
   // Get (icellx, icelly, icellz, izone):
-  int4 icell_xyz_zone = cell_xyz_zone[icell];
+  Int4 icell_xyz_zone = cell_xyz_zone[icell];
   int icellz = icell_xyz_zone.z;
   int izone = IvsI ? 0 : icell_xyz_zone.w;
 
@@ -368,15 +368,15 @@ __global__ void buildKernel(
 
   Total memory requirement:
   (blockDim.x/warpsize) *
-  ( (!IvsI) * n_jzone*sizeof(int2)
+  ( (!IvsI) * n_jzone*sizeof(Int2)
     + n_jlist_max * sizeof(int)
-    + tilesize * sizeof(float3))
+    + tilesize * sizeof(Float3))
 
   Required space:
   shflmem:         blockDim.x*sizeof(int)  (Only for __CUDA_ARCH__ < 300)
-  sh_jcellxy_min: (blockDim.x/warpsize)*n_jzone*sizeof(int2) (Only IvsI = F)
+  sh_jcellxy_min: (blockDim.x/warpsize)*n_jzone*sizeof(Int2) (Only IvsI = F)
   sh_jcell: (blockDim.x/warpsize)*n_jlist_max*sizeof(int)
-  sh_xyzj: (blockDim.x/warpsize)*tilesize*sizeof(float3)(__CUDA_ARCH__ < 300)
+  sh_xyzj: (blockDim.x/warpsize)*tilesize*sizeof(Float3)(__CUDA_ARCH__ < 300)
   shVars :         (blockDim.x/warpsize)*sizeof(shVars_t)
 
   NOTE: Each warp has its own sh_jcellxy_min[]
@@ -391,11 +391,11 @@ __global__ void buildKernel(
 #endif
 
   // jcellx and jcelly minimum values
-  volatile int2 *sh_jcellxy_min;
+  volatile Int2 *sh_jcellxy_min;
   if (!IvsI) {
-    sh_jcellxy_min = (int2 *)&shbuf[shbuf_pos + (threadIdx.x / warpsize) *
-                                                    n_jzone * sizeof(int2)];
-    shbuf_pos += (blockDim.x / warpsize) * n_jzone * sizeof(int2);
+    sh_jcellxy_min = (Int2 *)&shbuf[shbuf_pos + (threadIdx.x / warpsize) *
+                                                    n_jzone * sizeof(Int2)];
+    shbuf_pos += (blockDim.x / warpsize) * n_jzone * sizeof(Int2);
   }
 
   // Temporary j-cell list. Each warp has its own jlist
@@ -728,7 +728,7 @@ __global__ void buildExclKernel(
     const bool q_p21, const int maxNumExcl, const int cellStart,
     const int *__restrict__ cell_patom, const int *__restrict__ loc2glo,
     const int *__restrict__ glo2loc, const int *__restrict__ atom_excl_pos,
-    const int *__restrict__ atom_excl, const float4 *__restrict__ xyzq,
+    const int *__restrict__ atom_excl, const Float4 *__restrict__ xyzq,
     const float boxx, const float boxy, const float boxz, const float rcut2,
     int *__restrict__ exclAtomHeap, int *__restrict__ tile_indj,
     tile_excl_t<tilesize> *__restrict__ tile_excl,
@@ -739,7 +739,7 @@ __global__ void buildExclKernel(
   // shflmem:         blockDim.x*sizeof(int)                           (Only
   // for
   // __CUDA_ARCH__ < 300)
-  // sh_xyzj:         (blockDim.x/warpsize)*tilesize*sizeof(float3)    (Only
+  // sh_xyzj:         (blockDim.x/warpsize)*tilesize*sizeof(Float3)    (Only
   // for
   // __CUDA_ARCH__ < 300)
   extern __shared__ char shbuf[];
@@ -748,10 +748,10 @@ __global__ void buildExclKernel(
   volatile int *shflmem = (int *)&shbuf[shbuf_pos + (threadIdx.x / warpsize) *
                                                         warpsize * sizeof(int)];
   shbuf_pos += blockDim.x * sizeof(int);
-  volatile float3 *sh_xyzj =
-      (float3 *)&shbuf[shbuf_pos +
-                       (threadIdx.x / warpsize) * tilesize * sizeof(float3)];
-  shbuf_pos += (blockDim.x / warpsize) * tilesize * sizeof(float3);
+  volatile Float3 *sh_xyzj =
+      (Float3 *)&shbuf[shbuf_pos +
+                       (threadIdx.x / warpsize) * tilesize * sizeof(Float3)];
+  shbuf_pos += (blockDim.x / warpsize) * tilesize * sizeof(Float3);
 #endif
 
   // Warp index
@@ -778,7 +778,7 @@ __global__ void buildExclKernel(
   int iatom = iatomStart + wid;
   int jstart_excl = 0;
   int jend_excl = -1;
-  float4 xyzq_i;
+  Float4 xyzq_i;
   if (iatom <= iatomEnd) {
     int ig = loc2glo[iatom];
     jstart_excl = atom_excl_pos[ig];
@@ -860,7 +860,7 @@ __global__ void buildExclKernel(
 
     // Load j-atoms into registers (CUDA_ARCH >= 3.0) or shared memory
     // (CUDA_ARCH < 3.0)
-    float4 xyzq_j;
+    Float4 xyzq_j;
     if (jatomStart + wid <= jatomEnd)
       xyzq_j = xyzq[jatomStart + wid];
 #if __CUDA_ARCH__ >= 300
@@ -980,7 +980,7 @@ const int nwarp_build_excl_dist = 8;
 template <int tilesize>
 __global__ void
 build_excl_kernel(const unsigned int base_tid, const int n_ijlist,
-                  const int3 *ijlist, const int *cell_patom, const float4 *xyzq,
+                  const Int3 *ijlist, const int *cell_patom, const Float4 *xyzq,
                   int *tile_indj, tile_excl_t<tilesize> *tile_excl,
                   const float boxx, const float boxy, const float boxz,
                   const float rcut2) {
@@ -997,12 +997,12 @@ build_excl_kernel(const unsigned int base_tid, const int n_ijlist,
 
   // Shared memory
   extern __shared__ char shmem[];
-  volatile float3 *sh_xyzi =
-      (float3 *)&shmem[0]; // nwarp_build_excl_dist*tilesize
+  volatile Float3 *sh_xyzi =
+      (Float3 *)&shmem[0]; // nwarp_build_excl_dist*tilesize
   unsigned int *sh_excl =
       (unsigned int *)&sh_xyzi[nwarp_build_excl_dist * tilesize];
 
-  //  __shared__ float3 sh_xyzi[nwarp_build_excl_dist*tilesize];
+  //  __shared__ Float3 sh_xyzi[nwarp_build_excl_dist*tilesize];
   // #if (tilesize == 16)
   //  __shared__ unsigned int sh_excl[nwarp_build_excl_dist*num_excl];
   // #endif
@@ -1011,7 +1011,7 @@ build_excl_kernel(const unsigned int base_tid, const int n_ijlist,
     return;
 
   // Each warp computes one ijlist entry
-  int3 ijlist_val = ijlist[wid];
+  Int3 ijlist_val = ijlist[wid];
   int icell = ijlist_val.x - 1;
   int ish = ijlist_val.y;
   int jcell = ijlist_val.z - 1;
@@ -1029,7 +1029,7 @@ build_excl_kernel(const unsigned int base_tid, const int n_ijlist,
   // NOTE: volatile qualifier in "sh_xyzi" guarantees that values are actually
   // read/written from
   //       shared memory. Therefore, no __syncthreads() is needed.
-  float4 xyzq_i;
+  Float4 xyzq_i;
 
   if (tilesize == 32 || tid < 16) {
     if (istart + load_ij <= iend) {
@@ -1049,7 +1049,7 @@ build_excl_kernel(const unsigned int base_tid, const int n_ijlist,
   //  const unsigned int loadj = (tid + (tid/TILESIZE)*(TILESIZE-1)) %
   //  TILESIZE; const unsigned int loadj = threadIdx.x % TILESIZE;
   if (jstart + load_ij <= jend) {
-    float4 xyzq_j = xyzq[jstart + load_ij];
+    Float4 xyzq_j = xyzq[jstart + load_ij];
     xj = xyzq_j.x;
     yj = xyzq_j.y;
     zj = xyzq_j.z;
@@ -1214,12 +1214,12 @@ __global__ void sort_ientry_kernel(const int n_ientry,
                                    const ientry_t *__restrict__ ientry_in,
                                    ientry_t *__restrict__ ientry_out) {
   // Shared memory
-  // Requires: n_ientry*sizeof(int2)
-  extern __shared__ int2 sh_keyval[];
+  // Requires: n_ientry*sizeof(Int2)
+  extern __shared__ Int2 sh_keyval[];
 
   // Read keys and values into shared memory
   for (int i = threadIdx.x; i < n_ientry; i += blockDim.x) {
-    int2 keyval;
+    Int2 keyval;
     // Note the minus sign here because we want to order these largest first
     keyval.x = -(ientry_in[i].tileEnd - ientry_in[i].tileStart + 1);
     keyval.y = i;
@@ -1238,8 +1238,8 @@ __global__ void sort_ientry_kernel(const int n_ientry,
             asc = ((i & kk) == 0 ? !asc : asc);
 
           // Read data
-          int2 keyval1 = sh_keyval[i];
-          int2 keyval2 = sh_keyval[ixj];
+          Int2 keyval1 = sh_keyval[i];
+          Int2 keyval2 = sh_keyval[ixj];
 
           int lo_key = asc ? keyval1.x : keyval2.x;
           int hi_key = asc ? keyval2.x : keyval1.x;
@@ -1510,8 +1510,8 @@ void CudaNeighborListBuild<tilesize>::build(
     const int ncell, const int cellStart, const int maxNumExcl,
     const ZoneParam_t *h_ZoneParam, const ZoneParam_t *d_ZoneParam,
     const float boxx, const float boxy, const float boxz, const float rcut,
-    const float4 *xyzq, const int *loc2glo, const int *glo2loc,
-    const int *atomExclPos, const int *atomExcl, const int4 *cell_xyz_zone,
+    const Float4 *xyzq, const int *loc2glo, const int *glo2loc,
+    const int *atomExclPos, const int *atomExcl, const Int4 *cell_xyz_zone,
     const int *col_ncellz, const int *col_cell, const float *cell_bz,
     const int *cell_patom, const bb_t *bb, NlistParam_t *h_NlistParam,
     NlistParam_t *d_NlistParam, cudaStream_t stream) {
@@ -1560,10 +1560,10 @@ void CudaNeighborListBuild<tilesize>::build(
   if (get_cuda_arch() < 300) {
     shmem_size += nthread * sizeof(int); // shflmem[]
   }
-  // For !IvsI, shmem_size += (nthread/warpsize)*n_int_zone_max*sizeof(int2)
+  // For !IvsI, shmem_size += (nthread/warpsize)*n_int_zone_max*sizeof(Int2)
   if (!IvsI)
     shmem_size += (nthread / warpsize) * n_int_zone_max *
-                  sizeof(int2);                          // sh_jcellxy_min[]
+                  sizeof(Int2);                          // sh_jcellxy_min[]
   shmem_size += (nthread / warpsize) * sizeof(shVars_t); // shVars
 
   if (IvsI) {
@@ -1628,7 +1628,7 @@ void CudaNeighborListBuild<tilesize>::build(
   shmem_size = 0;
   if (get_cuda_arch() < 300) {
     shmem_size += nthread * sizeof(int);                            // shflmem[]
-    shmem_size += (nthread / warpsize) * tilesize * sizeof(float3); // sh_xyzj[]
+    shmem_size += (nthread / warpsize) * tilesize * sizeof(Float3); // sh_xyzj[]
   }
   buildExclKernel<tilesize><<<nblock, nthread, shmem_size, stream>>>(
       q_p21, maxNumExcl, cellStart, cell_patom, loc2glo, glo2loc, atomExclPos,
@@ -1703,7 +1703,7 @@ void CudaNeighborListBuild<tilesize>::build(
   performance.
   nthread = min(((n_ientry-1)/warpsize + 1)*warpsize, get_max_nthread());
   nblock = 1;
-  shmem_size = n_ientry*sizeof(int2);
+  shmem_size = n_ientry*sizeof(Int2);
   if (shmem_size < get_max_shmem_size()) {
     sort_ientry_kernel<<< nblock, nthread, shmem_size, stream >>>
       (n_ientry, ientry_raw, ientry);
@@ -1722,13 +1722,13 @@ struct tileinfo_t {
 };
 
 template <int tilesize>
-bool compare(tileinfo_t *tile1, tileinfo_t *tile2, std::vector<int2> &ijvec) {
+bool compare(tileinfo_t *tile1, tileinfo_t *tile2, std::vector<Int2> &ijvec) {
   ijvec.clear();
   bool ok = true;
   for (int jt = 0; jt < tilesize; jt++) {
     for (int it = 0; it < tilesize; it++) {
       if (tile1[it + jt * tilesize].excl != tile2[it + jt * tilesize].excl) {
-        int2 ijval;
+        Int2 ijval;
         ijval.x = it;
         ijval.y = jt;
         ijvec.push_back(ijval);
@@ -1771,7 +1771,7 @@ void CudaNeighborListBuild<tilesize>::test_build(
     const ZoneParam_t *h_ZoneParam, const int atomExclPosLen,
     const int *atomExclPos, const int atomExclLen, const int *atomExcl,
     const double boxx, const double boxy, const double boxz, const double rcut,
-    const float4 *xyzq, const int *loc2glo, const int *glo2loc,
+    const Float4 *xyzq, const int *loc2glo, const int *glo2loc,
     const int ncoord_glo, const int *cell_patom, const int *col_cell,
     const float *cell_bz, const bb_t *bb) {
   cudaCheck(cudaDeviceSynchronize());
@@ -1847,8 +1847,8 @@ void CudaNeighborListBuild<tilesize>::test_build(
   }
   delete[] h_glo2loc;
 
-  float4 *h_xyzq = new float4[ncoord];
-  copy_DtoH_sync<float4>(xyzq, h_xyzq, ncoord);
+  Float4 *h_xyzq = new Float4[ncoord];
+  copy_DtoH_sync<Float4>(xyzq, h_xyzq, ncoord);
 
   bb_t *h_bb = new bb_t[ncell_tot];
   copy_DtoH_sync<bb_t>(bb, h_bb, ncell_tot);
@@ -1890,7 +1890,7 @@ void CudaNeighborListBuild<tilesize>::test_build(
 
   tileinfo_t *tileinfo = new tileinfo_t[tilesize * tilesize];
   tileinfo_t *tileinfo2 = new tileinfo_t[tilesize * tilesize];
-  std::vector<int2> ijvec;
+  std::vector<Int2> ijvec;
 
   //
   // Go through all cell pairs and check that the gpu caught all of them
@@ -2217,7 +2217,7 @@ template <int tilesize>
 template <typename T>
 int CudaNeighborListBuild<tilesize>::calc_gpu_pairlist(
     const int n_ientry, const ientry_t *ientry, const int *tile_indj,
-    const tile_excl_t<tilesize> *tile_excl, const float4 *xyzq,
+    const tile_excl_t<tilesize> *tile_excl, const Float4 *xyzq,
     const double boxx, const double boxy, const double boxz,
     const double rcut) {
   T rcut2 = rcut * rcut;
@@ -2267,7 +2267,7 @@ int CudaNeighborListBuild<tilesize>::calc_gpu_pairlist(
 template <int tilesize>
 template <typename T>
 int CudaNeighborListBuild<tilesize>::calc_cpu_pairlist(
-    const int *zone_patom, const float4 *xyzq, const int *loc2glo,
+    const int *zone_patom, const Float4 *xyzq, const int *loc2glo,
     const int *atom_excl_pos, const int *atom_excl, const double boxx,
     const double boxy, const double boxz, const double rcut) {
   T rcut2 = rcut * rcut;
@@ -2354,8 +2354,8 @@ int CudaNeighborListBuild<tilesize>::calc_cpu_pairlist(
 template <int tilesize>
 void CudaNeighborListBuild<tilesize>::build_excl(
     const float boxx, const float boxy, const float boxz, const float rcut,
-    const int n_ijlist, const int3 *ijlist, const int *cell_patom,
-    const float4 *xyzq, cudaStream_t stream) {
+    const int n_ijlist, const Int3 *ijlist, const int *cell_patom,
+    const Float4 *xyzq, cudaStream_t stream) {
   if (n_ijlist == 0)
     return;
 
@@ -2372,14 +2372,14 @@ void CudaNeighborListBuild<tilesize>::build_excl(
 
   int nthread = nwarp_build_excl_dist * warpsize;
   int nblock_tot = (n_ijlist - 1) / (nthread / warpsize) + 1;
-  size_t shmem_size = nwarp_build_excl_dist * tilesize * sizeof(float3);
+  size_t shmem_size = nwarp_build_excl_dist * tilesize * sizeof(Float3);
 
   if (tilesize == 16) {
     shmem_size += nwarp_build_excl_dist * (num_excl<tilesize>::val) *
                   sizeof(unsigned int);
   }
 
-  int3 max_nblock3 = get_max_nblock();
+  Int3 max_nblock3 = get_max_nblock();
   unsigned int max_nblock = max_nblock3.x;
   unsigned int base_tid = 0;
 
@@ -2737,11 +2737,11 @@ template class CudaNeighborListBuild<32>;
 
 template int CudaNeighborListBuild<32>::calc_gpu_pairlist<double>(
     const int n_ientry, const ientry_t *ientry, const int *tile_indj,
-    const tile_excl_t<32> *tile_excl, const float4 *xyzq, const double boxx,
+    const tile_excl_t<32> *tile_excl, const Float4 *xyzq, const double boxx,
     const double boxy, const double boxz, const double rcut);
 
 template int CudaNeighborListBuild<32>::calc_cpu_pairlist<double>(
-    const int *zone_patom, const float4 *xyzq, const int *loc2glo,
+    const int *zone_patom, const Float4 *xyzq, const int *loc2glo,
     const int *atom_excl_pos, const int *atom_excl, const double boxx,
     const double boxy, const double boxz, const double rcut);
 

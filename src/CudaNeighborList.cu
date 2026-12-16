@@ -212,7 +212,7 @@ void CudaNeighborList<tilesize>::registerList(
 //
 template <int tilesize>
 void CudaNeighborList<tilesize>::sort(const int indList, const int *zone_patom,
-                                      const float4 *xyzq, float4 *xyzq_sorted,
+                                      const Float4 *xyzq, Float4 *xyzq_sorted,
                                       int *loc2glo, cudaStream_t stream) {
 
   // std::cout << " -- Sorting -- ";
@@ -310,7 +310,7 @@ void CudaNeighborList<tilesize>::dealloc(void) noexcept {
   deallocate_host_noexcept<ZoneParam_t>(&h_ZoneParam);
   deallocate_noexcept<bb_t>(&bb);
   deallocate_noexcept<float>(&cell_bz);
-  deallocate_noexcept<int4>(&cell_xyz_zone);
+  deallocate_noexcept<Int4>(&cell_xyz_zone);
   deallocate_noexcept<int>(&col_cell);
   deallocate_noexcept<int>(&col_ncellz);
   deallocate_noexcept<int>(&cell_patom);
@@ -366,7 +366,7 @@ void CudaNeighborList<tilesize>::sort_realloc(const int indList) {
 
     resize<int>(&cell_patom, &cell_patom_len, ncell_cur + 1, ncell_tot + 1,
                 fac);
-    resize<int4>(&cell_xyz_zone, &cell_xyz_zone_len, ncell_cur, ncell_tot, fac);
+    resize<Int4>(&cell_xyz_zone, &cell_xyz_zone_len, ncell_cur, ncell_tot, fac);
     resize<float>(&cell_bz, &cell_bz_len, ncell_cur, ncell_tot, fac);
     resize<bb_t>(&bb, &bb_len, ncell_cur, ncell_tot, fac);
 
@@ -384,7 +384,7 @@ template <int tilesize>
 void CudaNeighborList<tilesize>::build(const int indList, const int *zone_patom,
                                        const float boxx, const float boxy,
                                        const float boxz, const float rcut,
-                                       const float4 *xyzq, const int *loc2glo,
+                                       const Float4 *xyzq, const int *loc2glo,
                                        cudaStream_t stream) {
   assert(indList >= 0 && indList < numList);
 

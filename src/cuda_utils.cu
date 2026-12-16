@@ -608,8 +608,8 @@ void stop_gpu() {
   gpu_ind = -1;
 }
 
-int3 get_max_nblock() {
-  int3 max_nblock;
+Int3 get_max_nblock() {
+  Int3 max_nblock;
   max_nblock.x = gpu_prop.maxGridSize[0];
   max_nblock.y = gpu_prop.maxGridSize[1];
   max_nblock.z = gpu_prop.maxGridSize[2];
@@ -640,13 +640,13 @@ int get_gpu_ind() { return gpu_ind; }
 int get_cuda_arch() { return cuda_arch; }
 
 //
-// Save float3 device buffer on disk
+// Save Float3 device buffer on disk
 //
-void save_float3(const int n, const float3 *buf, const char *filename) {
+void save_float3(const int n, const Float3 *buf, const char *filename) {
   std::ofstream file(filename);
   if (file.is_open()) {
-    float3 *h_buf = new float3[n];
-    copy_DtoH_sync<float3>(buf, h_buf, n);
+    Float3 *h_buf = new Float3[n];
+    copy_DtoH_sync<Float3>(buf, h_buf, n);
     for (int i = 0; i < n; i++) {
       file << h_buf[i].x << " " << h_buf[i].y << " " << h_buf[i].z << std::endl;
     }

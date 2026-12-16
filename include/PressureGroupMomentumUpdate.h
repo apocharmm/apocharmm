@@ -29,8 +29,8 @@ typedef struct AtomIdLists {
 /** Set the new momentums to the old momentums + the net force* timestep. */
 __global__ void pressureGroupMomentumUpdateSimpleKernel(
     const double *__restrict__ forcex, const double *__restrict__ forcey,
-    const double *__restrict__ forcez, const double4 *old_momentum_invmass,
-    double4 *new_momentum_invmass,
+    const double *__restrict__ forcez, const Double4 *old_momentum_invmass,
+    Double4 *new_momentum_invmass,
     const AtomIdList_t *__restrict__ group_atom_ids, double timestep,
     int numGroups);
 
@@ -56,8 +56,8 @@ public:
   PressureGroupMomentumUpdate(const double *__restrict__ fx,
                               const double *__restrict__ fy,
                               const double *__restrict__ fz,
-                              const double4 *old_momentum_invmass,
-                              double4 *new_momentum_invmass,
+                              const Double4 *old_momentum_invmass,
+                              Double4 *new_momentum_invmass,
                               const AtomIdList_t *__restrict__ group_atom_ids,
                               double timestep, int numGroups);
 
@@ -72,8 +72,8 @@ private:
   const double *__restrict__ fx;
   const double *__restrict__ fy;
   const double *__restrict__ fz;
-  const double4 *old_momentum_invmass;
-  const double4 *new_momentum_invmass;
+  const Double4 *old_momentum_invmass;
+  const Double4 *new_momentum_invmass;
   const AtomIdList_t *__restrict__ group_atom_ids;
   double timestep;
   int numGroups;

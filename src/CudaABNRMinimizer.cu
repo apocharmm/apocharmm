@@ -339,16 +339,16 @@ CudaABNRMinimizer::CudaABNRMinimizer(void)
 //
 // out = a - b.
 //
-__global__ static void DifferenceKernel(double4 *__restrict__ out,
-                                        const double4 *__restrict__ a,
-                                        const double4 *__restrict__ b,
+__global__ static void DifferenceKernel(Double4 *__restrict__ out,
+                                        const Double4 *__restrict__ a,
+                                        const Double4 *__restrict__ b,
                                         const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numAtoms; i += stride) {
     out[i] =
-        make_double4(a[i].x - b[i].x, a[i].y - b[i].y, a[i].z - b[i].z, 0.0);
+        MakeDouble4(a[i].x - b[i].x, a[i].y - b[i].y, a[i].z - b[i].z, 0.0);
   }
 
   return;
@@ -363,9 +363,9 @@ __global__ static void DifferenceKernel(double4 *__restrict__ out,
 template <int blockSize, int atomsPerThread>
 __global__ static void
 SubspacePartialSumsKernel(double *__restrict__ partialSums,
-                          const double4 *__restrict__ bestGradient,
-                          const double4 *__restrict__ coordinateDifferences,
-                          const double4 *__restrict__ gradientDifferences,
+                          const Double4 *__restrict__ bestGradient,
+                          const Double4 *__restrict__ coordinateDifferences,
+                          const Double4 *__restrict__ gradientDifferences,
                           const int dimSub, const int numAtoms) {
   constexpr int ATOMS_PER_BLOCK = blockSize * atomsPerThread;
 
@@ -381,20 +381,20 @@ SubspacePartialSumsKernel(double *__restrict__ partialSums,
     const int idx = item * blockSize + threadIdx.x + blockStart;
 
     if (idx < numAtoms) {
-      const double4 g = bestGradient[idx];
+      const Double4 g = bestGradient[idx];
 
 #pragma unroll
       for (int i = 0; i < MINDIM; i++) {
         if (i < dimSub) {
-          const double4 dp = coordinateDifferences[i * numAtoms + idx];
+          const Double4 dp = coordinateDifferences[i * numAtoms + idx];
           sums[i] += dp.x * g.x + dp.y * g.y + dp.z * g.z;
 
-          const double4 dg = gradientDifferences[i * numAtoms + idx];
+          const Double4 dg = gradientDifferences[i * numAtoms + idx];
 
 #pragma unroll
           for (int j = 0; j < MINDIM; j++) {
             if (j < dimSub) {
-              const double4 dq = coordinateDifferences[j * numAtoms + idx];
+              const Double4 dq = coordinateDifferences[j * numAtoms + idx];
               sums[MINDIM + i * MINDIM + j] +=
                   dg.x * dq.x + dg.y * dq.y + dg.z * dq.z;
             }
@@ -455,23 +455,23 @@ FinalizeSumsKernel(double *__restrict__ sums,
 // terms subtracted one at a time in order of j.
 //
 __global__ static void
-ResidualKernel(double4 *__restrict__ residual,
-               const double4 *__restrict__ bestGradient,
+ResidualKernel(Double4 *__restrict__ residual,
+               const Double4 *__restrict__ bestGradient,
                const double *__restrict__ move,
-               const double4 *__restrict__ gradientDifferences,
+               const Double4 *__restrict__ gradientDifferences,
                const int dimSub, const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numAtoms; i += stride) {
-    double4 r = bestGradient[i];
+    Double4 r = bestGradient[i];
     for (int j = 0; j < dimSub; j++) {
-      const double4 dg = gradientDifferences[j * numAtoms + i];
+      const Double4 dg = gradientDifferences[j * numAtoms + i];
       r.x = r.x - move[j] * dg.x;
       r.y = r.y - move[j] * dg.y;
       r.z = r.z - move[j] * dg.z;
     }
-    residual[i] = make_double4(r.x, r.y, r.z, 0.0);
+    residual[i] = MakeDouble4(r.x, r.y, r.z, 0.0);
   }
 
   return;
@@ -483,25 +483,25 @@ ResidualKernel(double4 *__restrict__ residual,
 // vector; step may then be the same array as residual.
 //
 __global__ static void
-StepKernel(double4 *step, const double4 *residual,
+StepKernel(Double4 *step, const Double4 *residual,
            const double *__restrict__ move,
-           const double4 *__restrict__ coordinateDifferences, const int dimSub,
+           const Double4 *__restrict__ coordinateDifferences, const int dimSub,
            const int numAtoms, const double scale) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numAtoms; i += stride) {
-    const double4 r = residual[i];
+    const Double4 r = residual[i];
     double x = scale * r.x;
     double y = scale * r.y;
     double z = scale * r.z;
     for (int j = 0; j < dimSub; j++) {
-      const double4 dp = coordinateDifferences[j * numAtoms + i];
+      const Double4 dp = coordinateDifferences[j * numAtoms + i];
       x = x + move[j] * dp.x;
       y = y + move[j] * dp.y;
       z = z + move[j] * dp.z;
     }
-    step[i] = make_double4(x, y, z, 0.0);
+    step[i] = MakeDouble4(x, y, z, 0.0);
   }
 
   return;
@@ -510,16 +510,16 @@ StepKernel(double4 *step, const double4 *residual,
 //
 // trial = best - step, keeping the charges.
 //
-__global__ static void TrialPointKernel(double4 *__restrict__ trial,
-                                        const double4 *__restrict__ best,
-                                        const double4 *__restrict__ step,
+__global__ static void TrialPointKernel(Double4 *__restrict__ trial,
+                                        const Double4 *__restrict__ best,
+                                        const Double4 *__restrict__ step,
                                         const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numAtoms; i += stride) {
-    trial[i] = make_double4(best[i].x - step[i].x, best[i].y - step[i].y,
-                            best[i].z - step[i].z, best[i].w);
+    trial[i] = MakeDouble4(best[i].x - step[i].x, best[i].y - step[i].y,
+                           best[i].z - step[i].z, best[i].w);
   }
 
   return;
@@ -541,7 +541,7 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
     m_Step.resize(numRecords);
   }
 
-  double4 *coords =
+  Double4 *coords =
       m_Context->getCoordinatesChargesDP().getDeviceArray().data();
 
   constexpr int numThreads = 128;
@@ -595,7 +595,7 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
   const double sqrtnp = std::sqrt(static_cast<double>(m_NumVariables));
   constexpr double STPMIN = 0.0;
 
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       coords, m_Coordinates.getDeviceArray().data() + best * numAtoms,
       numRecords, *m_Stream);
 
@@ -804,7 +804,7 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
     bool underflow = false;
     for (;;) {
       if (sdFlag) {
-        copy_DtoD_async<double4>(
+        copy_DtoD_async<Double4>(
             m_Gradients.getDeviceArray().data() + best * numAtoms,
             m_Residual.getDeviceArray().data(), numRecords, *m_Stream);
 
@@ -858,7 +858,7 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
     // reference.
     ncalls++;
 
-    copy_DtoD_async<double4>(m_Coordinates.getDeviceArray().data() +
+    copy_DtoD_async<Double4>(m_Coordinates.getDeviceArray().data() +
                                  trial * numAtoms,
                              coords, numRecords, *m_Stream);
     this->evaluate(m_Coordinates.getDeviceArray().data() + best * numAtoms);
@@ -947,7 +947,7 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
   if (func[trial] < func[best])
     best = trial;
 
-  copy_DtoD_async<double4>(m_Coordinates.getDeviceArray().data() +
+  copy_DtoD_async<Double4>(m_Coordinates.getDeviceArray().data() +
                                best * numAtoms,
                            coords, numRecords, *m_Stream);
   cudaCheck(cudaStreamSynchronize(*m_Stream));
@@ -994,8 +994,8 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
 template <int blockSize, int atomsPerThread>
 __global__ static void
 DotProductPartialSumsKernel(double *__restrict__ partialSums,
-                            const double4 *__restrict__ a,
-                            const double4 *__restrict__ b, const int numAtoms) {
+                            const Double4 *__restrict__ a,
+                            const Double4 *__restrict__ b, const int numAtoms) {
   constexpr int ATOMS_PER_BLOCK = blockSize * atomsPerThread;
 
   const int blockStart = blockIdx.x * ATOMS_PER_BLOCK;
@@ -1020,7 +1020,7 @@ DotProductPartialSumsKernel(double *__restrict__ partialSums,
   return;
 }
 
-double CudaABNRMinimizer::sumOfProducts(const double4 *a, const double4 *b) {
+double CudaABNRMinimizer::sumOfProducts(const Double4 *a, const Double4 *b) {
   const int numAtoms = m_Context->getNumAtoms();
 
   constexpr int ATOMS_PER_BLOCK =
@@ -1048,7 +1048,7 @@ double CudaABNRMinimizer::sumOfProducts(const double4 *a, const double4 *b) {
 //
 // Copies the projected gradient out of the force array of the context.
 //
-__global__ static void CopyGradientKernel(double4 *__restrict__ gradient,
+__global__ static void CopyGradientKernel(Double4 *__restrict__ gradient,
                                           const double *__restrict__ forces,
                                           const int forceStride,
                                           const int numAtoms) {
@@ -1057,8 +1057,8 @@ __global__ static void CopyGradientKernel(double4 *__restrict__ gradient,
 
   for (int i = index; i < numAtoms; i += stride) {
     gradient[i] =
-        make_double4(forces[0 * forceStride + i], forces[1 * forceStride + i],
-                     forces[2 * forceStride + i], 0.0);
+        MakeDouble4(forces[0 * forceStride + i], forces[1 * forceStride + i],
+                    forces[2 * forceStride + i], 0.0);
   }
 
   return;
@@ -1067,7 +1067,7 @@ __global__ static void CopyGradientKernel(double4 *__restrict__ gradient,
 void CudaABNRMinimizer::storeEvaluation(const int slot) {
   const int numAtoms = m_Context->getNumAtoms();
 
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
       m_Coordinates.getDeviceArray().data() + slot * numAtoms,
       static_cast<std::size_t>(numAtoms), *m_Stream);

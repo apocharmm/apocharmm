@@ -14,10 +14,10 @@
 
 #include "CudaContainer.h"
 #include "CudaNoseHooverThermostat.h"
+#include "cuda_utils.h"
 
 #include <filesystem>
 #include <string>
-#include <vector_types.h>
 
 /**
  * @brief Propagates constant-temperature dynamics with a Nose-Hoover heat bath.
@@ -311,8 +311,8 @@ protected:
   /** @brief Holds the state and kernels of the heat bath. */
   CudaNoseHooverThermostat m_NoseHooverThermostat;
 
-  /** @brief Stores one predicted `double4` displacement per context atom. */
-  CudaContainer<double4> m_CoordsDeltaPredicted;
+  /** @brief Stores one predicted `Double4` displacement per context atom. */
+  CudaContainer<Double4> m_CoordsDeltaPredicted;
 
   /**
    * @brief Stores the four kinetic-energy estimates of the corrector passes

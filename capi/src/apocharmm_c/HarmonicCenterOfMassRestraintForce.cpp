@@ -34,8 +34,8 @@ extern "C" apo_status apo_harmonic_center_of_mass_restraint_force_create(
                                                              "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_psf>(
-                psf, function_name, "CharmmPsf"));
+            apo_c::require_handle_object<apo_charmm_psf>(psf, function_name,
+                                                         "CharmmPsf"));
 
         std::unique_ptr<apo_harmonic_center_of_mass_restraint_force> handle(
             new apo_harmonic_center_of_mass_restraint_force);
@@ -184,8 +184,8 @@ extern "C" apo_status apo_harmonic_center_of_mass_restraint_force_set_masses(
                 restraint, function_name,
                 "HarmonicCenterOfMassRestraintForce"));
 
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<double>(
-            masses, function_name, "masses"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<double>(masses, function_name, "masses"));
 
         std::vector<double> cpp_masses(masses_len);
         for (size_t i = 0; i < masses_len; i++)

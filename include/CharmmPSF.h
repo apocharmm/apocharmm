@@ -11,12 +11,12 @@
 #pragma once
 
 #include "CudaContainer.h"
+#include "cuda_utils.h"
 
 #include <filesystem>
 #include <set>
 #include <string>
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Stores one covalent bond as two atom indices.
@@ -592,36 +592,36 @@ public:
    * @brief Returns recognized three-site water tuples.
    *
    * @return Borrowed const reference to the object-owned
-   * `CudaContainer<int4>`. Each host/device element stores zero-based
+   * `CudaContainer<Int4>`. Each host/device element stores zero-based
    * `(oxygen, hydrogen1, hydrogen2, 0)` components in `x`, `y`, `z`, `w`
    * order. No ownership is transferred.
    * @note File construction recognizes only consecutive atom types
    * `OT`, `HT`, `HT`.
    */
-  const CudaContainer<int4> &getWaterMolecules(void) const;
+  const CudaContainer<Int4> &getWaterMolecules(void) const;
 
   /**
    * @brief Returns contiguous residue intervals.
    *
    * @return Borrowed const reference to the object-owned
-   * `CudaContainer<int2>`. Each element stores a zero-based inclusive
+   * `CudaContainer<Int2>`. Each element stores a zero-based inclusive
    * `[x, y]` atom interval. No ownership is transferred.
    * @warning The current parser starts a new interval only when the numeric
    * residue identifier changes; a segment change alone does not split an
    * interval.
    */
-  const CudaContainer<int2> &getResidues(void) const;
+  const CudaContainer<Int2> &getResidues(void) const;
 
   /**
    * @brief Returns contiguous connected-component intervals.
    *
    * @return Borrowed const reference to the object-owned
-   * `CudaContainer<int2>`. Each element stores a zero-based inclusive
+   * `CudaContainer<Int2>`. Each element stores a zero-based inclusive
    * `[x, y]` interval. No ownership is transferred.
    * @warning The current construction assumes every bonded component occupies
    * one contiguous atom-index interval.
    */
-  const CudaContainer<int2> &getGroups(void) const;
+  const CudaContainer<Int2> &getGroups(void) const;
 
   /**
    * @brief Returns the path supplied to the file constructor.
@@ -812,35 +812,35 @@ public:
    * @brief Returns unchecked mutable access to recognized water tuples.
    *
    * @return Borrowed mutable reference to the object-owned
-   * `CudaContainer<int4>`. No ownership is transferred.
+   * `CudaContainer<Int4>`. No ownership is transferred.
    * @warning Host and device mirrors are not automatically coherent. Host
    * mutation requires `transferToDevice()` before device consumers can observe
    * it; device mutation requires `transferToHost()` before host consumers can
    * observe it. See @ref charmm_psf_mutation.
    */
-  CudaContainer<int4> &getWaterMolecules(void);
+  CudaContainer<Int4> &getWaterMolecules(void);
 
   /**
    * @brief Returns unchecked mutable access to residue intervals.
    *
    * @return Borrowed mutable reference to the object-owned
-   * `CudaContainer<int2>`. No ownership is transferred.
+   * `CudaContainer<Int2>`. No ownership is transferred.
    * @warning Mutation does not update residue metadata. Host and device mirrors
    * require explicit transfer after one-sided mutation. See
    * @ref charmm_psf_mutation.
    */
-  CudaContainer<int2> &getResidues(void);
+  CudaContainer<Int2> &getResidues(void);
 
   /**
    * @brief Returns unchecked mutable access to connected-component intervals.
    *
    * @return Borrowed mutable reference to the object-owned
-   * `CudaContainer<int2>`. No ownership is transferred.
+   * `CudaContainer<Int2>`. No ownership is transferred.
    * @warning Mutation does not update bonds or connectivity. Host and device
    * mirrors require explicit transfer after one-sided mutation. See
    * @ref charmm_psf_mutation.
    */
-  CudaContainer<int2> &getGroups(void);
+  CudaContainer<Int2> &getGroups(void);
 
   /**
    * @brief Returns unchecked mutable access to the stored file path.
@@ -1070,9 +1070,9 @@ private:
    * Owns host/device mirrors for recognized waters, residue intervals, and
    * interpreted connected-component intervals.
    */
-  CudaContainer<int4> m_WaterMolecules;
-  CudaContainer<int2> m_Residues;
-  CudaContainer<int2> m_Groups;
+  CudaContainer<Int4> m_WaterMolecules;
+  CudaContainer<Int2> m_Residues;
+  CudaContainer<Int2> m_Groups;
 
   /** Owns the path supplied to successful file construction. */
   std::filesystem::path m_FilePath;

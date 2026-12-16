@@ -322,7 +322,7 @@ apo_cuda_minimizer_minimize(apo_minimization_exit_reason *exit_reason,
             minimizer->object->minimize(num_steps);
 
         return apo_c::from_minimization_exit_reason(exit_reason, reason,
-                                                          function_name);
+                                                    function_name);
       },
       function_name);
 }

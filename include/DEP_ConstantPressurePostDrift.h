@@ -25,11 +25,10 @@
  * absolute coordinates.*/
 __global__ void constantPressurePostDriftSimpleKernel(
     // inputs
-    const double4
-        *__restrict__ relative_xyzq, /**< The device pointer to the array of
-                                        atom positions relative to the
-                                        center of mass of their pressure
-                                        group.*/
+    const double4 *__restrict__ relative_xyzq, /**< The device pointer to the
+                                                  array of atom positions
+                                                  relative to the center of mass
+                                                  of their pressure group.*/
     const double4
         *__restrict__ relative_vel_mass, /**< The device pointer to the array of
                                             relative velocity and mass of

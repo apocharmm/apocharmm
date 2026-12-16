@@ -96,11 +96,101 @@ void ThrowCudaError(const cudaError_t error, const std::string_view failureKind,
 #define CUDA_CALLABLE_MEMBER
 #endif
 
+// Vector types: use these aliases instead of CUDA's names. CUDA 13 deprecates
+// double4 and longlong4, so with CUDA 13 Double4 and LongLong4 are the
+// 16-byte-aligned double4_16a and longlong4_16a, the same layout as before.
+#if CUDART_VERSION >= 13000
+using Double4 = double4_16a;
+using LongLong4 = longlong4_16a;
+#else
+using Double4 = double4;
+using LongLong4 = longlong4;
+#endif
+using Float2 = float2;
+using Float3 = float3;
+using Float4 = float4;
+using Double2 = double2;
+using Double3 = double3;
+using Int2 = int2;
+using Int3 = int3;
+using Int4 = int4;
+using LongLong2 = longlong2;
+using LongLong3 = longlong3;
+
+// Constructors for the vector types, one per CUDA make_ function in use.
+__host__ __device__ inline Float2 MakeFloat2(const float x, const float y) {
+  return make_float2(x, y);
+}
+
+__host__ __device__ inline Float3 MakeFloat3(const float x, const float y,
+                                             const float z) {
+  return make_float3(x, y, z);
+}
+
+__host__ __device__ inline Float4 MakeFloat4(const float x, const float y,
+                                             const float z, const float w) {
+  return make_float4(x, y, z, w);
+}
+
+__host__ __device__ inline Double2 MakeDouble2(const double x, const double y) {
+  return make_double2(x, y);
+}
+
+__host__ __device__ inline Double3 MakeDouble3(const double x, const double y,
+                                               const double z) {
+  return make_double3(x, y, z);
+}
+
+__host__ __device__ inline Double4 MakeDouble4(const double x, const double y,
+                                               const double z, const double w) {
+#if CUDART_VERSION >= 13000
+  return make_double4_16a(x, y, z, w);
+#else
+  return make_double4(x, y, z, w);
+#endif
+}
+
+__host__ __device__ inline Int2 MakeInt2(const int x, const int y) {
+  return make_int2(x, y);
+}
+
+__host__ __device__ inline Int3 MakeInt3(const int x, const int y,
+                                         const int z) {
+  return make_int3(x, y, z);
+}
+
+__host__ __device__ inline Int4 MakeInt4(const int x, const int y, const int z,
+                                         const int w) {
+  return make_int4(x, y, z, w);
+}
+
+__host__ __device__ inline LongLong2 MakeLongLong2(const long long int x,
+                                                   const long long int y) {
+  return make_longlong2(x, y);
+}
+
+__host__ __device__ inline LongLong3 MakeLongLong3(const long long int x,
+                                                   const long long int y,
+                                                   const long long int z) {
+  return make_longlong3(x, y, z);
+}
+
+__host__ __device__ inline LongLong4 MakeLongLong4(const long long int x,
+                                                   const long long int y,
+                                                   const long long int z,
+                                                   const long long int w) {
+#if CUDART_VERSION >= 13000
+  return make_longlong4_16a(x, y, z, w);
+#else
+  return make_longlong4(x, y, z, w);
+#endif
+}
+
 /**
  * @brief Selects the CUDA vector type with `N` components of type `T`.
  *
- * `CudaVectorType<float, 4>::type` is `float4`, and
- * `CudaVectorType<double, 3>::type` is `double3`. Only `float` and `double`
+ * `CudaVectorType<float, 4>::type` is `Float4`, and
+ * `CudaVectorType<double, 3>::type` is `Double3`. Only `float` and `double`
  * with three or four components are defined, so any other combination fails to
  * compile. Code templated on an arithmetic type `CT` names its vector type
  * with, for example, `typename CudaVectorType<CT, 4>::type`.
@@ -111,19 +201,19 @@ void ThrowCudaError(const cudaError_t error, const std::string_view failureKind,
 template <typename T, int N> struct CudaVectorType;
 
 template <> struct CudaVectorType<float, 3> {
-  using type = float3;
+  using type = Float3;
 };
 
 template <> struct CudaVectorType<float, 4> {
-  using type = float4;
+  using type = Float4;
 };
 
 template <> struct CudaVectorType<double, 3> {
-  using type = double3;
+  using type = Double3;
 };
 
 template <> struct CudaVectorType<double, 4> {
-  using type = double4;
+  using type = Double4;
 };
 
 void deallocate_host_T(void **pp);
@@ -532,14 +622,14 @@ int get_gpu_ind();
 int get_cuda_arch();
 
 #ifdef __CUDACC__
-void save_float3(const int n, const float3 *buf, const char *filename);
+void save_float3(const int n, const Float3 *buf, const char *filename);
 #endif
 
 #ifdef __CUDACC__
 bool has_stream_priorities();
 int low_stream_priority();
 int high_stream_priority();
-int3 get_max_nblock();
+Int3 get_max_nblock();
 int get_max_nthread();
 int get_max_shmem_size();
 int get_major();

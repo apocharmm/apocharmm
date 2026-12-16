@@ -383,17 +383,17 @@ std::shared_ptr<CharmmParameters> ForceManager::getPrm(void) { return m_Prm; }
 
 bool ForceManager::isInitialized(void) const { return m_IsInitialized; }
 
-const CudaContainer<int4> &ForceManager::getShakeAtoms(void) const {
+const CudaContainer<Int4> &ForceManager::getShakeAtoms(void) const {
   return m_ShakeAtoms;
 }
 
-CudaContainer<int4> &ForceManager::getShakeAtoms(void) { return m_ShakeAtoms; }
+CudaContainer<Int4> &ForceManager::getShakeAtoms(void) { return m_ShakeAtoms; }
 
-const CudaContainer<float4> &ForceManager::getShakeParams(void) const {
+const CudaContainer<Float4> &ForceManager::getShakeParams(void) const {
   return m_ShakeParams;
 }
 
-CudaContainer<float4> &ForceManager::getShakeParams(void) {
+CudaContainer<Float4> &ForceManager::getShakeParams(void) {
   return m_ShakeParams;
 }
 
@@ -722,7 +722,7 @@ void ForceManager::initialize(void) {
   return;
 }
 
-void ForceManager::resetNeighborList(const float4 *xyzq) {
+void ForceManager::resetNeighborList(const Float4 *xyzq) {
   // JEG260802: Did not add error checking here because this function is called
   // frequently. i.e. Did not want to slow dynamics down. Users should not be
   // calling this function themselves.
@@ -781,7 +781,7 @@ void ForceManager::calcForcePart1(const bool reset, const bool calcEnergy,
   return;
 }
 
-void ForceManager::calcForcePart2(const float4 *xyzq, const bool calcEnergy,
+void ForceManager::calcForcePart2(const Float4 *xyzq, const bool calcEnergy,
                                   const bool calcVirial) {
   // JEG260902: This is added here so the neighbor list can be rebuilt. It
   // should not normally be called during dynamics unless you're doing something
@@ -881,7 +881,7 @@ UpdatePotentialEnergyKernel2(double *__restrict__ pe,
   return;
 }
 
-void ForceManager::calcForcePart3(const float4 *xyzq, const bool calcEnergy,
+void ForceManager::calcForcePart3(const Float4 *xyzq, const bool calcEnergy,
                                   const bool calcVirial) {
   // JEG260802: Did not add error checking here because this function is called
   // frequently. i.e. Did not want to slow dynamics down. Users should not be
@@ -1060,7 +1060,7 @@ void ForceManager::calcForcePart3(const float4 *xyzq, const bool calcEnergy,
   return;
 }
 
-void ForceManager::calcForce(const float4 *xyzq, const bool reset,
+void ForceManager::calcForce(const Float4 *xyzq, const bool reset,
                              const bool calcEnergy, const bool calcVirial) {
   // JEG260802: Did not add error checking here because this function is called
   // frequently. i.e. Did not want to slow dynamics down. Users should not be
@@ -1072,7 +1072,7 @@ void ForceManager::calcForce(const float4 *xyzq, const bool reset,
 }
 
 CudaContainer<double>
-ForceManager::computeAllChildrenPotentialEnergy(const float4 *xyzq) {
+ForceManager::computeAllChildrenPotentialEnergy(const Float4 *xyzq) {
   // JEG260802: This check is done to prevent irrelevant compiler warnings,
   // since the function does nothing but throw an error.
   APOCHARMM_REQUIRE(xyzq != nullptr, ApoCharmmErrorCode::InvalidArgument,
@@ -1099,8 +1099,8 @@ inline bool isHydrogen(const std::string &atomType) {
  * @brief Groups selected heavy-atom-hydrogen bonds into SHAKE records.
  *
  * The first pass builds a hydrogen-neighbor list per heavy atom. The second
- * pass encodes each non-empty group into one `int4` atom record and one
- * `float4` parameter record before assigning both host vectors to CUDA
+ * pass encodes each non-empty group into one `Int4` atom record and one
+ * `Float4` parameter record before assigning both host vectors to CUDA
  * containers.
  *
  * A heavy atom with more than three hydrogens is rejected. The implementation
@@ -1119,8 +1119,8 @@ void ForceManager::initializeHolonomicConstraintsVariables(void) {
   std::vector<int> numBondsH(numAtoms, 0);
   std::vector<std::vector<int>> hydrogenBonds(numAtoms);
 
-  std::vector<int4> shakeAtoms;
-  std::vector<float4> shakeParams;
+  std::vector<Int4> shakeAtoms;
+  std::vector<Float4> shakeParams;
   auto bondParams = m_Prm->getBondParams();
 
   for (const auto &bond : bonds) {
@@ -1182,8 +1182,8 @@ void ForceManager::initializeHolonomicConstraintsVariables(void) {
           totalMass / static_cast<float>(hydrogenBonds[i].size() + 1);
       shakeAtoms.push_back({group[0], group[1], group[2], group[3]});
 
-      float4 p = make_float4(1.0f / static_cast<float>(atomMasses[i]), avgMass,
-                             bondValue.b0 * bondValue.b0, 1.0f / hydrogenMass);
+      Float4 p = MakeFloat4(1.0f / static_cast<float>(atomMasses[i]), avgMass,
+                            bondValue.b0 * bondValue.b0, 1.0f / hydrogenMass);
       shakeParams.push_back(p);
     }
   }
@@ -1374,7 +1374,7 @@ void ForceManager::rebuildDirectForce(void) {
   return;
 }
 
-void ForceManager::rebuildDirtyForces(const float4 *xyzq) {
+void ForceManager::rebuildDirtyForces(const Float4 *xyzq) {
   if (!m_BondedForceDirty && !m_ReciprocalForceDirty && !m_DirectForceDirty)
     return;
 

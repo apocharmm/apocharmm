@@ -19,6 +19,7 @@
 #include "Force.h"
 #include "ForceManager.h"
 #include "PBC.h"
+#include "cuda_utils.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -27,7 +28,6 @@
 #include <random>
 #include <string>
 #include <vector>
-#include <vector_types.h>
 
 /**
  * @brief Represents mutable molecular state used by apoCHARMM force
@@ -40,7 +40,7 @@
  *
  * Coordinates and charges are maintained as both single-precision and
  * double-precision @ref CudaContainer mirrors. Velocities and inverse masses
- * are maintained in a double-precision `double4` container. Host and device
+ * are maintained in a double-precision `Double4` container. Host and device
  * storage are coherent only after the explicit transfers performed by the
  * documented mutators or by a caller using the mutable container accessors.
  *
@@ -285,12 +285,12 @@ public: // Setters
   void setNumAtoms(const int numAtoms);
 
   /**
-   * @brief Sets coordinates and charges from `double4` records.
+   * @brief Sets coordinates and charges from `Double4` records.
    *
    * The vector must contain exactly one record per atom. Components `x`, `y`,
    * and `z` are Cartesian coordinates in angstroms; component `w` is charge in
    * elementary-charge units. Values are copied into double-precision storage,
-   * converted to `float4` for single-precision storage, and transferred to both
+   * converted to `Float4` for single-precision storage, and transferred to both
    * device mirrors.
    *
    * If the force manager was already initialized, a successful update
@@ -311,14 +311,14 @@ public: // Setters
    * the supplied values, subject to any periodic image-centering performed
    * during neighbor-list rebuilding.
    */
-  void setCoordinatesCharges(const std::vector<double4> &coordinatesCharges);
+  void setCoordinatesCharges(const std::vector<Double4> &coordinatesCharges);
 
   /**
    * @brief Sets coordinates and charges from nested scalar rows.
    *
    * Every row must contain exactly four values in `[x, y, z, charge]` order.
    * Coordinates use angstroms and charges use elementary-charge units. The
-   * nested input is converted to `double4` records and then processed by the
+   * nested input is converted to `Double4` records and then processed by the
    * primary coordinate/charge setter.
    *
    * @param[in] coordinatesCharges Host rows in atom order. The input is copied
@@ -358,7 +358,7 @@ public: // Setters
   /**
    * @brief Sets Cartesian coordinates while preserving stored charges.
    *
-   * The vector must contain exactly one `double3` per atom. Components are
+   * The vector must contain exactly one `Double3` per atom. Components are
    * Cartesian coordinates in angstroms. Coordinates are copied to the
    * double-precision array, converted for the single-precision array, and
    * transferred to both device mirrors.
@@ -377,7 +377,7 @@ public: // Setters
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a transfer,
    * image-centering operation, synchronization, or neighbor-list rebuild fails.
    */
-  void setCoordinates(const std::vector<double3> &coordinates);
+  void setCoordinates(const std::vector<Double3> &coordinates);
 
   /**
    * @brief Sets Cartesian coordinates from nested scalar rows.
@@ -442,7 +442,7 @@ public: // Setters
    * @brief Sets per-atom charges while preserving coordinates.
    *
    * Charges are copied in atom order, converted to single precision for the
-   * `float4` mirror, and transferred to both device mirrors. Charge values use
+   * `Float4` mirror, and transferred to both device mirrors. Charge values use
    * elementary-charge units. This call does not rebuild the neighbor list.
    *
    * @param[in] charges One charge per atom. The input is borrowed for the call
@@ -459,7 +459,7 @@ public: // Setters
   void setCharges(const std::vector<double> &charges);
 
   /**
-   * @brief Sets velocities and inverse masses from `double4` records.
+   * @brief Sets velocities and inverse masses from `Double4` records.
    *
    * The vector must contain one record per atom. Components `x`, `y`, and `z`
    * are velocity components in angstroms per AKMA time unit; component `w` is
@@ -478,7 +478,7 @@ public: // Setters
    * host-to-device transfer fails.
    */
   void setVelocitiesInverseMasses(
-      const std::vector<double4> &velocitiesInverseMasses);
+      const std::vector<Double4> &velocitiesInverseMasses);
 
   /**
    * @brief Sets velocities and inverse masses from nested scalar rows.
@@ -524,7 +524,7 @@ public: // Setters
   /**
    * @brief Sets velocity components while preserving inverse masses.
    *
-   * The vector must contain one `double3` per atom. Components use angstroms
+   * The vector must contain one `Double3` per atom. Components use angstroms
    * per AKMA time unit. Values are copied to the host mirror and transferred to
    * the device.
    *
@@ -539,7 +539,7 @@ public: // Setters
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the
    * host-to-device transfer fails.
    */
-  void setVelocities(const std::vector<double3> &velocities);
+  void setVelocities(const std::vector<Double3> &velocities);
 
   /**
    * @brief Sets velocities from nested scalar rows.
@@ -927,31 +927,31 @@ public: // Getters
   /**
    * @brief Returns the single-precision coordinate/charge container.
    *
-   * Each `float4` is `[x, y, z, charge]` in atom order. Coordinates use
+   * Each `Float4` is `[x, y, z, charge]` in atom order. Coordinates use
    * angstroms and charges use elementary-charge units.
    *
    * @return Borrowed const alias to context-owned storage. No transfer or CUDA
    * synchronization is performed. The reference remains valid until context
    * destruction, but element addresses can be invalidated by resizing.
    */
-  const CudaContainer<float4> &getCoordinatesChargesSP(void) const;
+  const CudaContainer<Float4> &getCoordinatesChargesSP(void) const;
 
   /**
    * @brief Returns the double-precision coordinate/charge container.
    *
-   * Each `double4` is `[x, y, z, charge]` in atom order. Coordinates use
+   * Each `Double4` is `[x, y, z, charge]` in atom order. Coordinates use
    * angstroms and charges use elementary-charge units.
    *
    * @return Borrowed const alias to context-owned storage. No transfer or CUDA
    * synchronization is performed. The reference remains valid until context
    * destruction, but element addresses can be invalidated by resizing.
    */
-  const CudaContainer<double4> &getCoordinatesChargesDP(void) const;
+  const CudaContainer<Double4> &getCoordinatesChargesDP(void) const;
 
   /**
    * @brief Returns the velocity/inverse-mass container.
    *
-   * Each `double4` is `[vx, vy, vz, inverse_mass]` in atom order. Velocity uses
+   * Each `Double4` is `[vx, vy, vz, inverse_mass]` in atom order. Velocity uses
    * angstroms per AKMA time unit and inverse mass uses reciprocal atomic mass
    * units.
    *
@@ -959,7 +959,7 @@ public: // Getters
    * synchronization is performed. The reference remains valid until context
    * destruction, but element addresses can be invalidated by resizing.
    */
-  const CudaContainer<double4> &getVelocitiesInverseMasses(void) const;
+  const CudaContainer<Double4> &getVelocitiesInverseMasses(void) const;
 
   /**
    * @brief Returns the stored periodic boundary condition.
@@ -1084,38 +1084,38 @@ public: // Getters
   /**
    * @brief Returns the PSF water-molecule index records.
    *
-   * @return Borrowed const alias to the attached PSF's `int4` CUDA container.
+   * @return Borrowed const alias to the attached PSF's `Int4` CUDA container.
    * No transfer or synchronization is performed. The component interpretation
    * is defined by the PSF representation.
    *
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if no PSF is attached.
    */
-  const CudaContainer<int4> &getWaterMolecules(void) const;
+  const CudaContainer<Int4> &getWaterMolecules(void) const;
 
   /**
    * @brief Returns the initialized SHAKE atom records.
    *
-   * @return Borrowed const alias to the force manager's `int4` SHAKE atom
+   * @return Borrowed const alias to the force manager's `Int4` SHAKE atom
    * container. No transfer or synchronization is performed.
    *
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
    * initialized.
    */
-  const CudaContainer<int4> &getShakeAtoms(void) const;
+  const CudaContainer<Int4> &getShakeAtoms(void) const;
 
   /**
    * @brief Returns the initialized SHAKE parameter records.
    *
-   * @return Borrowed const alias to the force manager's `float4` SHAKE
+   * @return Borrowed const alias to the force manager's `Float4` SHAKE
    * parameter container. No transfer or synchronization is performed.
    *
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
    * initialized.
    */
-  const CudaContainer<float4> &getShakeParams(void) const;
+  const CudaContainer<Float4> &getShakeParams(void) const;
 
   /**
    * @brief Returns the stored Ewald splitting parameter.
@@ -1198,34 +1198,34 @@ public: // Getters
   /**
    * @brief Returns mutable single-precision coordinate/charge storage.
    *
-   * @return Borrowed mutable alias to the context-owned `float4` container.
+   * @return Borrowed mutable alias to the context-owned `Float4` container.
    *
    * @warning Mutations through this alias bypass coordinate-presence tracking,
    * double-precision mirror updates, host/device transfer, image centering, and
    * neighbor-list rebuilding.
    */
-  CudaContainer<float4> &getCoordinatesChargesSP(void);
+  CudaContainer<Float4> &getCoordinatesChargesSP(void);
 
   /**
    * @brief Returns mutable double-precision coordinate/charge storage.
    *
-   * @return Borrowed mutable alias to the context-owned `double4` container.
+   * @return Borrowed mutable alias to the context-owned `Double4` container.
    *
    * @warning Mutations through this alias bypass coordinate-presence tracking,
    * single-precision mirror updates, host/device transfer, image centering, and
    * neighbor-list rebuilding.
    */
-  CudaContainer<double4> &getCoordinatesChargesDP(void);
+  CudaContainer<Double4> &getCoordinatesChargesDP(void);
 
   /**
    * @brief Returns mutable velocity/inverse-mass storage.
    *
-   * @return Borrowed mutable alias to the context-owned `double4` container.
+   * @return Borrowed mutable alias to the context-owned `Double4` container.
    *
    * @warning Mutations through this alias bypass unit, shape, and atom-count
    * validation and do not perform host/device transfer.
    */
-  CudaContainer<double4> &getVelocitiesInverseMasses(void);
+  CudaContainer<Double4> &getVelocitiesInverseMasses(void);
 
   /**
    * @brief Returns mutable box-dimension storage.
@@ -1349,19 +1349,19 @@ public: // Getters
   /**
    * @brief Returns mutable PSF water-molecule records.
    *
-   * @return Borrowed mutable alias to the attached PSF's `int4` container.
+   * @return Borrowed mutable alias to the attached PSF's `Int4` container.
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if no PSF is attached.
    *
    * @warning Mutations bypass PSF validation and do not rebuild initialized
    * holonomic-constraint state.
    */
-  CudaContainer<int4> &getWaterMolecules(void);
+  CudaContainer<Int4> &getWaterMolecules(void);
 
   /**
    * @brief Returns mutable SHAKE atom records.
    *
-   * @return Borrowed mutable alias to the initialized force manager's `int4`
+   * @return Borrowed mutable alias to the initialized force manager's `Int4`
    * SHAKE atom container.
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
@@ -1370,12 +1370,12 @@ public: // Getters
    * @warning Mutations bypass constraint validation and degree-of-freedom
    * recomputation.
    */
-  CudaContainer<int4> &getShakeAtoms(void);
+  CudaContainer<Int4> &getShakeAtoms(void);
 
   /**
    * @brief Returns mutable SHAKE parameter records.
    *
-   * @return Borrowed mutable alias to the initialized force manager's `float4`
+   * @return Borrowed mutable alias to the initialized force manager's `Float4`
    * SHAKE parameter container.
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
@@ -1384,7 +1384,7 @@ public: // Getters
    * @warning Mutations bypass constraint validation and host/device coherence
    * management.
    */
-  CudaContainer<float4> &getShakeParams(void);
+  CudaContainer<Float4> &getShakeParams(void);
 
 public: // Specialized functions
   /**
@@ -1711,14 +1711,14 @@ protected:
   bool m_HasPbc;
 
   /** Single-precision `[x, y, z, charge]` host/device mirrors. */
-  CudaContainer<float4> m_CoordinatesChargesSP;
+  CudaContainer<Float4> m_CoordinatesChargesSP;
   /** Double-precision `[x, y, z, charge]` host/device mirrors. */
-  CudaContainer<double4> m_CoordinatesChargesDP;
+  CudaContainer<Double4> m_CoordinatesChargesDP;
   /** Records whether coordinates were supplied after the latest resize. */
   bool m_HasCoordinates;
 
   /** Double-precision `[vx, vy, vz, inverse_mass]` host/device mirrors. */
-  CudaContainer<double4> m_VelocitiesInverseMasses;
+  CudaContainer<Double4> m_VelocitiesInverseMasses;
 
   /** Number printed in the next CHARMM-style energy table. */
   std::uint64_t m_EnergyTableEvaluationCount;

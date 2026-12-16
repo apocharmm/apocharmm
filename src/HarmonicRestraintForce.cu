@@ -46,7 +46,7 @@ HarmonicRestraintForce<AT, CT>::HarmonicRestraintForce(
 
   m_ForceConstants.set(0.0);
 
-  m_ReferenceCoordinates.set(make_double3(0.0, 0.0, 0.0));
+  m_ReferenceCoordinates.set(MakeDouble3(0.0, 0.0, 0.0));
 
   m_Masses.set(1.0);
 
@@ -144,7 +144,7 @@ void HarmonicRestraintForce<AT, CT>::setForceConstants(
 
 template <typename AT, typename CT>
 void HarmonicRestraintForce<AT, CT>::setReferenceCoordinates(
-    const std::vector<double3> &referenceCoordinates) {
+    const std::vector<Double3> &referenceCoordinates) {
   APOCHARMM_REQUIRE(referenceCoordinates.size() ==
                         static_cast<std::size_t>(m_NumAtoms),
                     ApoCharmmErrorCode::InvalidArgument,
@@ -192,7 +192,7 @@ void HarmonicRestraintForce<AT, CT>::setReferenceCoordinates(
                         std::to_string(m_NumAtoms) + ", observed " +
                         std::to_string(referenceCoordinates.size()));
 
-  std::vector<double3> convertedCoordinates(referenceCoordinates.size());
+  std::vector<Double3> convertedCoordinates(referenceCoordinates.size());
 
   for (int i = 0; i < m_NumAtoms; i++) {
     APOCHARMM_REQUIRE(referenceCoordinates[i].size() == 3,
@@ -203,8 +203,8 @@ void HarmonicRestraintForce<AT, CT>::setReferenceCoordinates(
                           std::to_string(referenceCoordinates[i].size()));
 
     convertedCoordinates[i] =
-        make_double3(referenceCoordinates[i][0], referenceCoordinates[i][1],
-                     referenceCoordinates[i][2]);
+        MakeDouble3(referenceCoordinates[i][0], referenceCoordinates[i][1],
+                    referenceCoordinates[i][2]);
   }
 
   this->setReferenceCoordinates(convertedCoordinates);
@@ -337,8 +337,8 @@ void HarmonicRestraintForce<AT, CT>::clear(void) {
 template <typename AT, typename CT, bool calcEnergy>
 __global__ static void HarmonicRestraintForceKernel(
     AT *__restrict__ forces, const int forceStride, double *__restrict__ energy,
-    const double *__restrict__ forceConstants, const float4 *__restrict__ xyzq,
-    const double3 *__restrict__ coordsRef, const double *__restrict__ masses,
+    const double *__restrict__ forceConstants, const Float4 *__restrict__ xyzq,
+    const Double3 *__restrict__ coordsRef, const double *__restrict__ masses,
     const int numAtoms, const int exponent, const CT scaleX, const CT scaleY,
     const CT scaleZ) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
@@ -403,7 +403,7 @@ __global__ static void HarmonicRestraintForceKernel(
 }
 
 template <typename AT, typename CT>
-void HarmonicRestraintForce<AT, CT>::calcForce(const float4 *xyzq,
+void HarmonicRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
                                                const bool calcEnergy,
                                                const bool calcVirial) {
   // JEG260802: Did not add error checking here because this function is called

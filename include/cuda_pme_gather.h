@@ -15,7 +15,7 @@
 #define HALF_ORDER (ORDER / 2)
 #define SQUARE_HALF (HALF_ORDER * HALF_ORDER)
 #define CUBE_HALF (HALF_ORDER * SQUARE_HALF)
-(const float4 *xyzq, const int ncoord, const int nfftx, const int nffty,
+(const Float4 *xyzq, const int ncoord, const int nfftx, const int nffty,
  const int nfftz, const int xsize, const int ysize, const int zsize,
  const float recip1, const float recip2, const float recip3, const float ccelec,
 #ifdef USE_TEXTURE_OBJECTS
@@ -34,11 +34,11 @@
   __shared__ gather_t<CT, ORDER> shmem[32];
 #if __CUDA_ARCH__ < 300
 #ifdef DOMDEC_MSLDPME
-  __shared__ float4 shred_buf[32 * 2];
-  volatile float4 *shred = &shred_buf[(tid / 8) * 8];
+  __shared__ Float4 shred_buf[32 * 2];
+  volatile Float4 *shred = &shred_buf[(tid / 8) * 8];
 #else
-  __shared__ float3 shred_buf[32 * 2];
-  volatile float3 *shred = &shred_buf[(tid / 8) * 8];
+  __shared__ Float3 shred_buf[32 * 2];
+  volatile Float3 *shred = &shred_buf[(tid / 8) * 8];
 #endif
 #endif
 
@@ -51,7 +51,7 @@
 
   // Load atom data into shared memory
   if (pos < pos_end && threadIdx.y == 0) {
-    float4 xyzqi = xyzq[pos];
+    Float4 xyzqi = xyzq[pos];
     float x = xyzqi.x;
     float y = xyzqi.y;
     float z = xyzqi.z;
@@ -81,9 +81,9 @@
     float wy = fry - (float)fryi;
     float wz = frz - (float)frzi;
 
-    float3 theta_tmp[ORDER];
-    float3 dtheta_tmp[ORDER];
-    calc_theta_dtheta<float, float3, ORDER>(wx, wy, wz, theta_tmp, dtheta_tmp);
+    Float3 theta_tmp[ORDER];
+    Float3 dtheta_tmp[ORDER];
+    calc_theta_dtheta<float, Float3, ORDER>(wx, wy, wz, theta_tmp, dtheta_tmp);
 
 #pragma unroll
     for (int i = 0; i < ORDER; i++)

@@ -11,6 +11,8 @@
 #ifndef BSPLINE_H
 #define BSPLINE_H
 
+#include "cuda_utils.h"
+
 template <typename T> class Bspline {
 private:
   // Length of the B-spline data arrays
@@ -63,7 +65,7 @@ public:
 
   template <typename B> void set_recip(const B *recip);
 
-  void fill_bspline(const float4 *xyzq, const int ncoord);
+  void fill_bspline(const Float4 *xyzq, const int ncoord);
 
   void print_dtheta(int start, int end);
 

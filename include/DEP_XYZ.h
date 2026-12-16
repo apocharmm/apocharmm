@@ -12,9 +12,9 @@
 #ifndef XYZ_H
 #define XYZ_H
 
+#include <cassert>
 #include <fstream>
 #include <iostream>
-#include<cassert>
 
 //
 // XYZ array base class
@@ -22,12 +22,12 @@
 // (c) Antti-Pekka Hynninen, 2014, aphynninen@hotmail.com
 //
 
-
 /**
  * @brief XYZ array base class
  *
  * Contains X, Y and Z arrays. Uses typename for flexibility on type.
- * Defined by X, Y, Z arrays, size (desired size) and capacity (current capacity)
+ * Defined by X, Y, Z arrays, size (desired size) and capacity (current
+ * capacity)
  */
 template <typename T> class XYZ {
 protected:
@@ -67,7 +67,7 @@ public:
     this->_z = z;
   }
 
-  /** 
+  /**
    * @brief Check that input array size matches XYZ
    *
    * Returns true if the XYZ strided arrays match in data content sizes
@@ -144,8 +144,8 @@ public:
   virtual void release_host_xyz(T *&hx, T *&hy, T *&hz) = 0;
 
   /**
-  * @brief Save to file
-  */
+   * @brief Save to file
+   */
   void save(const char *filename) {
     std::ofstream file(filename);
     if (file.is_open()) {

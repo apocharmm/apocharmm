@@ -15,6 +15,7 @@
 #include "CudaContainer.h"
 #include "CudaEnergyVirial.h"
 #include "Force.h"
+#include "cuda_utils.h"
 
 #include <array>
 #include <cuda_runtime.h>
@@ -266,7 +267,7 @@ public:
    * @param[in] calcEnergy Whether to accumulate the restraint energy.
    * @param[in] calcVirial Whether to accumulate the restraint virial.
    */
-  void calcForce(const float4 *xyzq, const bool calcEnergy,
+  void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial);
 
   /**

@@ -467,11 +467,11 @@ void CudaLangevinPistonIntegrator::initializeImpl(void) {
 }
 
 __global__ static void PredictorCorrectorKernel(
-    double4 *__restrict__ coordsCharges, double4 *__restrict__ velMass,
-    double4 *__restrict__ coordsDeltaPredicted,
-    const double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ coordsRef, const int numAtoms,
+    Double4 *__restrict__ coordsCharges, Double4 *__restrict__ velMass,
+    Double4 *__restrict__ coordsDeltaPredicted,
+    const Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ coordsRef, const int numAtoms,
     const double *__restrict__ thermostatVelocity,
     const double *__restrict__ crystalFactor,
     const double *__restrict__ crystalFactorHalfStep,
@@ -533,7 +533,7 @@ __global__ static void PredictorCorrectorKernel(
 }
 
 __global__ static void ApplyBarostatToReferenceCoordsKernel(
-    double4 *__restrict__ coordsRef, const double4 *__restrict__ coordsCharges,
+    Double4 *__restrict__ coordsRef, const Double4 *__restrict__ coordsCharges,
     const int numAtoms, const double *__restrict__ crystalFactorHalfStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -700,7 +700,7 @@ void CudaLangevinPistonIntegrator::propagateOneStepImpl(void) {
       m_Context->getVelocitiesInverseMasses(), m_CoordsDelta, volume,
       m_TimeStep);
 
-  copy_DtoD_async<double4>(m_CoordsDelta.getDeviceArray().data(),
+  copy_DtoD_async<Double4>(m_CoordsDelta.getDeviceArray().data(),
                            m_CoordsDeltaPredicted.getDeviceArray().data(),
                            numAtoms, *m_Stream);
 
@@ -758,9 +758,9 @@ void CudaLangevinPistonIntegrator::propagateOneStepImpl(void) {
     // reference it is given. Swapping the two device arrays makes it move the
     // scaled reference coordinates against the constrained ones, so these
     // pointers are taken before the swap and restore the arrays after it.
-    double4 *tmp0 =
+    Double4 *tmp0 =
         m_Context->getCoordinatesChargesDP().getDeviceArray().data();
-    double4 *tmp1 = m_CoordsRef.getDeviceArray().data();
+    Double4 *tmp1 = m_CoordsRef.getDeviceArray().data();
     m_Context->getCoordinatesChargesDP().getDeviceArray().assignData(tmp1);
 
     m_HolonomicConstraint->handleHolonomicConstraints(tmp0, false);
@@ -771,7 +771,7 @@ void CudaLangevinPistonIntegrator::propagateOneStepImpl(void) {
     this->updateCoordsDeltaAfterHolonomicConstraint(m_CoordsDeltaPredicted);
   }
 
-  copy_DtoD_async<double4>(m_CoordsDeltaPredicted.getDeviceArray().data(),
+  copy_DtoD_async<Double4>(m_CoordsDeltaPredicted.getDeviceArray().data(),
                            m_CoordsDelta.getDeviceArray().data(), numAtoms,
                            *m_Stream);
 

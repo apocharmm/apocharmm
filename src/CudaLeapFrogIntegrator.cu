@@ -18,7 +18,6 @@
 #include <array>
 #include <filesystem>
 #include <string>
-#include <vector_functions.h>
 
 CudaLeapFrogIntegrator::CudaLeapFrogIntegrator(const double timeStep)
     : CudaIntegrator(timeStep), m_CoordsDelta(), m_CoordsDeltaOld(),
@@ -28,14 +27,14 @@ const char *CudaLeapFrogIntegrator::getIntegratorName(void) const {
   return "CudaLeapFrogIntegrator";
 }
 
-const CudaContainer<double4> &
+const CudaContainer<Double4> &
 CudaLeapFrogIntegrator::getCoordsDelta(void) const {
   this->requireCurrentState();
   m_CoordsDelta.transferToHost(*m_Stream);
   return m_CoordsDelta;
 }
 
-const CudaContainer<double4> &
+const CudaContainer<Double4> &
 CudaLeapFrogIntegrator::getCoordsDeltaOld(void) const {
   this->requireCurrentState();
   m_CoordsDeltaOld.transferToHost(*m_Stream);
@@ -43,8 +42,8 @@ CudaLeapFrogIntegrator::getCoordsDeltaOld(void) const {
 }
 
 __global__ static void InitializationKernel(
-    double4 *__restrict__ coordsDelta, double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ velMass, const double *__restrict__ forces,
+    Double4 *__restrict__ coordsDelta, Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ velMass, const double *__restrict__ forces,
     const int forceStride, const int numAtoms, const double forwardFactor,
     const double backwardFactor, const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
@@ -70,9 +69,9 @@ __global__ static void InitializationKernel(
 }
 
 __global__ static void
-ShiftCoordinatesKernel(double4 *__restrict__ coordsCharges,
-                       const double4 *__restrict__ coordsRef,
-                       const double4 *__restrict__ coordsDelta,
+ShiftCoordinatesKernel(Double4 *__restrict__ coordsCharges,
+                       const Double4 *__restrict__ coordsRef,
+                       const Double4 *__restrict__ coordsDelta,
                        const int numAtoms, const double sign) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -87,8 +86,8 @@ ShiftCoordinatesKernel(double4 *__restrict__ coordsCharges,
 }
 
 __global__ static void SubtractCoordinatesKernel(
-    double4 *__restrict__ difference, const double4 *__restrict__ coords,
-    const double4 *__restrict__ coordsSubtracted, const int numAtoms) {
+    Double4 *__restrict__ difference, const Double4 *__restrict__ coords,
+    const Double4 *__restrict__ coordsSubtracted, const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
@@ -112,13 +111,13 @@ void CudaLeapFrogIntegrator::initializeImpl(void) {
 
   if (m_UsingHolonomicConstraints) {
     // The starting coordinates may not satisfy the constraints.
-    copy_DtoD_async<double4>(
+    copy_DtoD_async<Double4>(
         m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
         m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
     m_HolonomicConstraint->handleHolonomicConstraints(
         m_CoordsRef.getDeviceArray().data(), false);
     this->updateSinglePrecisionCoordinates();
-    copy_DtoD_async<double4>(
+    copy_DtoD_async<Double4>(
         m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
         m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
     cudaCheck(cudaStreamSynchronize(*m_Stream));
@@ -173,7 +172,7 @@ void CudaLeapFrogIntegrator::initializeImpl(void) {
 
     this->computeOnStepVelocities();
 
-    copy_DtoD_async<double4>(
+    copy_DtoD_async<Double4>(
         m_CoordsRef.getDeviceArray().data(),
         m_Context->getCoordinatesChargesDP().getDeviceArray().data(), numAtoms,
         *m_Stream);
@@ -197,8 +196,8 @@ void CudaLeapFrogIntegrator::initializeImpl(void) {
 }
 
 __global__ static void ReconstructOldDisplacementsKernel(
-    double4 *__restrict__ coordsDeltaOld, const double4 *__restrict__ velMass,
-    const double4 *__restrict__ coordsDelta, const int numAtoms,
+    Double4 *__restrict__ coordsDeltaOld, const Double4 *__restrict__ velMass,
+    const Double4 *__restrict__ coordsDelta, const int numAtoms,
     const double velocityFactor) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -250,8 +249,8 @@ void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
   this->validateRestartSnapshot(snapshot);
   this->restoreRestartRng(snapshot);
 
-  CudaContainer<double4> &coordinates = m_Context->getCoordinatesChargesDP();
-  CudaContainer<double4> &velocities = m_Context->getVelocitiesInverseMasses();
+  CudaContainer<Double4> &coordinates = m_Context->getCoordinatesChargesDP();
+  CudaContainer<Double4> &velocities = m_Context->getVelocitiesInverseMasses();
   coordinates.transferToHost();
   velocities.transferToHost();
   m_CoordsDelta.transferToHost();
@@ -322,11 +321,11 @@ void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
 }
 
 __global__ static void
-VelocityUpdateKernel(double4 *__restrict__ coordsDelta,
-                     double4 *__restrict__ velMass,
-                     const double4 *__restrict__ coordsCharges,
-                     const double4 *__restrict__ coordsRef,
-                     const double4 *__restrict__ coordsDeltaOld,
+VelocityUpdateKernel(Double4 *__restrict__ coordsDelta,
+                     Double4 *__restrict__ velMass,
+                     const Double4 *__restrict__ coordsCharges,
+                     const Double4 *__restrict__ coordsRef,
+                     const Double4 *__restrict__ coordsDeltaOld,
                      const int numAtoms, const double velocityFactor) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -387,8 +386,8 @@ void CudaLeapFrogIntegrator::resizeAtomArrays(const int numAtoms) {
 }
 
 __global__ static void ZeroFixedAtomMotionKernel(
-    double4 *__restrict__ velMass, double4 *__restrict__ coordsDelta,
-    double4 *__restrict__ coordsDeltaOld,
+    Double4 *__restrict__ velMass, Double4 *__restrict__ coordsDelta,
+    Double4 *__restrict__ coordsDeltaOld,
     const int *__restrict__ fixedAtomFlags, const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -433,14 +432,14 @@ void CudaLeapFrogIntegrator::removeCenterOfMassMotion(void) {
 }
 
 __global__ static void InvertAsymmetricDisplacementKernel(
-    double4 *__restrict__ coordsDelta, double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ coordsCharges, const int2 *__restrict__ groups,
+    Double4 *__restrict__ coordsDelta, Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ coordsCharges, const Int2 *__restrict__ groups,
     const int numGroups, const double boxDimX) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numGroups; i += stride) {
-    const int2 group = groups[i];
+    const Int2 group = groups[i];
 
     double gx = 0.0;
     for (int j = group.x; j <= group.y; j++)
@@ -465,7 +464,7 @@ __global__ static void InvertAsymmetricDisplacementKernel(
 void CudaLeapFrogIntegrator::resetNeighborList(void) {
   if (m_Context->getForceManager()->getPeriodicBoundaryCondition() ==
       PBC::P21) {
-    const CudaContainer<int2> &groups =
+    const CudaContainer<Int2> &groups =
         m_Context->getForceManager()->getPsf()->getGroups();
     const int numGroups = static_cast<int>(groups.size());
 
@@ -497,9 +496,9 @@ void CudaLeapFrogIntegrator::computeStartUpState(void) {
 template <int blockSize, bool computesWork>
 __global__ static void
 KineticEnergyPartialSumsKernel(double *__restrict__ kineticEnergyPartialSums,
-                               const double4 *__restrict__ velMass,
-                               const double4 *__restrict__ coordsDelta,
-                               const double4 *__restrict__ coordsDeltaOld,
+                               const Double4 *__restrict__ velMass,
+                               const Double4 *__restrict__ coordsDelta,
+                               const Double4 *__restrict__ coordsDeltaOld,
                                const double *__restrict__ forces,
                                const int forceStride, const int numAtoms,
                                const double timeStep) {
@@ -512,13 +511,13 @@ KineticEnergyPartialSumsKernel(double *__restrict__ kineticEnergyPartialSums,
 
   double sums[numComponents] = {};
   for (int i = index; i < numAtoms; i += stride) {
-    const double4 u1 = make_double4(coordsDeltaOld[i].x * invTimeStep,
-                                    coordsDeltaOld[i].y * invTimeStep,
-                                    coordsDeltaOld[i].z * invTimeStep, 0.0);
-    const double4 v = velMass[i];
-    const double4 u2 = make_double4(coordsDelta[i].x * invTimeStep,
-                                    coordsDelta[i].y * invTimeStep,
-                                    coordsDelta[i].z * invTimeStep, 0.0);
+    const Double4 u1 = MakeDouble4(coordsDeltaOld[i].x * invTimeStep,
+                                   coordsDeltaOld[i].y * invTimeStep,
+                                   coordsDeltaOld[i].z * invTimeStep, 0.0);
+    const Double4 v = velMass[i];
+    const Double4 u2 = MakeDouble4(coordsDelta[i].x * invTimeStep,
+                                   coordsDelta[i].y * invTimeStep,
+                                   coordsDelta[i].z * invTimeStep, 0.0);
 
     const double earlierKineticEnergy =
         0.5 * (u1.x * u1.x + u1.y * u1.y + u1.z * u1.z) / v.w;
@@ -630,9 +629,9 @@ std::string CudaLeapFrogIntegrator::getRestartKind(void) const {
 }
 
 __global__ static void PositionUpdateKernel(
-    double4 *__restrict__ coordsCharges, double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ velMass, const int *__restrict__ fixedAtomFlags,
+    Double4 *__restrict__ coordsCharges, Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ velMass, const int *__restrict__ fixedAtomFlags,
     const double *__restrict__ forces, const int forceStride,
     const int numAtoms, const double displacementFactor,
     const double forceFactor) {
@@ -711,7 +710,7 @@ void CudaLeapFrogIntegrator::applyCoordsDelta(void) {
   constexpr int numThreads = 256;
   const int numBlocks = (numAtoms + numThreads - 1) / numThreads;
 
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
       m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
   cudaCheckLaunch(
@@ -728,7 +727,7 @@ void CudaLeapFrogIntegrator::prepareStep(void) {
 
   // The displacement that moved the atoms is now the one into the current
   // coordinates.
-  copy_DtoD_async<double4>(m_CoordsDelta.getDeviceArray().data(),
+  copy_DtoD_async<Double4>(m_CoordsDelta.getDeviceArray().data(),
                            m_CoordsDeltaOld.getDeviceArray().data(), numAtoms,
                            *m_Stream);
   this->updateSinglePrecisionCoordinates();
@@ -741,7 +740,7 @@ void CudaLeapFrogIntegrator::prepareStep(void) {
   // step has reached, so the completed-step count after the step selects it.
   this->removeCenterOfMassMotionIfDue(m_TotNumSteps + 1ULL);
 
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
       m_CoordsRef.getDeviceArray().data(), numAtoms, *m_Stream);
 
@@ -779,7 +778,7 @@ void CudaLeapFrogIntegrator::applyHolonomicConstraints(
 }
 
 void CudaLeapFrogIntegrator::updateCoordsDeltaAfterHolonomicConstraint(
-    CudaContainer<double4> &coordsDelta) {
+    CudaContainer<Double4> &coordsDelta) {
   const int numAtoms = m_Context->getNumAtoms();
 
   constexpr int numThreads = 256;
@@ -795,9 +794,9 @@ void CudaLeapFrogIntegrator::updateCoordsDeltaAfterHolonomicConstraint(
 }
 
 __global__ static void
-OnStepVelocityKernel(double4 *__restrict__ velMass,
-                     const double4 *__restrict__ coordsDelta,
-                     const double4 *__restrict__ coordsDeltaOld,
+OnStepVelocityKernel(Double4 *__restrict__ velMass,
+                     const Double4 *__restrict__ coordsDelta,
+                     const Double4 *__restrict__ coordsDeltaOld,
                      const int numAtoms, const double velocityFactor) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -828,8 +827,8 @@ void CudaLeapFrogIntegrator::computeOnStepVelocities(void) {
 
 void CudaLeapFrogIntegrator::computeKineticEnergies(
     CudaContainer<double> &kineticEnergyEstimators,
-    const CudaContainer<double4> &coordsDelta,
-    const CudaContainer<double4> &coordsDeltaOld) {
+    const CudaContainer<Double4> &coordsDelta,
+    const CudaContainer<Double4> &coordsDeltaOld) {
   const int numAtoms = m_Context->getNumAtoms();
 
   constexpr int numThreads = 256;
@@ -872,7 +871,7 @@ void CudaLeapFrogIntegrator::finishStep(void) {
 
   // The reports describe the coordinates the step evaluated. The next step
   // moves the atoms by the new displacement.
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_CoordsRef.getDeviceArray().data(),
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(), numAtoms,
       *m_Stream);

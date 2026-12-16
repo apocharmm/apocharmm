@@ -151,11 +151,11 @@ void CudaNoseHooverIntegrator::initializeImpl(void) {
 }
 
 __global__ static void PredictorCorrectorKernel(
-    double4 *__restrict__ coordsCharges, double4 *__restrict__ velMass,
-    double4 *__restrict__ coordsDeltaPredicted,
-    const double4 *__restrict__ coordsDelta,
-    const double4 *__restrict__ coordsDeltaOld,
-    const double4 *__restrict__ coordsRef, const int numAtoms,
+    Double4 *__restrict__ coordsCharges, Double4 *__restrict__ velMass,
+    Double4 *__restrict__ coordsDeltaPredicted,
+    const Double4 *__restrict__ coordsDelta,
+    const Double4 *__restrict__ coordsDeltaOld,
+    const Double4 *__restrict__ coordsRef, const int numAtoms,
     const double *__restrict__ thermostatVelocity, const double timeStep) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -228,7 +228,7 @@ void CudaNoseHooverIntegrator::propagateOneStepImpl(void) {
   this->applyCoordsDelta();
   m_NoseHooverThermostat.saveOldState();
 
-  copy_DtoD_async<double4>(m_CoordsDelta.getDeviceArray().data(),
+  copy_DtoD_async<Double4>(m_CoordsDelta.getDeviceArray().data(),
                            m_CoordsDeltaPredicted.getDeviceArray().data(),
                            numAtoms, *m_Stream);
 
@@ -257,7 +257,7 @@ void CudaNoseHooverIntegrator::propagateOneStepImpl(void) {
     this->updateCoordsDeltaAfterHolonomicConstraint(m_CoordsDeltaPredicted);
   }
 
-  copy_DtoD_async<double4>(m_CoordsDeltaPredicted.getDeviceArray().data(),
+  copy_DtoD_async<Double4>(m_CoordsDeltaPredicted.getDeviceArray().data(),
                            m_CoordsDelta.getDeviceArray().data(), numAtoms,
                            *m_Stream);
 

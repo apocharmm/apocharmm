@@ -27,18 +27,18 @@
 
 static const int warpsize_local = 32;
 
-  /**
-   * @brief GPU-adapted simple precision storage of position and charge
-   *
-   * Each entry contains x, y, z position and charge value for a given atom.
-   * Everything is kept in simple precision, as these quantities are used for
-   * force computation.
-   * Double-precision version is kept in CudaContainer objects.
-   *
-   * @deprecated In the future, XYZQ objects should be replaced by
-   * CudaContainer objects, which are templates and thus flexible in precision.
-   *
-   */
+/**
+ * @brief GPU-adapted simple precision storage of position and charge
+ *
+ * Each entry contains x, y, z position and charge value for a given atom.
+ * Everything is kept in simple precision, as these quantities are used for
+ * force computation.
+ * Double-precision version is kept in CudaContainer objects.
+ *
+ * @deprecated In the future, XYZQ objects should be replaced by
+ * CudaContainer objects, which are templates and thus flexible in precision.
+ *
+ */
 class XYZQ {
 private:
   /**
@@ -50,7 +50,7 @@ public:
   // Members - should probably be private ?
   // ======================================
   /**
-   * @brief GPU memory size. 
+   * @brief GPU memory size.
    *
    * By default, will be set to warpsize_local=32.
    */
@@ -106,7 +106,7 @@ public:
    * @brief Reallocates array, does not preserve content
    */
   void realloc(int ncoord_new, float fac = 1.0f);
-  /** 
+  /**
    * @brief Re-sizes array, preserves content
    */
   void resize(int ncoord_new, float fac = 1.0f);
@@ -139,9 +139,10 @@ public:
   /** @brief Sets x,y,z from a float vector into host xyzq */
   void set_xyz(const std::vector<float> &coords);
 
-  /** @brief Compares two XYZQ arrays 
+  /** @brief Compares two XYZQ arrays
    *
-   * Compares each entry (x,y,z and q) for each atom of the input XYZQ with the current one. 
+   * Compares each entry (x,y,z and q) for each atom of the input XYZQ with the
+   * current one.
    */
   bool compare(XYZQ &xyzq_in, const double tol, double &max_diff);
 
@@ -153,8 +154,8 @@ public:
   /** @brief Returns pointer to Device xyzq  */
   float4 *getDeviceXYZQ();
 
-  /** @brief Copy xyzq content from GPU to Host (cudaMemcpy) 
-   *  
+  /** @brief Copy xyzq content from GPU to Host (cudaMemcpy)
+   *
    * Copies xyzq into host_xyzq
    */
   void transferFromDevice();
@@ -166,7 +167,7 @@ public:
   void transferToDevice();
 
   /** @brief Transfrers xyzq data from device, returns pointer to newly copied
-   * data on host 
+   * data on host
    *
    * Calls transferFromDevice, returns host_xyzq
    */

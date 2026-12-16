@@ -5,6 +5,10 @@ library is put together, the conventions that new code follows, and the C ABI,
 and for each subsystem the native C++ interface, ownership, errors, and
 implementation that the [User Guide](@ref user_guide) leaves out.
 
+How to build, test, format, and submit a change is described in the
+repository's
+[CONTRIBUTING.md](https://github.com/apocharmm/apocharmm/blob/main/.github/CONTRIBUTING.md).
+
 **Overview**
 
 - @subpage architecture

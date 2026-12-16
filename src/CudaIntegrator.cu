@@ -692,7 +692,7 @@ void CudaIntegrator::resizeAtomArrays(const int numAtoms) {
 }
 
 __global__ static void
-ZeroFixedAtomVelocitiesKernel(double4 *__restrict__ velMass,
+ZeroFixedAtomVelocitiesKernel(Double4 *__restrict__ velMass,
                               const int *__restrict__ fixedAtomFlags,
                               const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
@@ -734,7 +734,7 @@ void CudaIntegrator::resetNeighborList(void) {
   m_Context->resetNeighborList();
 
   // The nonbonded-list heuristic measures displacements from these coordinates.
-  copy_DtoD_async<double4>(
+  copy_DtoD_async<Double4>(
       m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
       m_NeighborListCoords.getDeviceArray().data(), m_Context->getNumAtoms(),
       *m_Stream);
@@ -863,7 +863,7 @@ void CudaIntegrator::updateNeighborListIfDue(void) {
   } else if (listDue) {
     m_Context->getForceManager()->resetNeighborList(
         m_Context->getCoordinatesChargesSP().getDeviceArray().data());
-    copy_DtoD_async<double4>(
+    copy_DtoD_async<Double4>(
         m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
         m_NeighborListCoords.getDeviceArray().data(), m_Context->getNumAtoms(),
         *m_Stream);
@@ -893,7 +893,7 @@ void CudaIntegrator::removeCenterOfMassMotionIfDue(
 template <int blockSize>
 __global__ static void CenterOfMassMotionPartialSumsKernel(
     double *__restrict__ centerOfMassPartialSums,
-    const double4 *__restrict__ values, const double4 *__restrict__ velMass,
+    const Double4 *__restrict__ values, const Double4 *__restrict__ velMass,
     const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -913,7 +913,7 @@ __global__ static void CenterOfMassMotionPartialSumsKernel(
 }
 
 __global__ static void
-SubtractCenterOfMassMotionKernel(double4 *__restrict__ values,
+SubtractCenterOfMassMotionKernel(Double4 *__restrict__ values,
                                  const double *__restrict__ centerOfMass,
                                  const int numAtoms, const bool removesX,
                                  const bool removesY, const bool removesZ) {
@@ -935,7 +935,7 @@ SubtractCenterOfMassMotionKernel(double4 *__restrict__ values,
 }
 
 void CudaIntegrator::subtractCenterOfMassMotion(
-    CudaContainer<double4> &values) {
+    CudaContainer<Double4> &values) {
   if (!m_RemovedMotions[0] && !m_RemovedMotions[1] && !m_RemovedMotions[2])
     return;
 
@@ -1143,7 +1143,7 @@ void CudaIntegrator::computeRunStartHighFrequencyTerms(
 }
 
 __global__ static void UpdateSinglePrecisionCoordinatesKernel(
-    float4 *__restrict__ xyzq, const double4 *__restrict__ coordsCharges,
+    Float4 *__restrict__ xyzq, const Double4 *__restrict__ coordsCharges,
     const int numAtoms) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
@@ -1176,7 +1176,7 @@ double CudaIntegrator::computeTotalMass(void) const {
       m_Context != nullptr, ApoCharmmErrorCode::NotInitialized,
       "CharmmContext must be set before computing the total mass");
 
-  const CudaContainer<double4> &velMass =
+  const CudaContainer<Double4> &velMass =
       m_Context->getVelocitiesInverseMasses();
   velMass.transferToHost(*m_Stream);
 
@@ -1259,8 +1259,8 @@ void CudaIntegrator::requireAveragePressure(void) const {
 }
 
 __global__ static void NeighborListHeuristicKernel(
-    int *__restrict__ updateFlag, const double4 *__restrict__ coordsCharges,
-    const double4 *__restrict__ neighborListCoords, const int numAtoms,
+    int *__restrict__ updateFlag, const Double4 *__restrict__ coordsCharges,
+    const Double4 *__restrict__ neighborListCoords, const int numAtoms,
     const double halfBufferSquared) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;

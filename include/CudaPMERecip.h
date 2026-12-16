@@ -20,6 +20,7 @@
 #include "Bspline.h"
 #include "CudaEnergyVirial.h"
 #include "Matrix3d.h"
+#include "cuda_utils.h"
 #include <string>
 
 // CCELEC is 1/ (4 pi eps ) in AKMA units, conversion from SI
@@ -177,12 +178,12 @@ public:
   void set_stream(cudaStream_t stream);
 
   void spread_charge(const int ncoord, const Bspline<CT> &bspline);
-  void spread_charge(const float4 *xyzq, const int ncoord, const double *recip);
+  void spread_charge(const Float4 *xyzq, const int ncoord, const double *recip);
 
   void fillP21Grid(void);
 
   // MSLDPME ->
-  void spread_charge_block(const float4 *xyzq, const int ncoord,
+  void spread_charge_block(const Float4 *xyzq, const int ncoord,
                            const float *bixlam, const int *blockIndexes,
                            const double *recip);
   // <- MSLDPME
@@ -190,11 +191,11 @@ public:
   void scalar_sum(const double *recip, const double kappa,
                   const bool calc_energy, const bool calc_virial);
 
-  void calc_self_energy(const float4 *xyzq, const int ncoord,
+  void calc_self_energy(const Float4 *xyzq, const int ncoord,
                         const double kappa);
 
   // MSLDPME ->
-  void calc_self_energy_block(const float4 *xyzq, const int ncoord,
+  void calc_self_energy_block(const Float4 *xyzq, const int ncoord,
                               const double kappa, const float *bixlam,
                               double *biflam, const int *blockIndexes);
   // <- MSLDPME
@@ -203,12 +204,12 @@ public:
                     const Bspline<CT> &bspline, const int stride, CT *force);
 
   template <typename FT>
-  void gather_force(const float4 *xyzq, const int ncoord, const double *recip,
+  void gather_force(const Float4 *xyzq, const int ncoord, const double *recip,
                     const int stride, FT *force);
 
   // MSLDPME ->
   template <typename FT>
-  void gather_force_block(const float4 *xyzq, const int ncoord,
+  void gather_force_block(const Float4 *xyzq, const int ncoord,
                           const double *recip, const int stride, FT *force,
                           const float *bixlam, double *biflam,
                           const int *blockIndexes);

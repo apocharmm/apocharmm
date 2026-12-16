@@ -20,7 +20,7 @@ NeighborListSort::NeighborListSort() {
 }
 
 __global__ void calcMinMaxXYZKernel(int numAtoms, CellParam_t *cellParam,
-                                    const float4 *xyzq) {
+                                    const Float4 *xyzq) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
 
   // Shared memory
@@ -34,7 +34,7 @@ __global__ void calcMinMaxXYZKernel(int numAtoms, CellParam_t *cellParam,
   volatile float *sh_max_z = &sh_minmax_xyz[blockDim.x * 5];
 
   if (i < numAtoms) {
-    float4 xyzq_i = xyzq[min(i, numAtoms - 1)];
+    Float4 xyzq_i = xyzq[min(i, numAtoms - 1)];
     float x = xyzq_i.x;
     float y = xyzq_i.y;
     float z = xyzq_i.z;
@@ -78,7 +78,7 @@ __global__ void calcMinMaxXYZKernel(int numAtoms, CellParam_t *cellParam,
   }
 }
 
-void NeighborListSort::calcMinMaxXYZ(int numAtoms, const float4 *xyzq,
+void NeighborListSort::calcMinMaxXYZ(int numAtoms, const Float4 *xyzq,
                                      std::shared_ptr<CellParam_t> h_cellParam,
                                      CellParam_t *d_cellParam,
                                      cudaStream_t stream) {

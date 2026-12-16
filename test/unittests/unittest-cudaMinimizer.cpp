@@ -52,7 +52,7 @@ double ComputeEnergy(std::shared_ptr<CharmmContext> ctx) {
   return apo_test::CopyScalarToHost<double>(ctx->getPotentialEnergy());
 }
 
-double Distance(const double4 &a, const double4 &b) {
+double Distance(const Double4 &a, const Double4 &b) {
   const double dx = a.x - b.x;
   const double dy = a.y - b.y;
   const double dz = a.z - b.z;
@@ -143,8 +143,8 @@ TEST_CASE("CudaSteepestDescentMinimizerLowersTheEnergy") {
   auto ctx = CreateContext("nacl_pair.psf", "nacl_pair.cor");
 
   const double initialEnergy = ComputeEnergy(ctx);
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CudaSteepestDescentMinimizer minimizer;
   minimizer.setCharmmContext(ctx);
@@ -157,8 +157,8 @@ TEST_CASE("CudaSteepestDescentMinimizerLowersTheEnergy") {
   // minimized coordinates.
   CHECK(ctx->getCoordinatesVelocitiesRevision() > revision);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   // The opposite charges attract, so the ions move closer, and the context
   // ends at the lowest energy that the minimizer evaluated.
@@ -228,8 +228,8 @@ TEST_CASE("CudaSteepestDescentMinimizerKeepsFixedAtomsInPlace") {
   sodium.set(0);
   ctx->setFixedAtoms(sodium);
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CudaSteepestDescentMinimizer minimizer;
   minimizer.setCharmmContext(ctx);
@@ -237,8 +237,8 @@ TEST_CASE("CudaSteepestDescentMinimizerKeepsFixedAtomsInPlace") {
 
   CHECK(minimizer.minimize(10) == MinimizationExitReason::STEP_LIMIT);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CHECK(finalCoordinates[0].x == initialCoordinates[0].x);
   CHECK(finalCoordinates[0].y == initialCoordinates[0].y);
@@ -267,9 +267,9 @@ TEST_CASE("CudaSteepestDescentMinimizerKeepsWaterRigid") {
 
   CHECK(minimizer.minimize(5) == MinimizationExitReason::STEP_LIMIT);
 
-  const std::vector<double4> coordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<int4> &waters =
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Int4> &waters =
       ctx->getPsf()->getWaterMolecules().getHostArray();
   REQUIRE(!waters.empty());
 
@@ -277,7 +277,7 @@ TEST_CASE("CudaSteepestDescentMinimizerKeepsWaterRigid") {
   // TIP3P's 0.9572 A O-H and 1.5139 A H-H bonds.
   for (std::size_t i = 0; i < waters.size(); i++) {
     INFO("water: " << i);
-    const int4 water = waters[i];
+    const Int4 water = waters[i];
     CHECK(Distance(coordinates[water.x], coordinates[water.y]) ==
           Approx(0.9572).margin(1.0e-6));
     CHECK(Distance(coordinates[water.x], coordinates[water.z]) ==
@@ -296,8 +296,8 @@ TEST_CASE("CudaSteepestDescentMinimizerConstrainsPartlyFixedWater") {
   oxygen.set(0);
   ctx->setFixedAtoms(oxygen);
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CudaSteepestDescentMinimizer minimizer;
   minimizer.setCharmmContext(ctx);
@@ -305,8 +305,8 @@ TEST_CASE("CudaSteepestDescentMinimizerConstrainsPartlyFixedWater") {
 
   CHECK(minimizer.minimize(5) == MinimizationExitReason::STEP_LIMIT);
 
-  const std::vector<double4> coordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CHECK(coordinates[0].x == initialCoordinates[0].x);
   CHECK(coordinates[0].y == initialCoordinates[0].y);
@@ -392,8 +392,8 @@ TEST_CASE("CudaABNRMinimizerLowersTheEnergy") {
   auto ctx = CreateContext("nacl_pair.psf", "nacl_pair.cor");
 
   const double initialEnergy = ComputeEnergy(ctx);
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CudaABNRMinimizer minimizer;
   CHECK(minimizer.getStepSize() == 0.02);
@@ -404,8 +404,8 @@ TEST_CASE("CudaABNRMinimizerLowersTheEnergy") {
 
   CHECK(minimizer.minimize(5) == MinimizationExitReason::STEP_LIMIT);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CHECK(Distance(finalCoordinates[0], finalCoordinates[1]) <
         Distance(initialCoordinates[0], initialCoordinates[1]));
@@ -439,8 +439,8 @@ TEST_CASE("CudaABNRMinimizerKeepsFixedAtomsInPlace") {
   sodium.set(0);
   ctx->setFixedAtoms(sodium);
 
-  const std::vector<double4> initialCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> initialCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CudaABNRMinimizer minimizer;
   minimizer.setCharmmContext(ctx);
@@ -448,8 +448,8 @@ TEST_CASE("CudaABNRMinimizerKeepsFixedAtomsInPlace") {
 
   CHECK(minimizer.minimize(5) == MinimizationExitReason::STEP_LIMIT);
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
 
   CHECK(finalCoordinates[0].x == initialCoordinates[0].x);
   CHECK(finalCoordinates[0].y == initialCoordinates[0].y);
@@ -469,15 +469,15 @@ TEST_CASE("CudaABNRMinimizerKeepsWaterRigid") {
 
   CHECK(minimizer.minimize(5) == MinimizationExitReason::STEP_LIMIT);
 
-  const std::vector<double4> coordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<int4> &waters =
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Int4> &waters =
       ctx->getPsf()->getWaterMolecules().getHostArray();
   REQUIRE(!waters.empty());
 
   for (std::size_t i = 0; i < waters.size(); i++) {
     INFO("water: " << i);
-    const int4 water = waters[i];
+    const Int4 water = waters[i];
     CHECK(Distance(coordinates[water.x], coordinates[water.y]) ==
           Approx(0.9572).margin(1.0e-6));
     CHECK(Distance(coordinates[water.x], coordinates[water.z]) ==

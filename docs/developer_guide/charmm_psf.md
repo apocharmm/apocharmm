@@ -159,9 +159,9 @@ The three derived CudaContainers are one-dimensional arrays:
 
 | Container | Element layout |
 | --- | --- |
-| Water molecules | `int4(oxygen, hydrogen1, hydrogen2, 0)` |
-| Residues | `int2(first_atom, last_atom)` |
-| Groups | `int2(first_atom, last_atom)` |
+| Water molecules | `Int4(oxygen, hydrogen1, hydrogen2, 0)` |
+| Residues | `Int2(first_atom, last_atom)` |
+| Groups | `Int2(first_atom, last_atom)` |
 
 All listed atom indices in those CudaContainers are zero-based and interval
 endpoints are inclusive. Water recognition currently requires consecutive atom

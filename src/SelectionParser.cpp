@@ -286,7 +286,7 @@ SelectionParser::expandByResidue(const AtomSelection &selection) const {
   AtomSelection expanded(m_Psf->getNumAtoms(),
                          AtomSelection::InitialValue::NONE);
 
-  const std::vector<int2> &residues = m_Psf->getResidues().getHostArray();
+  const std::vector<Int2> &residues = m_Psf->getResidues().getHostArray();
 
   for (const int i : selection.getAtomIndices()) {
     const int j = m_ResidueIndex[i];
@@ -296,7 +296,7 @@ SelectionParser::expandByResidue(const AtomSelection &selection) const {
         ApoCharmmErrorCode::Runtime,
         "Invalid residue index while expanding selection by residue");
 
-    const int2 resi = residues[j];
+    const Int2 resi = residues[j];
 
     for (int k = resi.x; k <= resi.y; k++)
       expanded.set(k);
@@ -310,7 +310,7 @@ SelectionParser::expandByGroup(const AtomSelection &selection) const {
   AtomSelection expanded(m_Psf->getNumAtoms(),
                          AtomSelection::InitialValue::NONE);
 
-  const std::vector<int2> &groups = m_Psf->getGroups().getHostArray();
+  const std::vector<Int2> &groups = m_Psf->getGroups().getHostArray();
 
   for (const int i : selection.getAtomIndices()) {
     const int j = m_GroupIndex[i];
@@ -319,7 +319,7 @@ SelectionParser::expandByGroup(const AtomSelection &selection) const {
                       ApoCharmmErrorCode::Runtime,
                       "Invalid group index while expanding selection by group");
 
-    const int2 grp = groups[j];
+    const Int2 grp = groups[j];
 
     for (int k = grp.x; k <= grp.y; k++)
       expanded.set(k);
@@ -541,10 +541,10 @@ void SelectionParser::buildResidueIndex(void) {
 
   m_ResidueIndex.assign(numAtoms, -1);
 
-  const std::vector<int2> &residues = m_Psf->getResidues().getHostArray();
+  const std::vector<Int2> &residues = m_Psf->getResidues().getHostArray();
 
   for (std::size_t i = 0; i < residues.size(); i++) {
-    const int2 resi = residues[i];
+    const Int2 resi = residues[i];
 
     APOCHARMM_REQUIRE(
         (resi.x >= 0) && (resi.y >= resi.x) && (resi.y < numAtoms),
@@ -562,10 +562,10 @@ void SelectionParser::buildGroupIndex(void) {
 
   m_GroupIndex.assign(numAtoms, -1);
 
-  const std::vector<int2> &groups = m_Psf->getGroups().getHostArray();
+  const std::vector<Int2> &groups = m_Psf->getGroups().getHostArray();
 
   for (std::size_t i = 0; i < groups.size(); i++) {
-    const int2 grp = groups[i];
+    const Int2 grp = groups[i];
 
     APOCHARMM_REQUIRE((grp.x >= 0) && (grp.y >= grp.x) && (grp.y < numAtoms),
                       ApoCharmmErrorCode::Runtime,

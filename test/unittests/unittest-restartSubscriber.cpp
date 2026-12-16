@@ -164,15 +164,15 @@ void CheckRestartFileContainsRequiredSections(
 void CheckCharmmContextStateMatches(
     const std::shared_ptr<CharmmContext> &ctx1,
     const std::shared_ptr<CharmmContext> &ctx2) {
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Coordinates/charges",
-      apo_test::CopyToHost<double4>(ctx1->getCoordinatesChargesDP()),
-      apo_test::CopyToHost<double4>(ctx2->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx1->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(ctx2->getCoordinatesChargesDP()),
       TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Velocities/masses",
-      apo_test::CopyToHost<double4>(ctx1->getVelocitiesInverseMasses()),
-      apo_test::CopyToHost<double4>(ctx2->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx1->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(ctx2->getVelocitiesInverseMasses()),
       TOLERANCE);
   apo_test::CheckVectorsClose<double>("Box dimensions",
                                       ctx1->getBoxDimensions(),
@@ -185,14 +185,14 @@ void CheckBaseIntegratorStateMatches(CudaLeapFrogIntegrator &integrator1,
   CHECK(integrator1.getTotNumSteps() == integrator2.getTotNumSteps());
   CHECK(integrator1.getTotNumSteps() ==
         static_cast<unsigned long long int>(NUM_STEPS + 1));
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Coordinates delta",
-      apo_test::CopyToHost<double4>(integrator1.getCoordsDelta()),
-      apo_test::CopyToHost<double4>(integrator2.getCoordsDelta()), TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
+      apo_test::CopyToHost<Double4>(integrator1.getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(integrator2.getCoordsDelta()), TOLERANCE);
+  apo_test::CheckVectorsClose<Double4>(
       "Coordinate delta previous",
-      apo_test::CopyToHost<double4>(integrator1.getCoordsDeltaOld()),
-      apo_test::CopyToHost<double4>(integrator2.getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator1.getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator2.getCoordsDeltaOld()),
       TOLERANCE);
   return;
 }
@@ -349,10 +349,10 @@ void CheckVelocityVerletStateMatches(
   CHECK(integrator1.getTotNumSteps() == integrator2.getTotNumSteps());
   CHECK(integrator1.getTotNumSteps() ==
         static_cast<unsigned long long int>(NUM_STEPS + 1));
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Coordinates delta",
-      apo_test::CopyToHost<double4>(integrator1.getCoordsDelta()),
-      apo_test::CopyToHost<double4>(integrator2.getCoordsDelta()), TOLERANCE);
+      apo_test::CopyToHost<Double4>(integrator1.getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(integrator2.getCoordsDelta()), TOLERANCE);
   apo_test::CheckVectorsClose<double>(
       "Kinetic energy",
       apo_test::CopyToHost<double>(integrator1.getKineticEnergyEstimators()),
@@ -646,14 +646,14 @@ TEST_CASE("RestartSubscriberNoseHooverTrajectoryEquivalence") {
   // The CHARMM !X, Y, Z restart section stores the displacement to the next
   // coordinates, and the load rebuilds the one into the current coordinates
   // from the velocities.
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Loaded coordinates delta",
-      apo_test::CopyToHost<double4>(integrator2->getCoordsDelta()),
-      apo_test::CopyToHost<double4>(integrator3->getCoordsDelta()), TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
+      apo_test::CopyToHost<Double4>(integrator2->getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(integrator3->getCoordsDelta()), TOLERANCE);
+  apo_test::CheckVectorsClose<Double4>(
       "Rebuilt coordinates delta previous",
-      apo_test::CopyToHost<double4>(integrator2->getCoordsDeltaOld()),
-      apo_test::CopyToHost<double4>(integrator3->getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator2->getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator3->getCoordsDeltaOld()),
       TOLERANCE);
   apo_test::CheckVectorsClose<double>(
       "Loaded Nose-Hoover position",
@@ -866,14 +866,14 @@ TEST_CASE("ForeignRestartWithJhstrtZeroRegeneratesDisplacementHistory") {
   CheckCharmmContextStateMatches(sourceContext, destinationContext);
   // Both integrators regenerate the displacements from the same coordinates
   // and velocities, so the poisoned block must not be visible.
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Regenerated coordinate delta",
-      apo_test::CopyToHost<double4>(destination->getCoordsDelta()),
-      apo_test::CopyToHost<double4>(source->getCoordsDelta()), TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
+      apo_test::CopyToHost<Double4>(destination->getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(source->getCoordsDelta()), TOLERANCE);
+  apo_test::CheckVectorsClose<Double4>(
       "Regenerated coordinate delta previous",
-      apo_test::CopyToHost<double4>(destination->getCoordsDeltaOld()),
-      apo_test::CopyToHost<double4>(source->getCoordsDeltaOld()), TOLERANCE);
+      apo_test::CopyToHost<Double4>(destination->getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(source->getCoordsDeltaOld()), TOLERANCE);
   apo_test::RemoveIfExists(path);
 }
 
@@ -914,9 +914,9 @@ TEST_CASE("RestartSubscriberRejectsInvalidFilesBeforeStateMutation") {
   auto destinationContext = CreateContext(true);
   auto destination = CreateLangevinThermostatIntegrator(destinationContext);
   destination->propagate(1);
-  const auto coordinates = apo_test::CopyToHost<double4>(
+  const auto coordinates = apo_test::CopyToHost<Double4>(
       destinationContext->getCoordinatesChargesDP());
-  const auto velocities = apo_test::CopyToHost<double4>(
+  const auto velocities = apo_test::CopyToHost<Double4>(
       destinationContext->getVelocitiesInverseMasses());
   const auto box = destinationContext->getBoxDimensions();
   const auto rng = destination->getRngStates();
@@ -925,14 +925,14 @@ TEST_CASE("RestartSubscriberRejectsInvalidFilesBeforeStateMutation") {
   apo_test::CheckApoCharmmError(
       [&]() { destination->initializeFromRestartFile(path); }, expectedCode,
       expectedMessage);
-  apo_test::CheckVectorsEqual<double4>(
+  apo_test::CheckVectorsEqual<Double4>(
       "Coordinates/charges",
-      apo_test::CopyToHost<double4>(
+      apo_test::CopyToHost<Double4>(
           destinationContext->getCoordinatesChargesDP()),
       coordinates);
-  apo_test::CheckVectorsEqual<double4>(
+  apo_test::CheckVectorsEqual<Double4>(
       "Velocities/inverse masses",
-      apo_test::CopyToHost<double4>(
+      apo_test::CopyToHost<Double4>(
           destinationContext->getVelocitiesInverseMasses()),
       velocities);
   CHECK(destinationContext->getBoxDimensions() == box);
@@ -1027,11 +1027,11 @@ TEST_CASE("RestartCrystalMismatchIsRejectedBeforeStateMutation") {
     auto destination = CreateCrystalRestartTestIntegrator(context, kind);
     destination->propagate(1);
     const auto coordinates =
-        apo_test::CopyToHost<double4>(context->getCoordinatesChargesDP());
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
     const auto velocities =
-        apo_test::CopyToHost<double4>(context->getVelocitiesInverseMasses());
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses());
     const auto deltas =
-        apo_test::CopyToHost<double4>(destination->getCoordsDeltaOld());
+        apo_test::CopyToHost<Double4>(destination->getCoordsDeltaOld());
     const auto box = context->getBoxDimensions();
     const auto completed = destination->getTotNumSteps();
     const auto requested = destination->getNumSteps();
@@ -1047,17 +1047,17 @@ TEST_CASE("RestartCrystalMismatchIsRejectedBeforeStateMutation") {
         [&]() { destination->initializeFromRestartFile(path); },
         ApoCharmmErrorCode::InvalidArgument,
         "Restart crystal type does not match the configured CharmmContext");
-    apo_test::CheckVectorsEqual<double4>(
+    apo_test::CheckVectorsEqual<Double4>(
         "Coordinates/charges",
-        apo_test::CopyToHost<double4>(context->getCoordinatesChargesDP()),
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP()),
         coordinates);
-    apo_test::CheckVectorsEqual<double4>(
+    apo_test::CheckVectorsEqual<Double4>(
         "Velocities/inverse masses",
-        apo_test::CopyToHost<double4>(context->getVelocitiesInverseMasses()),
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses()),
         velocities);
-    apo_test::CheckVectorsEqual<double4>(
+    apo_test::CheckVectorsEqual<Double4>(
         "Coordinate delta previous",
-        apo_test::CopyToHost<double4>(destination->getCoordsDeltaOld()),
+        apo_test::CopyToHost<Double4>(destination->getCoordsDeltaOld()),
         deltas);
     CHECK(context->getBoxDimensions() == box);
     CHECK(context->getCrystalType() == CRYSTAL::CUBIC);
@@ -1124,14 +1124,14 @@ TEST_CASE("RestartSubscriberLangevinThermostatTrajectoryEquivalence") {
   // The CHARMM !X, Y, Z restart section stores the displacement to the next
   // coordinates, and the load rebuilds the one into the current coordinates
   // from the velocities.
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Loaded coordinates delta",
-      apo_test::CopyToHost<double4>(integrator2->getCoordsDelta()),
-      apo_test::CopyToHost<double4>(integrator3->getCoordsDelta()), TOLERANCE);
-  apo_test::CheckVectorsClose<double4>(
+      apo_test::CopyToHost<Double4>(integrator2->getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(integrator3->getCoordsDelta()), TOLERANCE);
+  apo_test::CheckVectorsClose<Double4>(
       "Rebuilt coordinates delta previous",
-      apo_test::CopyToHost<double4>(integrator2->getCoordsDeltaOld()),
-      apo_test::CopyToHost<double4>(integrator3->getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator2->getCoordsDeltaOld()),
+      apo_test::CopyToHost<Double4>(integrator3->getCoordsDeltaOld()),
       TOLERANCE);
 
   CHECK(integrator2->getThermostatRngSeed() ==
@@ -1214,10 +1214,10 @@ TEST_CASE("RestartSubscriberVelocityVerletTrajectoryEquivalence") {
 
   // The file holds the coordinates before the last step, from which the
   // load recovers the step's displacements.
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Loaded coordinates delta",
-      apo_test::CopyToHost<double4>(integrator2->getCoordsDelta()),
-      apo_test::CopyToHost<double4>(integrator3->getCoordsDelta()), TOLERANCE);
+      apo_test::CopyToHost<Double4>(integrator2->getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(integrator3->getCoordsDelta()), TOLERANCE);
 
   integrator2->propagate(1);
   integrator3->propagate(1);
@@ -1248,10 +1248,10 @@ TEST_CASE("RestartSubscriberWritesTheVelocityVerletLayout") {
   CHECK(snapshot.degreesOfFreedom == integrator->getNumDegreesOfFreedom());
 
   // The !X, Y, Z block holds the coordinates before the last step.
-  const std::vector<double4> coordinates =
-      apo_test::CopyToHost<double4>(ctx->getCoordinatesChargesDP());
-  const std::vector<double4> deltas =
-      apo_test::CopyToHost<double4>(integrator->getCoordsDelta());
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Double4> deltas =
+      apo_test::CopyToHost<Double4>(integrator->getCoordsDelta());
   REQUIRE(snapshot.deltas.size() == coordinates.size());
   for (std::size_t i = 0; i < coordinates.size(); i++) {
     CHECK(snapshot.deltas[i][0] == Approx(coordinates[i].x - deltas[i].x));
@@ -1298,10 +1298,10 @@ TEST_CASE("RestartSubscriberVelocityVerletReadsLeapfrogFiles") {
 
   // The file's displacement to the next coordinates and its on-step
   // velocities give the displacement into the current coordinates.
-  apo_test::CheckVectorsClose<double4>(
+  apo_test::CheckVectorsClose<Double4>(
       "Coordinates delta",
-      apo_test::CopyToHost<double4>(destination->getCoordsDelta()),
-      apo_test::CopyToHost<double4>(source->getCoordsDeltaOld()), TOLERANCE);
+      apo_test::CopyToHost<Double4>(destination->getCoordsDelta()),
+      apo_test::CopyToHost<Double4>(source->getCoordsDeltaOld()), TOLERANCE);
   CHECK_NOTHROW(destination->propagate(1));
 
   apo_test::RemoveIfExists(path);

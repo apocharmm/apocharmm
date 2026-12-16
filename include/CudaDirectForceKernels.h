@@ -18,11 +18,13 @@
 #include "CudaEnergyVirial.h"
 #include "CudaNeighborListBuild.h"
 #include "CudaP21NeighborListBuild.h"
+#include "cuda_utils.h"
+
 #include <cuda.h>
 
 #ifndef USE_TEXTURE_OBJECTS
-texture<float2, 1, cudaReadModeElementType> *get_vdwparam_texref();
-texture<float2, 1, cudaReadModeElementType> *get_vdwparam14_texref();
+texture<Float2, 1, cudaReadModeElementType> *get_vdwparam_texref();
+texture<Float2, 1, cudaReadModeElementType> *get_vdwparam14_texref();
 texture<float, 1, cudaReadModeElementType> *getBlockParamTexRef();
 bool get_vdwparam_texref_bound();
 bool get_vdwparam14_texref_bound();
@@ -40,13 +42,13 @@ void calcForceKernelChoice(const int nblock_tot_in, const int nthread,
                            const int vdw_model, const int elec_model,
                            const bool calc_energy, const bool calc_virial,
                            const CudaNeighborListBuild<32> &nlist,
-                           //const CudaP21NeighborListBuild &nlist,
+                           // const CudaP21NeighborListBuild &nlist,
                            const float *vdwparam, const int nvdwparam,
                            const int *vdwtype,
 #ifdef USE_TEXTURE_OBJECTS
                            cudaTextureObject_t &vdwParamTexObj,
 #endif
-                           const float4 *xyzq, const int stride, AT *force,
+                           const Float4 *xyzq, const int stride, AT *force,
                            Virial_t *virial, double *energy_vdw,
                            double *energy_elec, CudaBlock *cudaBlock = NULL,
                            AT *biflam = NULL, AT *biflam2 = NULL);
@@ -64,7 +66,7 @@ void calcForce14KernelChoice(
 #ifdef USE_TEXTURE_OBJECTS
     cudaTextureObject_t &vdwParam14TexObj,
 #endif
-    const float4 *xyzq, const float fscale, const int stride, AT *force,
+    const Float4 *xyzq, const float fscale, const int stride, AT *force,
     Virial_t *virial, double *energy_vdw, double *energy_elec,
     double *energy_excl, CudaBlock *cudaBlock);
 

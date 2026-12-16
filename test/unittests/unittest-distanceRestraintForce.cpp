@@ -34,7 +34,6 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include <vector_types.h>
 
 namespace {
 
@@ -92,9 +91,9 @@ const std::vector<std::array<AtomReference, 2>> THREE_PAIR_STAR = {
 const std::vector<double> BOX_DIMENSIONS = {40.0, 41.0, 42.0};
 const std::vector<double> UNIT_COEFFICIENT = {1.0};
 
-const std::vector<float4> STANDARD_COORDINATES = {
-    make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-    make_float4(5.0f, 0.0f, 0.0f, 0.0f)};
+const std::vector<Float4> STANDARD_COORDINATES = {
+    MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+    MakeFloat4(5.0f, 0.0f, 0.0f, 0.0f)};
 const std::array<double, 9> ZERO_VIRIAL = {0.0, 0.0, 0.0, 0.0, 0.0,
                                            0.0, 0.0, 0.0, 0.0};
 
@@ -110,8 +109,8 @@ constexpr double INTEGRATION_ENERGY_TOLERANCE = 1.0e-8;
 const std::vector<double> INTEGRATION_BOX_DIMENSIONS = {30.0, 32.0, 34.0};
 const std::vector<double> UPDATED_INTEGRATION_BOX_DIMENSIONS = {40.0, 41.0,
                                                                 42.0};
-const std::vector<double3> INTEGRATION_COORDINATES = {
-    make_double3(0.0, 0.0, 0.0), make_double3(1.0, 2.0, 3.0)};
+const std::vector<Double3> INTEGRATION_COORDINATES = {
+    MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(1.0, 2.0, 3.0)};
 
 struct ResdIntegrationSystem {
   std::shared_ptr<CharmmContext> context;
@@ -119,15 +118,15 @@ struct ResdIntegrationSystem {
 };
 
 struct ResdManagerOutput {
-  std::vector<double3> forceValues;
+  std::vector<Double3> forceValues;
   double potentialEnergy;
 };
 
-std::vector<double3> MakeExpectedXGradients(const double firstAtomGradient,
+std::vector<Double3> MakeExpectedXGradients(const double firstAtomGradient,
                                             const double secondAtomGradient) {
-  return {make_double3(firstAtomGradient, 0.0, 0.0),
-          make_double3(secondAtomGradient, 0.0, 0.0),
-          make_double3(0.0, 0.0, 0.0)};
+  return {MakeDouble3(firstAtomGradient, 0.0, 0.0),
+          MakeDouble3(secondAtomGradient, 0.0, 0.0),
+          MakeDouble3(0.0, 0.0, 0.0)};
 }
 
 void AddStandardRestraint(ResdForce &restraint,
@@ -140,7 +139,7 @@ void AddStandardRestraint(ResdForce &restraint,
 
 template <typename CT>
 void ClearAndCalculate(DistanceRestraintForce<long long int, CT> &restraint,
-                       CudaContainer<float4> &xyzq,
+                       CudaContainer<Float4> &xyzq,
                        const bool calcEnergy = true,
                        const bool calcVirial = true) {
   restraint.clear();
@@ -150,7 +149,7 @@ void ClearAndCalculate(DistanceRestraintForce<long long int, CT> &restraint,
 }
 
 template <typename CT>
-std::vector<double3>
+std::vector<Double3>
 CopyResdGradients(DistanceRestraintForce<long long int, CT> &restraint) {
   const std::shared_ptr<Force<long long int>> force = restraint.getForce();
   std::vector<long long int> gx(force->size());
@@ -159,7 +158,7 @@ CopyResdGradients(DistanceRestraintForce<long long int, CT> &restraint) {
 
   force->getXYZ(gx.data(), gy.data(), gz.data());
 
-  std::vector<double3> observedGradients(force->size());
+  std::vector<Double3> observedGradients(force->size());
   for (std::size_t i = 0; i < observedGradients.size(); i++) {
     observedGradients[i].x = static_cast<double>(gx[i]) * INV_FORCE_SCALE_TEST;
     observedGradients[i].y = static_cast<double>(gy[i]) * INV_FORCE_SCALE_TEST;
@@ -194,7 +193,7 @@ CopyStoredVirial(DistanceRestraintForce<long long int, CT> &restraint) {
 template <typename CT>
 std::array<double, 9> CalculateManagerStyleVirial(
     DistanceRestraintForce<long long int, CT> &restraint,
-    CudaContainer<float4> &xyzq, const std::vector<double> &boxDimensions) {
+    CudaContainer<Float4> &xyzq, const std::vector<double> &boxDimensions) {
   REQUIRE(boxDimensions.size() == 3);
 
   const std::shared_ptr<cudaStream_t> stream = restraint.getStream();
@@ -237,17 +236,17 @@ void CheckShiftedForcesAreZero(ResdForce &restraint, const std::string &label,
 }
 
 void CheckZeroTotalGradient(const std::string &label,
-                            const std::vector<double3> &gradients,
+                            const std::vector<Double3> &gradients,
                             const double tolerance) {
-  double3 sum = make_double3(0.0, 0.0, 0.0);
-  for (const double3 gradient : gradients) {
+  Double3 sum = MakeDouble3(0.0, 0.0, 0.0);
+  for (const Double3 gradient : gradients) {
     sum.x += gradient.x;
     sum.y += gradient.y;
     sum.z += gradient.z;
   }
 
-  apo_test::CheckVectorsClose<double3>(
-      label, {sum}, {make_double3(0.0, 0.0, 0.0)}, tolerance);
+  apo_test::CheckVectorsClose<Double3>(label, {sum},
+                                       {MakeDouble3(0.0, 0.0, 0.0)}, tolerance);
   return;
 }
 
@@ -255,12 +254,12 @@ template <typename CT>
 void CheckResdOutput(
     DistanceRestraintForce<long long int, CT> &restraint,
     const std::string &label, const double expectedEnergy,
-    const std::vector<double3> &expectedGradients,
+    const std::vector<Double3> &expectedGradients,
     const double energyTolerance = EXACT_ENERGY_TOLERANCE,
     const double gradientTolerance = EXACT_GRADIENT_TOLERANCE) {
   CHECK(GetResdEnergy(restraint) ==
         Approx(expectedEnergy).margin(energyTolerance));
-  apo_test::CheckVectorsClose<double3>(label + " gradients",
+  apo_test::CheckVectorsClose<Double3>(label + " gradients",
                                        CopyResdGradients(restraint),
                                        expectedGradients, gradientTolerance);
   return;
@@ -268,13 +267,13 @@ void CheckResdOutput(
 
 template <typename CT>
 double EvaluateEnergy(DistanceRestraintForce<long long int, CT> &restraint,
-                      const std::vector<float4> &coordinates) {
-  CudaContainer<float4> xyzq = coordinates;
+                      const std::vector<Float4> &coordinates) {
+  CudaContainer<Float4> xyzq = coordinates;
   ClearAndCalculate(restraint, xyzq, true, false);
   return GetResdEnergy(restraint);
 }
 
-float GetCoordinateComponent(const float4 &coordinate, const int component) {
+float GetCoordinateComponent(const Float4 &coordinate, const int component) {
   REQUIRE(((component >= 0) && (component < 3)));
   if (component == 0)
     return coordinate.x;
@@ -283,7 +282,7 @@ float GetCoordinateComponent(const float4 &coordinate, const int component) {
   return coordinate.z;
 }
 
-void SetCoordinateComponent(float4 &coordinate, const int component,
+void SetCoordinateComponent(Float4 &coordinate, const int component,
                             const float value) {
   REQUIRE(((component >= 0) && (component < 3)));
   if (component == 0)
@@ -298,20 +297,20 @@ void SetCoordinateComponent(float4 &coordinate, const int component,
 template <typename CT>
 void CheckCentralFiniteDifference(
     DistanceRestraintForce<long long int, CT> &restraint,
-    const std::string &label, const std::vector<float4> &coordinates,
+    const std::string &label, const std::vector<Float4> &coordinates,
     const double expectedEnergy,
-    const std::vector<double3> &expectedGradients) {
+    const std::vector<Double3> &expectedGradients) {
   REQUIRE(coordinates.size() == expectedGradients.size());
 
-  CudaContainer<float4> centerXyzq = coordinates;
+  CudaContainer<Float4> centerXyzq = coordinates;
   ClearAndCalculate(restraint, centerXyzq, true, false);
   CheckResdOutput(restraint, label, expectedEnergy, expectedGradients,
                   ANALYTICAL_ENERGY_TOLERANCE, ANALYTICAL_GRADIENT_TOLERANCE);
 
   for (std::size_t atomIndex = 0; atomIndex < coordinates.size(); atomIndex++) {
     for (int component = 0; component < 3; component++) {
-      std::vector<float4> plusCoordinates = coordinates;
-      std::vector<float4> minusCoordinates = coordinates;
+      std::vector<Float4> plusCoordinates = coordinates;
+      std::vector<Float4> minusCoordinates = coordinates;
       const float center =
           GetCoordinateComponent(coordinates[atomIndex], component);
       const float plus = center + static_cast<float>(FINITE_DIFFERENCE_STEP);
@@ -403,9 +402,9 @@ CalculateResdManagerOutput(const ResdIntegrationSystem &system) {
   std::vector<double> forceZ(numAtoms);
   force->getXYZ(forceX.data(), forceY.data(), forceZ.data());
 
-  std::vector<double3> forceValues(numAtoms);
+  std::vector<Double3> forceValues(numAtoms);
   for (std::size_t i = 0; i < numAtoms; i++)
-    forceValues[i] = make_double3(forceX[i], forceY[i], forceZ[i]);
+    forceValues[i] = MakeDouble3(forceX[i], forceY[i], forceZ[i]);
 
   CudaContainer<double> &potentialEnergy =
       system.forceManager->getPotentialEnergy();
@@ -415,31 +414,31 @@ CalculateResdManagerOutput(const ResdIntegrationSystem &system) {
   return {forceValues, potentialEnergy[0]};
 }
 
-std::vector<double3> MakeAntisymmetricTwoAtomContribution(
+std::vector<Double3> MakeAntisymmetricTwoAtomContribution(
     const double firstAtomX, const double firstAtomY, const double firstAtomZ) {
-  return {make_double3(firstAtomX, firstAtomY, firstAtomZ),
-          make_double3(-firstAtomX, -firstAtomY, -firstAtomZ)};
+  return {MakeDouble3(firstAtomX, firstAtomY, firstAtomZ),
+          MakeDouble3(-firstAtomX, -firstAtomY, -firstAtomZ)};
 }
 
 void CheckResdManagerContribution(
     const std::string &label, const ResdManagerOutput &baseline,
     const ResdManagerOutput &observed, const double expectedEnergy,
-    const std::vector<double3> &expectedForceValues) {
+    const std::vector<Double3> &expectedForceValues) {
   REQUIRE(observed.forceValues.size() == baseline.forceValues.size());
   REQUIRE(observed.forceValues.size() == expectedForceValues.size());
 
-  std::vector<double3> forceDifference(observed.forceValues.size());
+  std::vector<Double3> forceDifference(observed.forceValues.size());
   for (std::size_t i = 0; i < forceDifference.size(); i++) {
     forceDifference[i] =
-        make_double3(observed.forceValues[i].x - baseline.forceValues[i].x,
-                     observed.forceValues[i].y - baseline.forceValues[i].y,
-                     observed.forceValues[i].z - baseline.forceValues[i].z);
+        MakeDouble3(observed.forceValues[i].x - baseline.forceValues[i].x,
+                    observed.forceValues[i].y - baseline.forceValues[i].y,
+                    observed.forceValues[i].z - baseline.forceValues[i].z);
   }
 
   INFO("RESD integration contribution: " << label);
   CHECK((observed.potentialEnergy - baseline.potentialEnergy) ==
         Approx(expectedEnergy).margin(INTEGRATION_ENERGY_TOLERANCE));
-  apo_test::CheckVectorsClose<double3>(label + " total-force contribution",
+  apo_test::CheckVectorsClose<Double3>(label + " total-force contribution",
                                        forceDifference, expectedForceValues,
                                        INTEGRATION_FORCE_TOLERANCE);
 
@@ -492,7 +491,7 @@ TEST_CASE("DistanceRestraintForceConstructorAndMetadata") {
 TEST_CASE("DistanceRestraintForceZeroTermsProduceZeroOutput") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
 
@@ -504,7 +503,7 @@ TEST_CASE("DistanceRestraintForceDefaultScaleIsOne") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
 
@@ -526,7 +525,7 @@ TEST_CASE("DistanceRestraintForceAcceptsReferencesFromDifferentTopologies") {
   CHECK_NOTHROW(restraint.addRestraint(atomReferencePairs, UNIT_COEFFICIENT,
                                        2.0, 1.0, 1, 2));
 
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
   ClearAndCalculate(restraint, xyzq);
 
   CheckResdOutput(restraint, "RESD mixed-topology pair", 1.0,
@@ -563,7 +562,7 @@ TEST_CASE("DistanceRestraintForceAcceptsRepeatedAtomReferencePairs") {
   CHECK_NOTHROW(
       restraint.addRestraint(repeatedPairs, {1.0, 0.5}, 2.0, 1.0, 1, 2));
 
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
   ClearAndCalculate(restraint, xyzq);
 
   CheckResdOutput(restraint, "RESD repeated AtomReference pair", 4.0,
@@ -595,7 +594,7 @@ TEST_CASE("DistanceRestraintForceRetainsNeitherReferencesNorSourceTopologies") {
   CHECK(weakFirstPsf.expired());
   CHECK(weakSecondPsf.expired());
 
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
   ClearAndCalculate(restraint, xyzq);
 
   CheckResdOutput(restraint, "RESD copied AtomReference indices", 1.0,
@@ -689,7 +688,7 @@ TEST_CASE("DistanceRestraintForceRejectsNonfiniteForceConstant") {
 TEST_CASE("DistanceRestraintForceImplementsForceConstantSignRules") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   SECTION("PositiveNonzeroForceConstantIsAccepted") {
     CHECK_NOTHROW(
@@ -856,7 +855,7 @@ TEST_CASE("DistanceRestraintForceRejectsInitializeAtomCountMismatch") {
 TEST_CASE("DistanceRestraintForceValidatesScale") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
   const double infinity = std::numeric_limits<double>::infinity();
 
   SECTION("NonfiniteScaleIsRejected") {
@@ -895,7 +894,7 @@ TEST_CASE("DistanceRestraintForceResetRemovesAllTerms") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD before reset", 1.0,
@@ -912,7 +911,7 @@ TEST_CASE("DistanceRestraintForceResetRestoresScaleToOne") {
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
   restraint.setScale(3.0);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD scaled before reset", 3.0,
@@ -929,7 +928,7 @@ TEST_CASE("DistanceRestraintForceCanAddNewTermsAfterReset") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD old term before reset", 1.0,
@@ -946,7 +945,7 @@ TEST_CASE("DistanceRestraintForceClearPreservesDefinitions") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD before clear", 1.0,
@@ -968,7 +967,7 @@ TEST_CASE(
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   for (int cycle = 0; cycle < 3; cycle++) {
     CAPTURE(cycle);
@@ -984,7 +983,7 @@ TEST_CASE(
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
   restraint.setScale(3.0);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD before second term", 3.0,
@@ -1000,7 +999,7 @@ TEST_CASE("DistanceRestraintForceFailedAddPreservesPriorDefinitions") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD before failed add", 1.0,
@@ -1024,7 +1023,7 @@ TEST_CASE("DistanceRestraintForceCalculatesOneQuadraticPair") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 2);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   const double distance = 2.0;
   const double deviation = 1.0 * distance - 1.0;
@@ -1044,7 +1043,7 @@ TEST_CASE("DistanceRestraintForceQuadraticPairAtReferenceValueIsStationary") {
   ResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 2.0, 1, 2);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   const double distance = 2.0;
   const double deviation = 1.0 * distance - 2.0;
@@ -1065,7 +1064,7 @@ TEST_CASE("DistanceRestraintForceAppliesPairCoefficientsAlgebraically") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, {2.0}, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double distance = 2.0;
     const double deviation = 2.0 * distance - 0.0;
@@ -1084,7 +1083,7 @@ TEST_CASE("DistanceRestraintForceAppliesPairCoefficientsAlgebraically") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, {-1.0}, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double distance = 2.0;
     const double deviation = -1.0 * distance - 0.0;
@@ -1103,7 +1102,7 @@ TEST_CASE("DistanceRestraintForceAppliesPairCoefficientsAlgebraically") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, {0.5}, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double distance = 2.0;
     const double deviation = 0.5 * distance - 0.0;
@@ -1135,7 +1134,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSignedTwoPairReactionCoordinate") {
   const std::vector<std::array<AtomReference, 2>> atomPairs = TWO_PAIR_CHAIN;
   const std::vector<double> coefficients = {1.0, -1.0};
   restraint.addRestraint(atomPairs, coefficients, 2.0, -2.0, 1, 2);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   const double r01 = 2.0;
   const double r12 = 3.0;
@@ -1146,10 +1145,10 @@ TEST_CASE("DistanceRestraintForceCalculatesSignedTwoPairReactionCoordinate") {
   const double pair01SecondGradient = -pair01FirstGradient;
   const double pair12FirstGradient = derivative * -1.0 * (2.0 - 5.0) / r12;
   const double pair12SecondGradient = -pair12FirstGradient;
-  const std::vector<double3> expectedGradients = {
-      make_double3(pair01FirstGradient, 0.0, 0.0),
-      make_double3(pair01SecondGradient + pair12FirstGradient, 0.0, 0.0),
-      make_double3(pair12SecondGradient, 0.0, 0.0)};
+  const std::vector<Double3> expectedGradients = {
+      MakeDouble3(pair01FirstGradient, 0.0, 0.0),
+      MakeDouble3(pair01SecondGradient + pair12FirstGradient, 0.0, 0.0),
+      MakeDouble3(pair12SecondGradient, 0.0, 0.0)};
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD r01-r12-RVAL", expectedEnergy,
@@ -1165,27 +1164,27 @@ TEST_CASE("DistanceRestraintForceAccumulatesSeveralPairsSharingOneAtom") {
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   const std::vector<std::array<AtomReference, 2>> atomPairs = THREE_PAIR_STAR;
   restraint.addRestraint(atomPairs, {1.0, 1.0, 1.0}, 2.0, 0.0, 1, 2);
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(1.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(2.0f, 0.0f, 0.0f, 0.0f), make_float4(3.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 4.0f, -7.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 4.0f, -7.0f, 0.0f)};
 
   const double deviation = 1.0 + 2.0 + 3.0 - 0.0;
   const double expectedEnergy = (2.0 / 2.0) * deviation * deviation;
   const double derivative = 2.0 * deviation;
   const double eachSecondAtomGradient = derivative;
   const double sharedAtomGradient = -3.0 * derivative;
-  const std::vector<double3> expectedGradients = {
-      make_double3(sharedAtomGradient, 0.0, 0.0),
-      make_double3(eachSecondAtomGradient, 0.0, 0.0),
-      make_double3(eachSecondAtomGradient, 0.0, 0.0),
-      make_double3(eachSecondAtomGradient, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedGradients = {
+      MakeDouble3(sharedAtomGradient, 0.0, 0.0),
+      MakeDouble3(eachSecondAtomGradient, 0.0, 0.0),
+      MakeDouble3(eachSecondAtomGradient, 0.0, 0.0),
+      MakeDouble3(eachSecondAtomGradient, 0.0, 0.0),
+      MakeDouble3(0.0, 0.0, 0.0)};
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD three pairs sharing atom zero",
                   expectedEnergy, expectedGradients);
-  const std::vector<double3> observedGradients = CopyResdGradients(restraint);
+  const std::vector<Double3> observedGradients = CopyResdGradients(restraint);
   CheckZeroTotalGradient("RESD shared-atom total gradient", observedGradients,
                          EXACT_GRADIENT_TOLERANCE);
   CHECK(observedGradients[4].x == 0.0);
@@ -1198,7 +1197,7 @@ TEST_CASE("DistanceRestraintForceAccumulatesMultipleTermsInOneObject") {
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 2);
   restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 4.0, 0.0, 1, 2);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   const double firstDeviation = 2.0 - 1.0;
   const double secondDeviation = 2.0 - 0.0;
@@ -1219,7 +1218,7 @@ TEST_CASE("DistanceRestraintForceAccumulatesMultipleTermsSharingAtoms") {
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   restraint.addRestraint(SINGLE_PAIR, {1.0}, 2.0, 1.0, 1, 2);
   restraint.addRestraint(SECOND_PAIR, {1.0}, 4.0, 1.0, 1, 2);
-  CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
   const double firstDeviation = 2.0 - 1.0;
   const double secondDeviation = 3.0 - 1.0;
@@ -1227,10 +1226,10 @@ TEST_CASE("DistanceRestraintForceAccumulatesMultipleTermsSharingAtoms") {
   const double secondEnergy = (4.0 / 2.0) * secondDeviation * secondDeviation;
   const double firstDerivative = 2.0 * firstDeviation;
   const double secondDerivative = 4.0 * secondDeviation;
-  const std::vector<double3> expectedGradients = {
-      make_double3(-firstDerivative, 0.0, 0.0),
-      make_double3(firstDerivative - secondDerivative, 0.0, 0.0),
-      make_double3(secondDerivative, 0.0, 0.0)};
+  const std::vector<Double3> expectedGradients = {
+      MakeDouble3(-firstDerivative, 0.0, 0.0),
+      MakeDouble3(firstDerivative - secondDerivative, 0.0, 0.0),
+      MakeDouble3(secondDerivative, 0.0, 0.0)};
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD terms sharing atom one",
@@ -1245,7 +1244,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedDistanceExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double distancePower = 2.0;
     const double deviation = distancePower - 0.0;
@@ -1263,7 +1262,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedDistanceExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 2, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double distance = 2.0;
     const double distancePower = distance * distance;
@@ -1282,7 +1281,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedDistanceExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 6, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double distance = 2.0;
     const double distanceSquared = distance * distance;
@@ -1306,7 +1305,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedEnergyExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 1);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     const double expectedEnergy = (2.0 / 1.0) * deviation;
@@ -1320,7 +1319,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedEnergyExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     const double expectedEnergy = (2.0 / 2.0) * deviation * deviation;
@@ -1334,7 +1333,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedEnergyExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 3);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     const double expectedEnergy =
@@ -1350,7 +1349,7 @@ TEST_CASE("DistanceRestraintForceCalculatesSupportedEnergyExponents") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 4);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     const double expectedEnergy =
@@ -1367,7 +1366,7 @@ TEST_CASE("DistanceRestraintForceUsesSignedPowersForNegativeDeviation") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 3.0, 1, 3);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 3.0;
     const double expectedEnergy =
@@ -1383,7 +1382,7 @@ TEST_CASE("DistanceRestraintForceUsesSignedPowersForNegativeDeviation") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 3.0, 1, 4);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 3.0;
     const double expectedEnergy =
@@ -1401,7 +1400,7 @@ TEST_CASE("DistanceRestraintForceImplementsPositiveActivation") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 3.0, 1, 2,
                            DistanceRestraintCondition::POSITIVE);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 3.0;
     REQUIRE(deviation < 0.0);
@@ -1415,7 +1414,7 @@ TEST_CASE("DistanceRestraintForceImplementsPositiveActivation") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 2.0, 1, 1,
                            DistanceRestraintCondition::POSITIVE);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 2.0;
     const double expectedEnergy = (2.0 / 1.0) * deviation;
@@ -1431,7 +1430,7 @@ TEST_CASE("DistanceRestraintForceImplementsPositiveActivation") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 2,
                            DistanceRestraintCondition::POSITIVE);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     const double expectedEnergy = (2.0 / 2.0) * deviation * deviation;
@@ -1449,7 +1448,7 @@ TEST_CASE("DistanceRestraintForceImplementsNegativeActivation") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 3.0, 1, 2,
                            DistanceRestraintCondition::NEGATIVE);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 3.0;
     const double expectedEnergy = (2.0 / 2.0) * deviation * deviation;
@@ -1465,7 +1464,7 @@ TEST_CASE("DistanceRestraintForceImplementsNegativeActivation") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 2.0, 1, 1,
                            DistanceRestraintCondition::NEGATIVE);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 2.0;
     const double expectedEnergy = (2.0 / 1.0) * deviation;
@@ -1481,7 +1480,7 @@ TEST_CASE("DistanceRestraintForceImplementsNegativeActivation") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 1.0, 1, 2,
                            DistanceRestraintCondition::NEGATIVE);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     REQUIRE(deviation > 0.0);
@@ -1500,7 +1499,7 @@ TEST_CASE("DistanceRestraintForceAppliesRequestedScale") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     AddStandardRestraint(restraint);
     restraint.setScale(scale);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     const double deviation = 2.0 - 1.0;
     const double unscaledEnergy = (2.0 / 2.0) * deviation * deviation;
@@ -1520,13 +1519,13 @@ TEST_CASE("DistanceRestraintForceIsTranslationInvariant") {
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint, 2.0, 0.0);
 
-  CudaContainer<float4> originXyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(1.0f, 2.0f, 3.0f, 0.0f),
-      make_float4(9.0f, -4.0f, 7.0f, 0.0f)};
-  CudaContainer<float4> translatedXyzq =
-      std::vector<float4>{make_float4(7.0f, -11.0f, 13.0f, 0.0f),
-                          make_float4(8.0f, -9.0f, 16.0f, 0.0f),
-                          make_float4(16.0f, -15.0f, 20.0f, 0.0f)};
+  CudaContainer<Float4> originXyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f),
+      MakeFloat4(9.0f, -4.0f, 7.0f, 0.0f)};
+  CudaContainer<Float4> translatedXyzq =
+      std::vector<Float4>{MakeFloat4(7.0f, -11.0f, 13.0f, 0.0f),
+                          MakeFloat4(8.0f, -9.0f, 16.0f, 0.0f),
+                          MakeFloat4(16.0f, -15.0f, 20.0f, 0.0f)};
 
   const double dx = 0.0 - 1.0;
   const double dy = 0.0 - 2.0;
@@ -1537,13 +1536,13 @@ TEST_CASE("DistanceRestraintForceIsTranslationInvariant") {
   const double expectedEnergy = (2.0 / 2.0) * deviation * deviation;
   const double derivative = 2.0 * deviation;
   const double pairGradientCoefficient = derivative / distance;
-  const double3 firstAtomGradient =
-      make_double3(pairGradientCoefficient * dx, pairGradientCoefficient * dy,
-                   pairGradientCoefficient * dz);
-  const double3 secondAtomGradient = make_double3(
+  const Double3 firstAtomGradient =
+      MakeDouble3(pairGradientCoefficient * dx, pairGradientCoefficient * dy,
+                  pairGradientCoefficient * dz);
+  const Double3 secondAtomGradient = MakeDouble3(
       -firstAtomGradient.x, -firstAtomGradient.y, -firstAtomGradient.z);
-  const std::vector<double3> expectedGradients = {
-      firstAtomGradient, secondAtomGradient, make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedGradients = {
+      firstAtomGradient, secondAtomGradient, MakeDouble3(0.0, 0.0, 0.0)};
   const std::array<double, 9> expectedVirial = {
       -dx * firstAtomGradient.x, -dx * firstAtomGradient.y,
       -dx * firstAtomGradient.z, -dy * firstAtomGradient.x,
@@ -1577,10 +1576,9 @@ TEST_CASE("DistanceRestraintForceInternalTermsConserveTotalGradient") {
   ResdForce restraint(MakeTestPsf(numAtoms));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   restraint.addRestraint(TWO_PAIR_CHAIN, {1.0, -1.0}, 2.0, -2.0, 1, 2);
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(2.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(5.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(11.0f, -7.0f, 3.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(5.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(11.0f, -7.0f, 3.0f, 0.0f)};
   const double r01 = 2.0;
   const double r12 = 3.0;
   const double deviation = r01 - r12 - (-2.0);
@@ -1590,21 +1588,20 @@ TEST_CASE("DistanceRestraintForceInternalTermsConserveTotalGradient") {
   const double pair01SecondGradient = -pair01FirstGradient;
   const double pair12FirstGradient = derivative * -1.0 * (2.0 - 5.0) / r12;
   const double pair12SecondGradient = -pair12FirstGradient;
-  const std::vector<double3> expectedGradients = {
-      make_double3(pair01FirstGradient, 0.0, 0.0),
-      make_double3(pair01SecondGradient + pair12FirstGradient, 0.0, 0.0),
-      make_double3(pair12SecondGradient, 0.0, 0.0),
-      make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedGradients = {
+      MakeDouble3(pair01FirstGradient, 0.0, 0.0),
+      MakeDouble3(pair01SecondGradient + pair12FirstGradient, 0.0, 0.0),
+      MakeDouble3(pair12SecondGradient, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)};
 
   ClearAndCalculate(restraint, xyzq);
   CheckResdOutput(restraint, "RESD internal-gradient conservation",
                   expectedEnergy, expectedGradients);
-  const std::vector<double3> observedGradients = CopyResdGradients(restraint);
+  const std::vector<Double3> observedGradients = CopyResdGradients(restraint);
   CheckZeroTotalGradient("RESD zero total gradient", observedGradients,
                          EXACT_GRADIENT_TOLERANCE);
-  apo_test::CheckVectorsClose<double3>(
+  apo_test::CheckVectorsClose<Double3>(
       "RESD unrelated atom gradient", {observedGradients[3]},
-      {make_double3(0.0, 0.0, 0.0)}, EXACT_GRADIENT_TOLERANCE);
+      {MakeDouble3(0.0, 0.0, 0.0)}, EXACT_GRADIENT_TOLERANCE);
 }
 
 TEST_CASE("DistanceRestraintForceHonorsCalculationFlags") {
@@ -1614,7 +1611,7 @@ TEST_CASE("DistanceRestraintForceHonorsCalculationFlags") {
   const double evaluatedEnergy = (2.0 / 2.0) * deviation * deviation;
   const double derivative = 2.0 * deviation;
   const double firstAtomGradient = derivative * displacement / distance;
-  const std::vector<double3> expectedGradients =
+  const std::vector<Double3> expectedGradients =
       MakeExpectedXGradients(firstAtomGradient, -firstAtomGradient);
   const std::array<double, 9> expectedVirial = {
       -displacement * firstAtomGradient,
@@ -1631,7 +1628,7 @@ TEST_CASE("DistanceRestraintForceHonorsCalculationFlags") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     AddStandardRestraint(restraint);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     ClearAndCalculate(restraint, xyzq, false, true);
     CheckResdOutput(restraint, "RESD calcEnergy=false", 0.0, expectedGradients);
@@ -1646,7 +1643,7 @@ TEST_CASE("DistanceRestraintForceHonorsCalculationFlags") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     AddStandardRestraint(restraint);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     ClearAndCalculate(restraint, xyzq, true, false);
     CheckResdOutput(restraint, "RESD calcVirial=false", evaluatedEnergy,
@@ -1662,7 +1659,7 @@ TEST_CASE("DistanceRestraintForceHonorsCalculationFlags") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     AddStandardRestraint(restraint);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
 
     ClearAndCalculate(restraint, xyzq, false, false);
     CheckResdOutput(restraint, "RESD both optional outputs false", 0.0,
@@ -1680,7 +1677,7 @@ TEST_CASE("DistanceRestraintForceMultipleEvaluationsHaveNoStaleAccumulation") {
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   AddStandardRestraint(restraint);
 
-  CudaContainer<float4> firstXyzq = STANDARD_COORDINATES;
+  CudaContainer<Float4> firstXyzq = STANDARD_COORDINATES;
   const double firstDistance = 2.0;
   const double firstDeviation = firstDistance - 1.0;
   const double firstEnergy = (2.0 / 2.0) * firstDeviation * firstDeviation;
@@ -1689,9 +1686,9 @@ TEST_CASE("DistanceRestraintForceMultipleEvaluationsHaveNoStaleAccumulation") {
   CheckResdOutput(restraint, "RESD first evaluation", firstEnergy,
                   MakeExpectedXGradients(-firstDerivative, firstDerivative));
 
-  CudaContainer<float4> secondXyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(3.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(5.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> secondXyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(5.0f, 0.0f, 0.0f, 0.0f)};
   const double secondDeviation = 3.0 - 1.0;
   const double secondEnergy = secondDeviation * secondDeviation;
   const double secondDerivative = 2.0 * secondDeviation;
@@ -1699,9 +1696,9 @@ TEST_CASE("DistanceRestraintForceMultipleEvaluationsHaveNoStaleAccumulation") {
   CheckResdOutput(restraint, "RESD second evaluation", secondEnergy,
                   MakeExpectedXGradients(-secondDerivative, secondDerivative));
 
-  CudaContainer<float4> thirdXyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(1.5f, 0.0f, 0.0f, 0.0f),
-      make_float4(5.0f, 0.0f, 0.0f, 0.0f)};
+  CudaContainer<Float4> thirdXyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.5f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(5.0f, 0.0f, 0.0f, 0.0f)};
   const double thirdDeviation = 1.5 - 1.0;
   const double thirdEnergy = thirdDeviation * thirdDeviation;
   const double thirdDerivative = 2.0 * thirdDeviation;
@@ -1715,10 +1712,9 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     DoubleResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(TWO_PAIR_CHAIN, {1.0, 0.5}, 1.5, 0.25, 1, 2);
-    const std::vector<float4> coordinates = {
-        make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-        make_float4(1.0f, 2.0f, 0.0f, 0.0f),
-        make_float4(3.0f, 2.0f, 1.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 0.0f, 0.0f),
+        MakeFloat4(3.0f, 2.0f, 1.0f, 0.0f)};
 
     const double distance = std::sqrt(5.0);
     const double deviation = distance + 0.5 * distance - 0.25;
@@ -1726,11 +1722,11 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     const double derivative = 1.5 * deviation;
     const double pair01Coefficient = derivative / distance;
     const double pair12Coefficient = 0.5 * pair01Coefficient;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-pair01Coefficient, -2.0 * pair01Coefficient, 0.0),
-        make_double3(pair01Coefficient - 2.0 * pair12Coefficient,
-                     2.0 * pair01Coefficient, -pair12Coefficient),
-        make_double3(2.0 * pair12Coefficient, 0.0, pair12Coefficient)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-pair01Coefficient, -2.0 * pair01Coefficient, 0.0),
+        MakeDouble3(pair01Coefficient - 2.0 * pair12Coefficient,
+                    2.0 * pair01Coefficient, -pair12Coefficient),
+        MakeDouble3(2.0 * pair12Coefficient, 0.0, pair12Coefficient)};
 
     CheckCentralFiniteDifference(restraint, "RESD multi-pair finite difference",
                                  coordinates, expectedEnergy,
@@ -1741,22 +1737,21 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     DoubleResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, {-0.75}, 1.25, 0.5, 1, 2);
-    const std::vector<float4> coordinates = {
-        make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-        make_float4(1.0f, 2.0f, 2.0f, 0.0f),
-        make_float4(7.0f, -3.0f, 5.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 2.0f, 0.0f),
+        MakeFloat4(7.0f, -3.0f, 5.0f, 0.0f)};
 
     const double distance = 3.0;
     const double deviation = -0.75 * distance - 0.5;
     const double expectedEnergy = (1.25 / 2.0) * deviation * deviation;
     const double derivative = 1.25 * deviation;
     const double pairGradientCoefficient = derivative * -0.75 / distance;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
-                     -2.0 * pairGradientCoefficient),
-        make_double3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
-                     2.0 * pairGradientCoefficient),
-        make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
+                    -2.0 * pairGradientCoefficient),
+        MakeDouble3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
+                    2.0 * pairGradientCoefficient),
+        MakeDouble3(0.0, 0.0, 0.0)};
 
     CheckCentralFiniteDifference(
         restraint, "RESD negative-coefficient finite difference", coordinates,
@@ -1767,22 +1762,21 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     DoubleResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, {0.5}, 1.5, 2.0, 2, 2);
-    const std::vector<float4> coordinates = {
-        make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-        make_float4(1.0f, 2.0f, 2.0f, 0.0f),
-        make_float4(7.0f, -3.0f, 5.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 2.0f, 0.0f),
+        MakeFloat4(7.0f, -3.0f, 5.0f, 0.0f)};
 
     const double distanceSquared = 9.0;
     const double deviation = 0.5 * distanceSquared - 2.0;
     const double expectedEnergy = (1.5 / 2.0) * deviation * deviation;
     const double derivative = 1.5 * deviation;
     const double pairGradientCoefficient = derivative * 0.5 * 2.0;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
-                     -2.0 * pairGradientCoefficient),
-        make_double3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
-                     2.0 * pairGradientCoefficient),
-        make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
+                    -2.0 * pairGradientCoefficient),
+        MakeDouble3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
+                    2.0 * pairGradientCoefficient),
+        MakeDouble3(0.0, 0.0, 0.0)};
 
     CheckCentralFiniteDifference(restraint, "RESD IVAL>1 finite difference",
                                  coordinates, expectedEnergy,
@@ -1793,10 +1787,9 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     DoubleResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 1.5, 3.5, 1, 3);
-    const std::vector<float4> coordinates = {
-        make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-        make_float4(1.0f, 2.0f, 2.0f, 0.0f),
-        make_float4(7.0f, -3.0f, 5.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 2.0f, 0.0f),
+        MakeFloat4(7.0f, -3.0f, 5.0f, 0.0f)};
 
     const double distance = 3.0;
     const double deviation = distance - 3.5;
@@ -1804,12 +1797,12 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
         (1.5 / 3.0) * deviation * deviation * deviation;
     const double derivative = 1.5 * deviation * deviation;
     const double pairGradientCoefficient = derivative / distance;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
-                     -2.0 * pairGradientCoefficient),
-        make_double3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
-                     2.0 * pairGradientCoefficient),
-        make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
+                    -2.0 * pairGradientCoefficient),
+        MakeDouble3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
+                    2.0 * pairGradientCoefficient),
+        MakeDouble3(0.0, 0.0, 0.0)};
 
     CheckCentralFiniteDifference(restraint, "RESD odd-EVAL finite difference",
                                  coordinates, expectedEnergy,
@@ -1821,10 +1814,9 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 1.5, 2.0, 1, 2,
                            DistanceRestraintCondition::POSITIVE);
-    const std::vector<float4> coordinates = {
-        make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-        make_float4(1.0f, 2.0f, 2.0f, 0.0f),
-        make_float4(7.0f, -3.0f, 5.0f, 0.0f)};
+    const std::vector<Float4> coordinates = {
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 2.0f, 0.0f),
+        MakeFloat4(7.0f, -3.0f, 5.0f, 0.0f)};
 
     const double distance = 3.0;
     const double deviation = distance - 2.0;
@@ -1832,12 +1824,12 @@ TEST_CASE("DistanceRestraintForceGradientsMatchCentralFiniteDifferences") {
     const double expectedEnergy = (1.5 / 2.0) * deviation * deviation;
     const double derivative = 1.5 * deviation;
     const double pairGradientCoefficient = derivative / distance;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
-                     -2.0 * pairGradientCoefficient),
-        make_double3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
-                     2.0 * pairGradientCoefficient),
-        make_double3(0.0, 0.0, 0.0)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-pairGradientCoefficient, -2.0 * pairGradientCoefficient,
+                    -2.0 * pairGradientCoefficient),
+        MakeDouble3(pairGradientCoefficient, 2.0 * pairGradientCoefficient,
+                    2.0 * pairGradientCoefficient),
+        MakeDouble3(0.0, 0.0, 0.0)};
 
     CheckCentralFiniteDifference(
         restraint, "RESD active-one-sided finite difference", coordinates,
@@ -1850,10 +1842,10 @@ TEST_CASE("DistanceRestraintForceUsesRawCoordinatesAcrossBoxFaces") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(19.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(-19.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.0f, 7.0f, 0.0f, 0.0f)};
+    CudaContainer<Float4> xyzq =
+        std::vector<Float4>{MakeFloat4(19.5f, 0.0f, 0.0f, 0.0f),
+                            MakeFloat4(-19.5f, 0.0f, 0.0f, 0.0f),
+                            MakeFloat4(0.0f, 7.0f, 0.0f, 0.0f)};
 
     const double rawDisplacement = 19.5 - (-19.5);
     const double rawDistance = std::abs(rawDisplacement);
@@ -1888,10 +1880,10 @@ TEST_CASE("DistanceRestraintForceUsesRawCoordinatesAcrossBoxFaces") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(-19.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(19.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.0f, 7.0f, 0.0f, 0.0f)};
+    CudaContainer<Float4> xyzq =
+        std::vector<Float4>{MakeFloat4(-19.5f, 0.0f, 0.0f, 0.0f),
+                            MakeFloat4(19.5f, 0.0f, 0.0f, 0.0f),
+                            MakeFloat4(0.0f, 7.0f, 0.0f, 0.0f)};
 
     const double rawDisplacement = -19.5 - 19.5;
     const double rawDistance = std::abs(rawDisplacement);
@@ -1926,14 +1918,12 @@ TEST_CASE("DistanceRestraintForceUsesRawCoordinatesAcrossBoxFaces") {
     ResdForce restraint(MakeTestPsf(NUM_ATOMS));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> baseXyzq =
-        std::vector<float4>{make_float4(-0.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.0f, 7.0f, 0.0f, 0.0f)};
-    CudaContainer<float4> shiftedXyzq =
-        std::vector<float4>{make_float4(39.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.0f, 7.0f, 0.0f, 0.0f)};
+    CudaContainer<Float4> baseXyzq = std::vector<Float4>{
+        MakeFloat4(-0.5f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.5f, 0.0f, 0.0f, 0.0f),
+        MakeFloat4(0.0f, 7.0f, 0.0f, 0.0f)};
+    CudaContainer<Float4> shiftedXyzq = std::vector<Float4>{
+        MakeFloat4(39.5f, 0.0f, 0.0f, 0.0f), MakeFloat4(0.5f, 0.0f, 0.0f, 0.0f),
+        MakeFloat4(0.0f, 7.0f, 0.0f, 0.0f)};
 
     const double baseDisplacement = -0.5 - 0.5;
     const double baseDistance = std::abs(baseDisplacement);
@@ -1991,11 +1981,10 @@ TEST_CASE("DistanceRestraintForceUsesRawCoordinatesAcrossBoxFaces") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     const std::vector<std::array<AtomReference, 2>> atomPairs = THREE_PAIR_STAR;
     restraint.addRestraint(atomPairs, {1.0, 1.0, 1.0}, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(41.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(0.0f, -42.0f, 0.0f, 0.0f),
-                            make_float4(0.0f, 0.0f, 43.0f, 0.0f)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(41.0f, 0.0f, 0.0f, 0.0f),
+        MakeFloat4(0.0f, -42.0f, 0.0f, 0.0f),
+        MakeFloat4(0.0f, 0.0f, 43.0f, 0.0f)};
 
     const double r01 = 41.0;
     const double r02 = 42.0;
@@ -2003,10 +1992,10 @@ TEST_CASE("DistanceRestraintForceUsesRawCoordinatesAcrossBoxFaces") {
     const double deviation = r01 + r02 + r03;
     const double expectedEnergy = deviation * deviation;
     const double derivative = 2.0 * deviation;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-derivative, derivative, -derivative),
-        make_double3(derivative, 0.0, 0.0), make_double3(0.0, -derivative, 0.0),
-        make_double3(0.0, 0.0, derivative)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-derivative, derivative, -derivative),
+        MakeDouble3(derivative, 0.0, 0.0), MakeDouble3(0.0, -derivative, 0.0),
+        MakeDouble3(0.0, 0.0, derivative)};
     const std::array<double, 9> expectedVirial = {
         -r01 * derivative, 0.0, 0.0, 0.0, -r02 * derivative, 0.0, 0.0, 0.0,
         -r03 * derivative};
@@ -2029,10 +2018,10 @@ TEST_CASE("DistanceRestraintForceVirialMatchesFiniteStrainDerivative") {
   DoubleResdForce restraint(MakeTestPsf(NUM_ATOMS));
   restraint.setBoxDimensions(BOX_DIMENSIONS);
   restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-  const std::vector<float4> coordinates = {
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(1.0f, 2.0f, 3.0f, 0.0f),
-      make_float4(4.0f, -5.0f, 6.0f, 0.0f)};
-  CudaContainer<float4> xyzq = coordinates;
+  const std::vector<Float4> coordinates = {MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f),
+                                           MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f),
+                                           MakeFloat4(4.0f, -5.0f, 6.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = coordinates;
 
   const double dx = 0.0 - 1.0;
   const double dy = 0.0 - 2.0;
@@ -2042,13 +2031,13 @@ TEST_CASE("DistanceRestraintForceVirialMatchesFiniteStrainDerivative") {
   const double expectedEnergy = (2.0 / 2.0) * deviation * deviation;
   const double derivative = 2.0 * deviation;
   const double pairGradientCoefficient = derivative / distance;
-  const double3 firstAtomGradient =
-      make_double3(pairGradientCoefficient * dx, pairGradientCoefficient * dy,
-                   pairGradientCoefficient * dz);
-  const double3 secondAtomGradient = make_double3(
+  const Double3 firstAtomGradient =
+      MakeDouble3(pairGradientCoefficient * dx, pairGradientCoefficient * dy,
+                  pairGradientCoefficient * dz);
+  const Double3 secondAtomGradient = MakeDouble3(
       -firstAtomGradient.x, -firstAtomGradient.y, -firstAtomGradient.z);
-  const std::vector<double3> expectedGradients = {
-      firstAtomGradient, secondAtomGradient, make_double3(0.0, 0.0, 0.0)};
+  const std::vector<Double3> expectedGradients = {
+      firstAtomGradient, secondAtomGradient, MakeDouble3(0.0, 0.0, 0.0)};
   const std::array<double, 9> expectedVirial = {
       -dx * firstAtomGradient.x, -dx * firstAtomGradient.y,
       -dx * firstAtomGradient.z, -dy * firstAtomGradient.x,
@@ -2068,8 +2057,8 @@ TEST_CASE("DistanceRestraintForceVirialMatchesFiniteStrainDerivative") {
   for (int gradientComponent = 0; gradientComponent < 3; gradientComponent++) {
     for (int coordinateComponent = 0; coordinateComponent < 3;
          coordinateComponent++) {
-      std::vector<float4> plusCoordinates = coordinates;
-      std::vector<float4> minusCoordinates = coordinates;
+      std::vector<Float4> plusCoordinates = coordinates;
+      std::vector<Float4> minusCoordinates = coordinates;
 
       for (std::size_t atomIndex = 0; atomIndex < coordinates.size();
            atomIndex++) {
@@ -2107,9 +2096,9 @@ TEST_CASE("DistanceRestraintForceArithmeticFollowsCT") {
   // rounds away when it is converted to float.
   const double referenceValue = 9.0 + std::ldexp(1.0, -30);
   const double forceConstant = std::ldexp(1.0, 20);
-  CudaContainer<float4> xyzq = std::vector<float4>{
-      make_float4(0.0f, 0.0f, 0.0f, 0.0f), make_float4(3.0f, 0.0f, 0.0f, 0.0f),
-      make_float4(9.0f, 9.0f, 9.0f, 0.0f)};
+  CudaContainer<Float4> xyzq = std::vector<Float4>{
+      MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(3.0f, 0.0f, 0.0f, 0.0f),
+      MakeFloat4(9.0f, 9.0f, 9.0f, 0.0f)};
 
   DoubleResdForce doubleRestraint(MakeTestPsf(NUM_ATOMS));
   doubleRestraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, forceConstant,
@@ -2136,11 +2125,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(2));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 3.0, 1, 3);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(2.0f, 0.0f, 0.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-2.0, 0.0, 0.0), make_double3(2.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {MakeDouble3(-2.0, 0.0, 0.0),
+                                                    MakeDouble3(2.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {-4.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0,  0.0, 0.0, 0.0};
 
@@ -2157,11 +2145,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(2));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 3.0, 1, 4);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(2.0f, 0.0f, 0.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(2.0, 0.0, 0.0), make_double3(-2.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(2.0, 0.0, 0.0), MakeDouble3(-2.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {4.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0, 0.0, 0.0, 0.0};
 
@@ -2179,11 +2166,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 2.0, 1, 1,
                            DistanceRestraintCondition::POSITIVE);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(2.0f, 0.0f, 0.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-2.0, 0.0, 0.0), make_double3(2.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {MakeDouble3(-2.0, 0.0, 0.0),
+                                                    MakeDouble3(2.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {-4.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0,  0.0, 0.0, 0.0};
 
@@ -2201,11 +2187,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 2.0, 1, 1,
                            DistanceRestraintCondition::NEGATIVE);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(2.0f, 0.0f, 0.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-2.0, 0.0, 0.0), make_double3(2.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {MakeDouble3(-2.0, 0.0, 0.0),
+                                                    MakeDouble3(2.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {-4.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0,  0.0, 0.0, 0.0};
 
@@ -2222,11 +2207,11 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(2));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(-19.5f, 0.0f, 0.0f, 0.0f),
-                            make_float4(19.5f, 0.0f, 0.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-78.0, 0.0, 0.0), make_double3(78.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq =
+        std::vector<Float4>{MakeFloat4(-19.5f, 0.0f, 0.0f, 0.0f),
+                            MakeFloat4(19.5f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-78.0, 0.0, 0.0), MakeDouble3(78.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {-3042.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0,     0.0, 0.0, 0.0};
 
@@ -2246,10 +2231,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(3));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(TWO_PAIR_CHAIN, {1.0, -1.0}, 2.0, -2.0, 1, 2);
-    CudaContainer<float4> xyzq = STANDARD_COORDINATES;
-    const std::vector<double3> expectedGradients = {
-        make_double3(-2.0, 0.0, 0.0), make_double3(4.0, 0.0, 0.0),
-        make_double3(-2.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq = STANDARD_COORDINATES;
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-2.0, 0.0, 0.0), MakeDouble3(4.0, 0.0, 0.0),
+        MakeDouble3(-2.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {2.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0, 0.0, 0.0, 0.0};
 
@@ -2266,11 +2251,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(2));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(1.0f, 2.0f, 3.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-2.0, -4.0, -6.0), make_double3(2.0, 4.0, 6.0)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-2.0, -4.0, -6.0), MakeDouble3(2.0, 4.0, 6.0)};
     const std::array<double, 9> expectedVirial = {
         -2.0, -4.0, -6.0, -4.0, -8.0, -12.0, -6.0, -12.0, -18.0};
 
@@ -2289,11 +2273,11 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(2));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(7.0f, -11.0f, 13.0f, 0.0f),
-                            make_float4(8.0f, -9.0f, 16.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-2.0, -4.0, -6.0), make_double3(2.0, 4.0, 6.0)};
+    CudaContainer<Float4> xyzq =
+        std::vector<Float4>{MakeFloat4(7.0f, -11.0f, 13.0f, 0.0f),
+                            MakeFloat4(8.0f, -9.0f, 16.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-2.0, -4.0, -6.0), MakeDouble3(2.0, 4.0, 6.0)};
     const std::array<double, 9> expectedVirial = {
         -2.0, -4.0, -6.0, -4.0, -8.0, -12.0, -6.0, -12.0, -18.0};
 
@@ -2313,11 +2297,11 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
     ResdForce restraint(MakeTestPsf(2));
     restraint.setBoxDimensions(BOX_DIMENSIONS);
     restraint.addRestraint(SINGLE_PAIR, UNIT_COEFFICIENT, 2.0, 0.0, 1, 2);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(-19.5f, -20.0f, -20.5f, 0.0f),
-                            make_float4(19.5f, 20.0f, 20.5f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-78.0, -80.0, -82.0), make_double3(78.0, 80.0, 82.0)};
+    CudaContainer<Float4> xyzq =
+        std::vector<Float4>{MakeFloat4(-19.5f, -20.0f, -20.5f, 0.0f),
+                            MakeFloat4(19.5f, 20.0f, 20.5f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-78.0, -80.0, -82.0), MakeDouble3(78.0, 80.0, 82.0)};
     const std::array<double, 9> expectedVirial = {-3042.0, -3120.0, -3198.0,
                                                   -3120.0, -3200.0, -3280.0,
                                                   -3198.0, -3280.0, -3362.0};
@@ -2344,11 +2328,10 @@ TEST_CASE("DistanceRestraintForceMatchesCharmmReferences") {
                            DistanceRestraintCondition::NEGATIVE);
     restraint.addRestraint(SINGLE_PAIR, {1.0}, 5.0, 3.0, 1, 1,
                            DistanceRestraintCondition::POSITIVE);
-    CudaContainer<float4> xyzq =
-        std::vector<float4>{make_float4(0.0f, 0.0f, 0.0f, 0.0f),
-                            make_float4(2.0f, 0.0f, 0.0f, 0.0f)};
-    const std::vector<double3> expectedGradients = {
-        make_double3(-12.0, 0.0, 0.0), make_double3(12.0, 0.0, 0.0)};
+    CudaContainer<Float4> xyzq = std::vector<Float4>{
+        MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f), MakeFloat4(2.0f, 0.0f, 0.0f, 0.0f)};
+    const std::vector<Double3> expectedGradients = {
+        MakeDouble3(-12.0, 0.0, 0.0), MakeDouble3(12.0, 0.0, 0.0)};
     const std::array<double, 9> expectedVirial = {-24.0, 0.0, 0.0, 0.0, 0.0,
                                                   0.0,   0.0, 0.0, 0.0};
 
@@ -2625,8 +2608,8 @@ TEST_CASE("DistanceRestraintForcePropagatesWithLangevinThermostat",
 
   apo_test::CheckFiniteTemperature(integrator->getInstantaneousTemperature());
 
-  const std::vector<double4> finalCoordinates =
-      apo_test::CopyToHost<double4>(system.context->getCoordinatesChargesDP());
+  const std::vector<Double4> finalCoordinates =
+      apo_test::CopyToHost<Double4>(system.context->getCoordinatesChargesDP());
   REQUIRE(finalCoordinates.size() == INTEGRATION_NUM_ATOMS);
   for (std::size_t i = 0; i < finalCoordinates.size(); i++) {
     INFO("propagated atom index: " << i);

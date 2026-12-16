@@ -118,7 +118,7 @@ public:
   template <typename T2, typename T3>
   void add(Force<T3> &force, cudaStream_t stream = 0);
   template <typename T2>
-  void add(float3 *force_data, int force_n, cudaStream_t stream = 0);
+  void add(Float3 *force_data, int force_n, cudaStream_t stream = 0);
   void add(const Force<T> &force, cudaStream_t stream = 0);
 
 public:

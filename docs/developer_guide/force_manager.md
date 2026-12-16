@@ -138,14 +138,14 @@ apoCHARMM uses AKMA-compatible molecular mechanics units for this subsystem.
 | Cutoff and switching distances | scalar | angstroms |
 | FFT dimensions | three integers | dimensionless grid points |
 | PME spline order | integer | dimensionless |
-| Coordinate-charge input | `numAtoms` device `float4` records, `[x, y, z, q]` | angstroms and elementary charge |
+| Coordinate-charge input | `numAtoms` device `Float4` records, `[x, y, z, q]` | angstroms and elementary charge |
 | Component forces | device `Force<long long int>` | scaled force representation |
 | Aggregate forces | device `Force<double>` | kilocalories per mole per angstrom |
 | Potential energy | one `double` | kilocalories per mole |
 | Virial | nine `double` values | kilocalories per mole |
 | Atom masses | PSF values | atomic mass units |
-| SHAKE inverse masses | `float4.x` and `float4.w` | inverse atomic mass units |
-| SHAKE bond-length square | `float4.z` | square angstroms |
+| SHAKE inverse masses | `Float4.x` and `Float4.w` | inverse atomic mass units |
+| SHAKE bond-length square | `Float4.z` | square angstroms |
 
 `Force<T>` stores components in structure-of-arrays order. For a reported
 stride `s`, X occupies `[0, numAtoms)`, Y begins at `s`, and Z begins at
@@ -153,9 +153,9 @@ stride `s`, X occupies `[0, numAtoms)`, Y begins at `s`, and Z begins at
 aligned. Fixed-point component forces must be multiplied by
 `INV_FORCE_SCALE` to recover their floating-point value.
 
-The SHAKE atom container has one `int4` per selected heavy-atom-centered group:
+The SHAKE atom container has one `Int4` per selected heavy-atom-centered group:
 `(heavy, hydrogen1, hydrogen2, hydrogen3)`. Unused hydrogen slots are `-1`.
-The corresponding `float4` is an internal solver record containing an inverse
+The corresponding `Float4` is an internal solver record containing an inverse
 heavy mass, an average-mass field, a squared equilibrium bond length, and an
 inverse hydrogen mass. This layout is exposed by the native accessors but is
 not a stable interchange format.

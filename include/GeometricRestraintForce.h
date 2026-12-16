@@ -115,7 +115,7 @@
  * which is converted to double before it is summed. Term energies and the
  * energy total are summed in double. The configuration prepared on the host in
  * double precision is converted to CT when the kernels read it. Both
- * specializations read current coordinates from `float4`.
+ * specializations read current coordinates from `Float4`.
  *
  * @warning The class provides no internal host-thread synchronization. Callers
  * must serialize configuration, clearing, calculation, destruction, and all
@@ -820,7 +820,7 @@ public:
    * disabled energy retains its previous value and can be stale.
    *
    * @param[in] xyzq Borrowed CUDA-device pointer to at least `getNumAtoms()`
-   * contiguous `float4` records in `[x, y, z, charge]` order. Coordinates use
+   * contiguous `Float4` records in `[x, y, z, charge]` order. Coordinates use
    * angstroms; the charge component is ignored. With installed terms the
    * pointer must be non-null and remain valid until the private stream has
    * finished using it.
@@ -856,7 +856,7 @@ public:
    * @see getForce
    * @see getEnergyVirial
    */
-  void calcForce(const float4 *xyzq, const bool calcEnergy,
+  void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial);
 
   /**
@@ -916,9 +916,9 @@ private:
   //            y -> Activation
   //            z -> SelectionMode
   //            w -> PotentialType
-  CudaContainer<int4> m_TermTypes;
-  CudaContainer<double3> m_Origins;
-  CudaContainer<double3> m_Directions;
+  CudaContainer<Int4> m_TermTypes;
+  CudaContainer<Double3> m_Origins;
+  CudaContainer<Double3> m_Directions;
   CudaContainer<double> m_Offsets;
   CudaContainer<double> m_ForceConstants;
 
@@ -942,7 +942,7 @@ private:
   // as output)
   CudaContainer<CT3> m_MembershipGradients;
   CudaContainer<double> m_TermEnergies;
-  CudaContainer<longlong3> m_PendingForces;
+  CudaContainer<LongLong3> m_PendingForces;
   CudaContainer<double> m_PendingEnergy;
   CudaContainer<int> m_EvaluationError;
 

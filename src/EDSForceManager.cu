@@ -152,7 +152,7 @@ void EDSForceManager::weighForces() {
   }
 }
 
-void EDSForceManager::calcForce(const float4 *xyzq, bool reset, bool calcEnergy,
+void EDSForceManager::calcForce(const Float4 *xyzq, bool reset, bool calcEnergy,
                                 bool calcVirial) {
 
   calcEnergy = true; // need the energies to weight the forces

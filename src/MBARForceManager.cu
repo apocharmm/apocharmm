@@ -36,8 +36,8 @@ void MBARForceManager::initialize() {
 
 __global__ void
 updateChargeInCharmmContext(int numAtoms, const double *__restrict__ d_charges,
-                            float4 *__restrict__ xyzq,
-                            double4 *__restrict__ coordsCharge) {
+                            Float4 *__restrict__ xyzq,
+                            Double4 *__restrict__ coordsCharge) {
 
   int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < numAtoms) {
@@ -82,8 +82,8 @@ void MBARForceManager::setSelectorVec(const std::vector<float> &lambdas) {
         "MBARForceManager::setSelectorVec: CharmmContext is not set");
   }
 
-  float4 *xyzq = ctx->getCoordinatesChargesSP().getDeviceArray().data();
-  double4 *coordsCharge =
+  Float4 *xyzq = ctx->getCoordinatesChargesSP().getDeviceArray().data();
+  Double4 *coordsCharge =
       ctx->getCoordinatesChargesDP().getDeviceArray().data();
 
   updateChargeInCharmmContext<<<numBlocks, numThreads>>>(
@@ -93,7 +93,7 @@ void MBARForceManager::setSelectorVec(const std::vector<float> &lambdas) {
   cudaFree(d_charges);
 }
 
-void MBARForceManager::calcForce(const float4 *xyzq, bool reset,
+void MBARForceManager::calcForce(const Float4 *xyzq, bool reset,
                                  bool calcEnergy, bool calcVirial) {
 
   m_Children[nonZeroLambdaIndex]->calcForce(xyzq, reset, calcEnergy,

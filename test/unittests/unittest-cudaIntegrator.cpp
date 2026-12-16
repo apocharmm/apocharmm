@@ -25,7 +25,6 @@
 #include <limits>
 #include <memory>
 #include <string>
-#include <vector_functions.h>
 
 namespace {
 

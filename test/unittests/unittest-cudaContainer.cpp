@@ -309,7 +309,8 @@ TEST_CASE("CudaContainerAssignment") {
     int *const hostData = c.getHostArray().data();
     int *const deviceData = c.getDeviceArray().data();
 
-    CHECK_NOTHROW(c = std::move(c));
+    CudaContainer<int> &self = c;
+    CHECK_NOTHROW(c = std::move(self));
 
     CHECK(c.getHostArray().data() == hostData);
     CHECK(c.getDeviceArray().data() == deviceData);

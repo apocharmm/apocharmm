@@ -14,25 +14,25 @@
  * momentums and the new kinetic energy.*/
 __global__ void volumePistonLeapfrogDriftKernel(
     // inputs
-    const double3 *old_com_ke, /**< Device pointer to kinetic energy of pressure
+    const Double3 *old_com_ke, /**< Device pointer to kinetic energy of pressure
                                   group momentums*/
-    const double3 *old_box,    /**< Device pointer to box lengths*/
-    const double3
+    const Double3 *old_box,    /**< Device pointer to box lengths*/
+    const Double3
         *old_box_dot, /**< Device pointer to box length time dirivatives*/
     // outputs
-    double3 *new_com_ke,  /**< Device pointer to save post drift pressure group
+    Double3 *new_com_ke,  /**< Device pointer to save post drift pressure group
                              momentum kinetic energy*/
-    double3 *new_box,     /**< Device pointer to save post drift box lengths*/
-    double3 *new_box_dot, /**< Device pointer to save post drift box length time
+    Double3 *new_box,     /**< Device pointer to save post drift box lengths*/
+    Double3 *new_box_dot, /**< Device pointer to save post drift box length time
                              dirivatives*/
-    double3 *__restrict__ com_momentum_scale,    /**< Device pointer to final
+    Double3 *__restrict__ com_momentum_scale,    /**< Device pointer to final
             pressure group momentum scale.
             This is the total scale from predrift p group momentum to post drift p
             group momentum.*/
-    double3 *__restrict__ com_momentum_prescale, /**< Device pointer to initial
+    Double3 *__restrict__ com_momentum_prescale, /**< Device pointer to initial
          pressure group momentum scale. This is the scaleing of momentum that
          happens before the pressure group centers of mass are moved.*/
-    double3 *__restrict__ com_position_prescale, /**< Device pointer to initial
+    Double3 *__restrict__ com_position_prescale, /**< Device pointer to initial
          pressure group COM scale. This is the scaling p group centers of mass
          before the are moved by their prescaled momenentums.*/
     // parameters
@@ -43,9 +43,9 @@ __global__ void volumePistonLeapfrogDriftKernel(
 ) {
   // reading inputs
   double piston_invmass = 1.0 / piston_mass;
-  double3 box = *old_box;
-  double3 box_dot = *old_box_dot;
-  double3 com_ke = *old_com_ke;
+  Double3 box = *old_box;
+  Double3 box_dot = *old_box_dot;
+  Double3 com_ke = *old_com_ke;
   double ke = com_ke.x + com_ke.y + com_ke.z;
   double volume0 = box.x * box.y * box.z;
   double volume_dot = box_dot.x * box.y * box.z + box.x * box_dot.y * box.z +
@@ -86,25 +86,25 @@ __global__ void volumePistonLeapfrogDriftKernel(
 
 VolumePistonLeapfrogDrift::VolumePistonLeapfrogDrift(
     // inputs
-    const double3 *old_com_ke, /**< Device pointer to kinetic energy of pressure
+    const Double3 *old_com_ke, /**< Device pointer to kinetic energy of pressure
                                   group momentums*/
-    const double3 *old_box,    /**< Device pointer to box lengths*/
-    const double3
+    const Double3 *old_box,    /**< Device pointer to box lengths*/
+    const Double3
         *old_box_dot, /**< Device pointer to box length time dirivatives*/
     // outputs
-    double3 *new_com_ke,  /**< Device pointer to save post drift pressure group
+    Double3 *new_com_ke,  /**< Device pointer to save post drift pressure group
                              momentum kinetic energy*/
-    double3 *new_box,     /**< Device pointer to save post drift box lengths*/
-    double3 *new_box_dot, /**< Device pointer to save post drift box length time
+    Double3 *new_box,     /**< Device pointer to save post drift box lengths*/
+    Double3 *new_box_dot, /**< Device pointer to save post drift box length time
                              dirivatives*/
-    double3 *__restrict__ com_momentum_scale,    /**< Device pointer to final
+    Double3 *__restrict__ com_momentum_scale,    /**< Device pointer to final
             pressure group momentum scale.
             This is the total scale from predrift p group momentum to post drift p
             group momentum.*/
-    double3 *__restrict__ com_momentum_prescale, /**< Device pointer to initial
+    Double3 *__restrict__ com_momentum_prescale, /**< Device pointer to initial
          pressure group momentum scale. This is the scaleing of momentum that
          happens before the pressure group centers of mass are moved.*/
-    double3 *__restrict__ com_position_prescale, /**< Device pointer to initial
+    Double3 *__restrict__ com_position_prescale, /**< Device pointer to initial
          pressure group COM scale. This is the scaling p group centers of mass
          before the are moved by their prescaled momenentums.*/
     // parameters

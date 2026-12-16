@@ -29,8 +29,8 @@ extern "C" apo_status apo_atom_reference_create(apo_atom_reference **out,
                 out, function_name, "out"));
 
         APOCHARMM_C_RETURN_IF_ERROR(
-            apo_c::require_handle_object<apo_charmm_psf>(
-                psf, function_name, "CharmmPsf"));
+            apo_c::require_handle_object<apo_charmm_psf>(psf, function_name,
+                                                         "CharmmPsf"));
 
         std::unique_ptr<apo_atom_reference> handle(new apo_atom_reference());
         handle->object =
@@ -114,8 +114,8 @@ apo_atom_reference_equals(bool *equals, const apo_atom_reference *reference,
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<bool>(
-            equals, function_name, "equals"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<bool>(equals, function_name, "equals"));
 
         *equals = false;
 

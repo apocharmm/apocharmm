@@ -294,14 +294,14 @@ __global__ void printKernel(const int *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const int2 *data, const std::size_t size) {
+__global__ void printKernel(const Int2 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size)
     printf("%u: %d, %d\n", index, data[index].x, data[index].y);
   return;
 }
 
-__global__ void printKernel(const int3 *data, const std::size_t size) {
+__global__ void printKernel(const Int3 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %d, %d, %d\n", index, data[index].x, data[index].y,
@@ -310,7 +310,7 @@ __global__ void printKernel(const int3 *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const int4 *data, const std::size_t size) {
+__global__ void printKernel(const Int4 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %d, %d, %d, %d\n", index, data[index].x, data[index].y,
@@ -333,14 +333,14 @@ __global__ void printKernel(const float *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const float2 *data, const std::size_t size) {
+__global__ void printKernel(const Float2 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size)
     printf("%u: %e, %e\n", index, data[index].x, data[index].y);
   return;
 }
 
-__global__ void printKernel(const float3 *data, const std::size_t size) {
+__global__ void printKernel(const Float3 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %e, %e, %e\n", index, data[index].x, data[index].y,
@@ -349,7 +349,7 @@ __global__ void printKernel(const float3 *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const float4 *data, const std::size_t size) {
+__global__ void printKernel(const Float4 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %e, %e, %e, %e\n", index, data[index].x, data[index].y,
@@ -365,14 +365,14 @@ __global__ void printKernel(const long long int *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const longlong2 *data, const std::size_t size) {
+__global__ void printKernel(const LongLong2 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size)
     printf("%u: %lld, %lld\n", index, data[index].x, data[index].y);
   return;
 }
 
-__global__ void printKernel(const longlong3 *data, const std::size_t size) {
+__global__ void printKernel(const LongLong3 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %lld, %lld, %lld\n", index, data[index].x, data[index].y,
@@ -381,7 +381,7 @@ __global__ void printKernel(const longlong3 *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const longlong4 *data, const std::size_t size) {
+__global__ void printKernel(const LongLong4 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %lld, %lld, %lld, %lld\n", index, data[index].x, data[index].y,
@@ -412,14 +412,14 @@ __global__ void printKernel(const double *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const double2 *data, const std::size_t size) {
+__global__ void printKernel(const Double2 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size)
     printf("%u: %e, %e\n", index, data[index].x, data[index].y);
   return;
 }
 
-__global__ void printKernel(const double3 *data, const std::size_t size) {
+__global__ void printKernel(const Double3 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %e, %e, %e\n", index, data[index].x, data[index].y,
@@ -428,7 +428,7 @@ __global__ void printKernel(const double3 *data, const std::size_t size) {
   return;
 }
 
-__global__ void printKernel(const double4 *data, const std::size_t size) {
+__global__ void printKernel(const Double4 *data, const std::size_t size) {
   const unsigned int index = blockIdx.x * blockDim.x + threadIdx.x;
   if (index < size) {
     printf("%u: %e, %e, %e, %e\n", index, data[index].x, data[index].y,

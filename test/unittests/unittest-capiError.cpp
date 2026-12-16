@@ -132,8 +132,8 @@ TEST_CASE("CapiErrorMapsLegacyAndUnknownExceptions") {
     constexpr char FUNCTION_NAME[] = "apo_test_unknown_exception";
     apo_status status = APO_STATUS_OK;
 
-    CHECK_NOTHROW((status = apo_c::guard(
-                       [](void) -> apo_status { throw 7; }, FUNCTION_NAME)));
+    CHECK_NOTHROW((status = apo_c::guard([](void) -> apo_status { throw 7; },
+                                         FUNCTION_NAME)));
 
     CHECK(status == APO_STATUS_RUNTIME_ERROR);
 
@@ -173,9 +173,9 @@ TEST_CASE("CapiErrorGuardCompletesFailedDiagnostic") {
 
     CHECK_NOTHROW((status = apo_c::guard(
                        [&](void) -> apo_status {
-                         return apo_c::set_last_error(
-                             APO_STATUS_CUDA_ERROR, FUNCTION_NAME,
-                             "existing diagnostic");
+                         return apo_c::set_last_error(APO_STATUS_CUDA_ERROR,
+                                                      FUNCTION_NAME,
+                                                      "existing diagnostic");
                        },
                        FUNCTION_NAME)));
 
@@ -198,7 +198,7 @@ TEST_CASE("CapiErrorSuccessfulGuardClearsStaleDiagnostic") {
 
   const apo_status successStatus =
       apo_c::guard([](void) -> apo_status { return APO_STATUS_OK; },
-                         "apo_test_successful_call");
+                   "apo_test_successful_call");
 
   CHECK(successStatus == APO_STATUS_OK);
   CHECK(std::string(apo_last_error()).empty() == true);
@@ -243,7 +243,7 @@ TEST_CASE("CapiLastErrorPointerFollowsDocumentedLifetime") {
 
 TEST_CASE("CapiLastErrorIsThreadLocal") {
   REQUIRE(apo_c::guard([](void) -> apo_status { return APO_STATUS_OK; },
-                             "apo_test_main_thread_clear") == APO_STATUS_OK);
+                       "apo_test_main_thread_clear") == APO_STATUS_OK);
 
   REQUIRE(std::string(apo_last_error()).empty() == true);
 
@@ -349,8 +349,7 @@ TEST_CASE("CapiDestroyGuardPreservesExistingDiagnosticAndCapturesFailures") {
   REQUIRE(precedingDiagnostic ==
           "apo_test_preceding_operation: preceding operation failure");
 
-  CHECK_NOTHROW(
-      apo_c::guard_destroy([](void) {}, "apo_test_destroy_success"));
+  CHECK_NOTHROW(apo_c::guard_destroy([](void) {}, "apo_test_destroy_success"));
 
   CHECK(std::string(apo_last_error()) == precedingDiagnostic);
 

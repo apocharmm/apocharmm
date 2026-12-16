@@ -11,6 +11,7 @@
 #pragma once
 
 #include "CudaNeighborListStruct.h"
+#include "cuda_utils.h"
 #include <cuda.h>
 #include <memory>
 #include <vector>
@@ -18,7 +19,7 @@
 class NeighborListSort {
 public:
   NeighborListSort();
-  void calcMinMaxXYZ(int numAtoms, const float4 *xyzq,
+  void calcMinMaxXYZ(int numAtoms, const Float4 *xyzq,
                      std::shared_ptr<CellParam_t> h_cellParam,
                      CellParam_t *d_cellParam, cudaStream_t stream);
   void sortSetup(std::shared_ptr<CellParam_t> h_cellParam,

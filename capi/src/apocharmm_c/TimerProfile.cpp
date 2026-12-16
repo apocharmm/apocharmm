@@ -29,8 +29,8 @@ extern "C" apo_status apo_timer_profile_is_report_enabled(bool *enabled) {
 
   return apo_c::guard(
       [&](void) -> apo_status {
-        APOCHARMM_C_RETURN_IF_ERROR(apo_c::require_pointer<bool>(
-            enabled, function_name, "enabled"));
+        APOCHARMM_C_RETURN_IF_ERROR(
+            apo_c::require_pointer<bool>(enabled, function_name, "enabled"));
 
         *enabled = TimerProfile::isReportEnabled();
 

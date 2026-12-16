@@ -1110,19 +1110,19 @@ void AddCharmmTerms(apo_geometric_restraint_force *restraint,
 ManagerOutput EvaluateManager(
     const apo_force_manager *forceManager,
     const std::array<std::array<double, 3>, CHARMM_NUM_ATOMS> &coordinates) {
-  std::vector<float4> xyzq;
+  std::vector<Float4> xyzq;
   xyzq.reserve(coordinates.size());
 
   for (const std::array<double, 3> &position : coordinates) {
     for (const double value : position)
       REQUIRE(static_cast<double>(static_cast<float>(value)) == value);
 
-    xyzq.push_back(make_float4(static_cast<float>(position[0]),
-                               static_cast<float>(position[1]),
-                               static_cast<float>(position[2]), 0.0f));
+    xyzq.push_back(MakeFloat4(static_cast<float>(position[0]),
+                              static_cast<float>(position[1]),
+                              static_cast<float>(position[2]), 0.0f));
   }
 
-  CudaContainer<float4> deviceCoordinates(xyzq);
+  CudaContainer<Float4> deviceCoordinates(xyzq);
   ForceManager &manager = *forceManager->object;
   manager.resetNeighborList(deviceCoordinates.getDeviceArray().data());
   manager.calcForce(deviceCoordinates.getDeviceArray().data(), false, true,

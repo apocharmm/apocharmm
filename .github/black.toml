@@ -1,0 +1,9 @@
+# Black settings for apoCHARMM's Python files. Black reads this file only when
+# it is passed with --config:
+#
+#   black --config .github/black.toml <files>
+#
+# Every formatting option keeps Black's default, so the result equals Black
+# 26.3.1 run without a configuration file.
+[tool.black]
+required-version = "26.3.1"

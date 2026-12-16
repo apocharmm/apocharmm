@@ -86,8 +86,8 @@ __global__ void change_gridp(const int ncoord, const gridp_t *gridp,
 */
 
 /*
-__global__ void change_theta(const int ncoord, const float3 *theta,
-                             float4 *thetax, float4 *thetay, float4 *thetaz) {
+__global__ void change_theta(const int ncoord, const Float3 *theta,
+                             Float4 *thetax, Float4 *thetay, Float4 *thetaz) {
 
   unsigned int pos = blockIdx.x*blockDim.x + threadIdx.x;
   if (pos < ncoord) {
@@ -130,8 +130,8 @@ struct spread_t {
 template <typename AT>
 __global__ void
 spread_charge_4(const int ncoord, const int *ixtbl, const int *iytbl,
-                const int *iztbl, const float *charge, const float4 *thetax,
-                const float4 *thetay, const float4 *thetaz, const int nfftx,
+                const int *iztbl, const float *charge, const Float4 *thetax,
+                const Float4 *thetay, const Float4 *thetaz, const int nfftx,
                 const int nffty, const int nfftz, AT *data) {
   // Shared memory
   extern __shared__ spread_t shmem[];
@@ -151,9 +151,9 @@ spread_charge_4(const int ncoord, const int *ixtbl, const int *iytbl,
     // theta_sh[i].x = theta_x for grid point i=0...3
     // theta_sh[i].y = theta_y for grid point i=0...3
     // theta_sh[i].z = theta_z for grid point i=0...3
-    float4 thetax_tmp = thetax[pos];
-    float4 thetay_tmp = thetay[pos];
-    float4 thetaz_tmp = thetaz[pos];
+    Float4 thetax_tmp = thetax[pos];
+    Float4 thetay_tmp = thetay[pos];
+    Float4 thetaz_tmp = thetaz[pos];
 
     thetax_tmp.x *= q;
     thetax_tmp.y *= q;
@@ -474,7 +474,7 @@ __forceinline__ __device__ void calc_one_theta(const T w, T *theta) {
 //
 template <typename AT>
 __global__ void
-spread_charge_ortho_4(const float4 *xyzq, const int ncoord, const float recip11,
+spread_charge_ortho_4(const Float4 *xyzq, const int ncoord, const float recip11,
                       const float recip22, const float recip33, const int nfftx,
                       const int nffty, const int nfftz, float *thetax,
                       float *thetay, float *thetaz, float *dthetax,
@@ -503,7 +503,7 @@ spread_charge_ortho_4(const float4 *xyzq, const int ncoord, const float recip11,
     int nfft;
     float x;
 
-    float4 xyzqi = xyzq[pos];
+    Float4 xyzqi = xyzq[pos];
 
     if (threadIdx.y == 0) {
       recip = recip11;
@@ -671,7 +671,7 @@ __global__ void spread_charge_ortho_4
 //
 // Performs scalar sum on data(nfft1, nfft2, nfft3)
 // T = float or double
-// T2 = float2 or double2
+// T2 = Float2 or Double2
 //
 template <typename T, typename T2, bool calc_energy_virial>
 __global__ void scalar_sum_ortho_kernel(
@@ -1031,12 +1031,12 @@ gather_force_store<float>(const float fx, const float fy, const float fz,
   force[pos + stride * 2] = fz;
 }
 
-// Template specialization for "float3"
+// Template specialization for "Float3"
 template <>
 __forceinline__ __device__ void
-gather_force_store<float3>(const float fx, const float fy, const float fz,
-                           const int stride, const int pos, float3 *force) {
-  // Store into non-strided "float3" array
+gather_force_store<Float3>(const float fx, const float fy, const float fz,
+                           const int stride, const int pos, Float3 *force) {
+  // Store into non-strided "Float3" array
   force[pos].x = fx;
   force[pos].y = fy;
   force[pos].z = fz;
@@ -1053,9 +1053,9 @@ __global__ void gather_force_4_ortho_kernel(
     const int ncoord, const int nfftx, const int nffty, const int nfftz,
     const int xsize, const int ysize, const int zsize, const float recip1,
     const float recip2, const float recip3, const int *gix, const int *giy,
-    const int *giz, const float *charge, const float4 *thetax,
-    const float4 *thetay, const float4 *thetaz, const float4 *dthetax,
-    const float4 *dthetay, const float4 *dthetaz,
+    const int *giz, const float *charge, const Float4 *thetax,
+    const Float4 *thetay, const Float4 *thetaz, const Float4 *dthetax,
+    const Float4 *dthetay, const Float4 *dthetaz,
 #ifdef USE_TEXTURE_OBJECTS
     const cudaTextureObject_t gridTexObj,
 #endif
@@ -1065,7 +1065,7 @@ __global__ void gather_force_4_ortho_kernel(
 
   const int tid = threadIdx.x + threadIdx.y * blockDim.x;
   volatile gather_t<CT, 4> *shmem = shbuf;
-  volatile float3 *shred = &((float3 *)&shbuf[blockDim.x])[(tid / 8) * 8];
+  volatile Float3 *shred = &((Float3 *)&shbuf[blockDim.x])[(tid / 8) * 8];
 
   const int pos = blockIdx.x * blockDim.x + threadIdx.x;
   const int pos_end = min((blockIdx.x + 1) * blockDim.x, ncoord);
@@ -1077,9 +1077,9 @@ __global__ void gather_force_4_ortho_kernel(
     shmem[threadIdx.x].iz = giz[pos];
     shmem[threadIdx.x].charge = charge[pos];
 
-    float4 tmpx = thetax[pos];
-    float4 tmpy = thetay[pos];
-    float4 tmpz = thetaz[pos];
+    Float4 tmpx = thetax[pos];
+    Float4 tmpy = thetay[pos];
+    Float4 tmpz = thetaz[pos];
 
     shmem[threadIdx.x].thetax[0] = tmpx.x;
     shmem[threadIdx.x].thetax[1] = tmpx.y;
@@ -1994,8 +1994,8 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const int ncoord,
   case 4:
     spread_charge_4<AT><<<nblock, nthread, shmem_size, stream>>>(
         ncoord, bspline.gix, bspline.giy, bspline.giz, bspline.charge,
-        (float4 *)bspline.thetax, (float4 *)bspline.thetay,
-        (float4 *)bspline.thetaz, nfftx, nffty, nfftz, (AT *)accum_grid->data);
+        (Float4 *)bspline.thetax, (Float4 *)bspline.thetay,
+        (Float4 *)bspline.thetaz, nfftx, nffty, nfftz, (AT *)accum_grid->data);
     break;
 
   default:
@@ -2014,7 +2014,7 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const int ncoord,
   nblock.x = (nfftx * nffty * nfftz - 1) / nthread.x + 1;
   nblock.y = 1;
   nblock.z = 1;
-  reduce_force<AT, CT><<<nblock, nthread, 0, stream>>>(
+  reduce_force<<<nblock, nthread, 0, stream>>>(
       xsize * ysize * zsize, (AT *)accum_grid->data, charge_grid->data);
   cudaCheck(cudaGetLastError());
 }
@@ -2023,7 +2023,7 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const int ncoord,
 // Spreads charge on grid. Calculates B-splines on-the-fly (faster)
 //
 template <typename AT, typename CT, typename CT2>
-void CudaPMERecip<AT, CT, CT2>::spread_charge(const float4 *xyzq,
+void CudaPMERecip<AT, CT, CT2>::spread_charge(const Float4 *xyzq,
                                               const int ncoord,
                                               const double *recip) {
   clear_gpu_array<AT>((AT *)accum_grid->data, xsize * ysize * zsize, stream);
@@ -2087,7 +2087,7 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const float4 *xyzq,
   nblock.x = (nfftx * nffty * nfftz - 1) / nthread.x + 1;
   nblock.y = 1;
   nblock.z = 1;
-  reduce_force<AT, CT><<<nblock, nthread, 0, stream>>>(
+  reduce_force<<<nblock, nthread, 0, stream>>>(
       xsize * ysize * zsize, (AT *)accum_grid->data, charge_grid->data);
 
   cudaCheck(cudaGetLastError());
@@ -2147,7 +2147,7 @@ void CudaPMERecip<AT, CT, CT2>::fillP21Grid(void) {
 // Spreads charge on grid. Calculates B-splines on-the-fly (faster)
 //
 template <typename AT, typename CT, typename CT2>
-void CudaPMERecip<AT, CT, CT2>::spread_charge_block(const float4 *xyzq,
+void CudaPMERecip<AT, CT, CT2>::spread_charge_block(const Float4 *xyzq,
                                                     const int ncoord,
                                                     // MSLDPME Addition ->
                                                     const float *bixlam,
@@ -2221,7 +2221,7 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge_block(const float4 *xyzq,
   nblock.x = (nfftx * nffty * nfftz - 1) / nthread.x + 1;
   nblock.y = 1;
   nblock.z = 1;
-  reduce_force<AT, CT><<<nblock, nthread, 0, stream>>>(
+  reduce_force<<<nblock, nthread, 0, stream>>>(
       xsize * ysize * zsize, (AT *)accum_grid->data, charge_grid->data);
 
   cudaCheck(cudaGetLastError());
@@ -2356,7 +2356,7 @@ void CudaPMERecip<AT, CT, CT2>::scalar_sum(const double *recip,
 // Calculates self energy
 //
 template <typename AT, typename CT, typename CT2>
-void CudaPMERecip<AT, CT, CT2>::calc_self_energy(const float4 *xyzq,
+void CudaPMERecip<AT, CT, CT2>::calc_self_energy(const Float4 *xyzq,
                                                  const int ncoord,
                                                  const double kappa) {
   int nthread = 256;
@@ -2374,7 +2374,7 @@ void CudaPMERecip<AT, CT, CT2>::calc_self_energy(const float4 *xyzq,
 // Calculates self energy
 //
 template <typename AT, typename CT, typename CT2>
-void CudaPMERecip<AT, CT, CT2>::calc_self_energy_block(const float4 *xyzq,
+void CudaPMERecip<AT, CT, CT2>::calc_self_energy_block(const Float4 *xyzq,
                                                        const int ncoord,
                                                        const double kappa
                                                        // MSLDPME Addition ->
@@ -2409,7 +2409,7 @@ void CudaPMERecip<AT, CT, CT2>::gather_force(const int ncoord,
   dim3 nthread(32, 2, 1);
   dim3 nblock((ncoord - 1) / nthread.x + 1, 1, 1);
   size_t shmem_size = sizeof(gather_t<CT, 4>) * nthread.x +
-                      sizeof(float3) * nthread.x * nthread.y;
+                      sizeof(Float3) * nthread.x * nthread.y;
 
   CT recip_loc[9];
   recip_loc[0] = (CT)(recip[0] * (double)nfftx * ccelec);
@@ -2431,9 +2431,9 @@ void CudaPMERecip<AT, CT, CT2>::gather_force(const int ncoord,
       gather_force_4_ortho_kernel<CT><<<nblock, nthread, shmem_size, stream>>>(
           ncoord, nfftx, nffty, nfftz, nfftx, nffty, nfftz, recip_loc[0],
           recip_loc[4], recip_loc[8], bspline.gix, bspline.giy, bspline.giz,
-          bspline.charge, (float4 *)bspline.thetax, (float4 *)bspline.thetay,
-          (float4 *)bspline.thetaz, (float4 *)bspline.dthetax,
-          (float4 *)bspline.dthetay, (float4 *)bspline.dthetaz,
+          bspline.charge, (Float4 *)bspline.thetax, (Float4 *)bspline.thetay,
+          (Float4 *)bspline.thetaz, (Float4 *)bspline.dthetax,
+          (Float4 *)bspline.dthetay, (Float4 *)bspline.dthetaz,
 #ifdef USE_TEXTURE_OBJECTS
           gridTexObj,
 #endif
@@ -2470,14 +2470,14 @@ void CudaPMERecip<AT, CT, CT2>::gather_force(const int ncoord,
 //
 template <typename AT, typename CT, typename CT2>
 template <typename FT>
-void CudaPMERecip<AT, CT, CT2>::gather_force(const float4 *xyzq,
+void CudaPMERecip<AT, CT, CT2>::gather_force(const Float4 *xyzq,
                                              const int ncoord,
                                              const double *recip,
                                              const int stride, FT *force) {
   dim3 nthread(32, 2, 1);
   dim3 nblock((ncoord - 1) / nthread.x + 1, 1, 1);
   // size_t shmem_size = sizeof(gather_t<CT>)*nthread.x;// +
-  // sizeof(float3)*nthread.x*nthread.y;
+  // sizeof(Float3)*nthread.x*nthread.y;
 
   CT recip_loc[9];
   recip_loc[0] = (CT)(recip[0]);
@@ -2854,7 +2854,7 @@ void CudaPMERecip<AT, CT, CT2>::calc_prefac() {
 //
 template <typename AT, typename CT, typename CT2>
 template <typename FT>
-void CudaPMERecip<AT, CT, CT2>::gather_force_block(const float4 *xyzq,
+void CudaPMERecip<AT, CT, CT2>::gather_force_block(const Float4 *xyzq,
                                                    const int ncoord,
                                                    const double *recip,
                                                    const int stride, FT *force,
@@ -2864,7 +2864,7 @@ void CudaPMERecip<AT, CT, CT2>::gather_force_block(const float4 *xyzq,
   dim3 nthread(32, 2, 1);
   dim3 nblock((ncoord - 1) / nthread.x + 1, 1, 1);
   // size_t shmem_size = sizeof(gather_t<CT>)*nthread.x;// +
-  // sizeof(float3)*nthread.x*nthread.y;
+  // sizeof(Float3)*nthread.x*nthread.y;
 
   CT recip_loc[9];
   recip_loc[0] = (CT)(recip[0]);
@@ -2939,17 +2939,17 @@ void CudaPMERecip<AT, CT, CT2>::gather_force_block(const float4 *xyzq,
   cudaCheck(cudaGetLastError());
 }
 
-template void CudaPMERecip<int, float, float2>::gather_force_block<float>(
-    const float4 *xyzq, const int ncoord, const double *recip, const int stride,
+template void CudaPMERecip<int, float, Float2>::gather_force_block<float>(
+    const Float4 *xyzq, const int ncoord, const double *recip, const int stride,
     float *force, const float *bixlam, double *biflam, const int *blockIndexes);
 template void
-CudaPMERecip<int, float, float2>::gather_force_block<long long int>(
-    const float4 *xyzq, const int ncoord, const double *recip, const int stride,
+CudaPMERecip<int, float, Float2>::gather_force_block<long long int>(
+    const Float4 *xyzq, const int ncoord, const double *recip, const int stride,
     long long int *force, const float *bixlam, double *biflam,
     const int *blockIndexes);
-template void CudaPMERecip<int, float, float2>::gather_force_block<float3>(
-    const float4 *xyzq, const int ncoord, const double *recip, const int stride,
-    float3 *force, const float *bixlam, double *biflam,
+template void CudaPMERecip<int, float, Float2>::gather_force_block<Float3>(
+    const Float4 *xyzq, const int ncoord, const double *recip, const int stride,
+    Float3 *force, const float *bixlam, double *biflam,
     const int *blockIndexes);
 
 // end block gather force kernels
@@ -2957,16 +2957,16 @@ template void CudaPMERecip<int, float, float2>::gather_force_block<float3>(
 //
 // Explicit instances of CudaPMERecip
 //
-template class CudaPMERecip<long long int, float, float2>;
-template class CudaPMERecip<int, float, float2>;
-template void CudaPMERecip<int, float, float2>::gather_force<float>(
-    const float4 *xyzq, const int ncoord, const double *recip, const int stride,
+template class CudaPMERecip<long long int, float, Float2>;
+template class CudaPMERecip<int, float, Float2>;
+template void CudaPMERecip<int, float, Float2>::gather_force<float>(
+    const Float4 *xyzq, const int ncoord, const double *recip, const int stride,
     float *force);
-template void CudaPMERecip<int, float, float2>::gather_force<long long int>(
-    const float4 *xyzq, const int ncoord, const double *recip, const int stride,
+template void CudaPMERecip<int, float, Float2>::gather_force<long long int>(
+    const Float4 *xyzq, const int ncoord, const double *recip, const int stride,
     long long int *force);
-template void CudaPMERecip<int, float, float2>::gather_force<float3>(
-    const float4 *xyzq, const int ncoord, const double *recip, const int stride,
-    float3 *force);
+template void CudaPMERecip<int, float, Float2>::gather_force<Float3>(
+    const Float4 *xyzq, const int ncoord, const double *recip, const int stride,
+    Float3 *force);
 
 #endif // NOCUDAC

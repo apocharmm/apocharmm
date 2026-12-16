@@ -16,7 +16,7 @@ pressureGroupVirialSimpleKernel(const double *__restrict__ forcex,
                                 const double *__restrict__ relative_coordsx,
                                 const double *__restrict__ relative_coordsy,
                                 const double *__restrict__ relative_coordsz,
-                                int numAtoms, double3 *__restrict__ virial) {
+                                int numAtoms, Double3 *__restrict__ virial) {
   int tid = threadIdx.x + blockDim.x * blockIdx.x;
   if (tid == 0) {
     double virialxx = 0.0;
@@ -37,7 +37,7 @@ PressureGroupVirialGraph::PressureGroupVirialGraph(
     const double *__restrict__ fx, const double *__restrict__ fy,
     const double *__restrict__ fz, const double *__restrict__ x,
     const double *__restrict__ y, const double *__restrict__ z, int numAtoms,
-    double3 *__restrict__ virial)
+    Double3 *__restrict__ virial)
     : fx(fx), fy(fy), fz(fz), x(x), y(y), z(z), numAtoms(numAtoms),
       virial(virial) {
   initializeGraph();
