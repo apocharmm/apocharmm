@@ -77,11 +77,8 @@ public:
    *
    * @param[in] timeStep Finite positive time step in picoseconds.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::InvalidArgument` if `timeStep` is non-finite or not
-   * positive.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if stream or
-   * statistics allocation fails.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * `timeStep` is non-finite or not positive.
    * @throws std::bad_alloc If host or stream-owner allocation fails.
    */
   CudaLeapFrogIntegrator(const double timeStep);
@@ -149,6 +146,9 @@ protected:
    * @param[in] numAtoms Non-negative number of context atoms.
    */
   void resizeAtomArrays(const int numAtoms) override;
+
+  /** @brief Frees the displacement arrays and the base buffers. */
+  void releaseDevice(void) noexcept override;
 
   /** @brief Zeroes the velocities and displacements of fixed atoms. */
   void zeroFixedAtomMotion(void) override;

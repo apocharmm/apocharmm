@@ -59,6 +59,14 @@ enum class DistanceRestraintCondition : int {
  * originate from the same topology. Only the extracted integer indices are
  * stored.
  *
+ * Construction does no CUDA work. The first `initialize()`, `clear()`, or
+ * `calcForce()` that does work creates the private CUDA stream, the
+ * fixed-point force array, and the device mirrors on the GPU that is current
+ * then (the force manager's GPU when the restraint is subscribed) and records
+ * that GPU. A later call on another GPU throws, because a restraint serves one
+ * force manager. `releaseDevice()` frees the GPU state, which a manager that
+ * moves to another GPU calls.
+ *
  * Like CHARMM, the force uses raw primary-coordinate pair distances for
  * nonperiodic systems and orthorhombic P1 boxes. Stored box dimensions exist
  * for the `ForceManager` lifecycle and never cause minimum-image replacement of
@@ -108,11 +116,12 @@ public:
   /**
    * @brief Constructs a distance-restraint force from a PSF atom count.
    *
-   * Only the positive atom count is copied; PSF masses are not read. The PSF
+   * Only the positive atom count is copied. PSF masses are not read. The PSF
    * and its shared owner are borrowed only for this call and are not
    * retained. The object initially owns no restraint terms, and its global
    * scale starts at one, as in CHARMM. The atom count remains fixed for the
-   * lifetime of the object.
+   * lifetime of the object. The constructor does no CUDA work. The first use
+   * creates the stream and the force array (see the class description).
    *
    * @param[in] psf Non-null PSF with an initialized positive atom count, the
    * number of atoms represented by coordinate and force arrays.
@@ -120,14 +129,12 @@ public:
    * the PSF atom count is negative.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `psf` is null or its atom count is zero.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if CUDA
-   * allocation or stream creation fails.
    * @throws std::bad_alloc If host storage, shared ownership state, or an error
    * diagnostic cannot be allocated.
    * @throws std::length_error If requested storage or an error diagnostic
    * exceeds an implementation-defined limit.
    *
-   * @post `getForce()->size() == psf->getNumAtoms()`.
+   * @post `getForce()->size() == 0` until the first use.
    */
   explicit DistanceRestraintForce(const std::shared_ptr<const CharmmPSF> &psf);
 
@@ -239,7 +246,9 @@ public:
    * @brief Initializes the restraint through the `ForceManager` interface.
    *
    * The method checks the atom count, stores the box, and synchronizes dirty
-   * flattened parameter mirrors to device storage.
+   * flattened parameter mirrors to device storage. The first call, or the
+   * first `clear()` or `calcForce()` that does work, creates the GPU state. A
+   * call on another GPU than that state's throws (see the class description).
    *
    * @param[in] numAtoms Atom count supplied by the manager.
    * @param[in] boxDimensions Three box lengths in `[x, y, z]` order.
@@ -250,7 +259,8 @@ public:
    * @brief Enqueues clearing of accumulated force, energy, and virial output.
    *
    * This operation does not remove stored restraint terms and does not restore
-   * the global scale.
+   * the global scale. A first use creates the GPU state first. A call on
+   * another GPU than that state's throws (see the class description).
    */
   void clear(void);
 
@@ -258,10 +268,11 @@ public:
    * @brief Enqueues distance-restraint force and optional energy and virial
    * accumulation.
    *
-   * Dirty flattened parameter mirrors are synchronized before their device data
-   * are consumed. Exact zero-distance pairs terminate device evaluation before
-   * exponentiation or gradient formation. A zero global scale returns before
-   * geometry is read.
+   * A first use creates the GPU state first. A call on another GPU than that
+   * state's throws (see the class description). Dirty flattened parameter
+   * mirrors are synchronized before their device data are consumed. Exact
+   * zero-distance pairs terminate device evaluation before exponentiation or
+   * gradient formation. A zero global scale returns before geometry is read.
    *
    * @param[in] xyzq Borrowed CUDA-device coordinate-charge array.
    * @param[in] calcEnergy Whether to accumulate the restraint energy.
@@ -272,6 +283,8 @@ public:
 
   /**
    * @brief Returns shared access to the privately owned CUDA stream holder.
+   *
+   * The holder contains null until the first use (see the class description).
    */
   std::shared_ptr<cudaStream_t> getStream(void);
 
@@ -285,7 +298,26 @@ public:
    */
   std::shared_ptr<CudaEnergyVirial> getEnergyVirial(void);
 
+  /**
+   * @brief Frees the GPU state. The next use creates it again.
+   *
+   * The stream is destroyed, and the force array, the energy-virial
+   * buffers, and the device mirrors are freed. The host mirrors keep
+   * their values and are uploaded again at the next use, on the GPU
+   * current then. A force manager that moves to another GPU calls this
+   * for every subscribed force. Errors from CUDA are discarded.
+   */
+  void releaseDevice(void) noexcept;
+
 private:
+  /**
+   * @brief Creates the GPU state on the current GPU at the first use.
+   *
+   * Later calls check that the current GPU is the one the GPU state was created
+   * on.
+   */
+  void allocateDevice(void);
+
   /**
    * @brief Synchronizes dirty flattened host parameter mirrors to device
    * storage.
@@ -352,4 +384,7 @@ private:
 
   /** Shared host holder for the privately owned CUDA stream handle. */
   std::shared_ptr<cudaStream_t> m_Stream;
+
+  /** GPU the GPU state was created on, or -1 before the first use. */
+  int m_Device;
 };

@@ -71,8 +71,7 @@ class CudaABNRMinimizer(CudaMinimizer):
         """
         @brief Constructs a Python-owned ABNR minimizer.
 
-        @throws ApoCharmmError With native status `APO_STATUS_CUDA_ERROR` or
-        `APO_STATUS_RUNTIME_ERROR`.
+        @throws ApoCharmmError With native status `APO_STATUS_RUNTIME_ERROR`.
         @throws RuntimeError If a successful native call produces a `NULL`
         concrete or base-view handle.
         """

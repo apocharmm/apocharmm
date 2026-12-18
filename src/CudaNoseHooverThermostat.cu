@@ -20,19 +20,14 @@
 CudaNoseHooverThermostat::CudaNoseHooverThermostat(void)
     : m_Mass(), m_Position(), m_Velocity(), m_VelocityOld(), m_Force(),
       m_ForceOld(), m_Stream(nullptr) {
-  m_Mass.resize(1);
-  m_Position.resize(1);
-  m_Velocity.resize(1);
-  m_VelocityOld.resize(1);
-  m_Force.resize(1);
-  m_ForceOld.resize(1);
-
-  m_Mass.setToValue(100.0);
-  m_Position.setToValue(0.0);
-  m_Velocity.setToValue(0.0);
-  m_VelocityOld.setToValue(0.0);
-  m_Force.setToValue(0.0);
-  m_ForceOld.setToValue(0.0);
+  // Only the host copies are filled. allocateDevice() creates the device
+  // copies.
+  m_Mass.getHostArray().assign(1, 100.0);
+  m_Position.getHostArray().assign(1, 0.0);
+  m_Velocity.getHostArray().assign(1, 0.0);
+  m_VelocityOld.getHostArray().assign(1, 0.0);
+  m_Force.getHostArray().assign(1, 0.0);
+  m_ForceOld.getHostArray().assign(1, 0.0);
 }
 
 void CudaNoseHooverThermostat::setStream(std::shared_ptr<cudaStream_t> stream) {
@@ -49,7 +44,9 @@ void CudaNoseHooverThermostat::setMass(const double mass) {
                     "Thermostat mass must be non-negative; observed " +
                         std::to_string(mass));
 
-  m_Mass.setToValue(mass);
+  m_Mass[0] = mass;
+  if (*m_Stream != nullptr)
+    m_Mass.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -60,7 +57,9 @@ void CudaNoseHooverThermostat::setPosition(const double position) {
                     "Thermostat position must be finite; observed " +
                         std::to_string(position));
 
-  m_Position.setToValue(position);
+  m_Position[0] = position;
+  if (*m_Stream != nullptr)
+    m_Position.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -71,7 +70,9 @@ void CudaNoseHooverThermostat::setVelocity(const double velocity) {
                     "Thermostat velocity must be finite; observed " +
                         std::to_string(velocity));
 
-  m_Velocity.setToValue(velocity);
+  m_Velocity[0] = velocity;
+  if (*m_Stream != nullptr)
+    m_Velocity.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -82,7 +83,9 @@ void CudaNoseHooverThermostat::setVelocityOld(const double velocityOld) {
                     "Previous thermostat velocity must be finite; observed " +
                         std::to_string(velocityOld));
 
-  m_VelocityOld.setToValue(velocityOld);
+  m_VelocityOld[0] = velocityOld;
+  if (*m_Stream != nullptr)
+    m_VelocityOld.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -92,7 +95,9 @@ void CudaNoseHooverThermostat::setForce(const double force) {
                     "Thermostat force must be finite; observed " +
                         std::to_string(force));
 
-  m_Force.setToValue(force);
+  m_Force[0] = force;
+  if (*m_Stream != nullptr)
+    m_Force.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -103,17 +108,30 @@ void CudaNoseHooverThermostat::setForceOld(const double forceOld) {
                     "Previous thermostat force must be finite; observed " +
                         std::to_string(forceOld));
 
-  m_ForceOld.setToValue(forceOld);
+  m_ForceOld[0] = forceOld;
+  if (*m_Stream != nullptr)
+    m_ForceOld.transferToDeviceAsync(*m_Stream);
 
   return;
 }
 
 void CudaNoseHooverThermostat::reset(void) {
-  m_Position.setToValue(0.0);
-  m_Velocity.setToValue(0.0);
-  m_VelocityOld.setToValue(0.0);
-  m_Force.setToValue(0.0);
-  m_ForceOld.setToValue(0.0);
+  m_Position[0] = 0.0;
+  m_Velocity[0] = 0.0;
+  m_VelocityOld[0] = 0.0;
+  m_Force[0] = 0.0;
+  m_ForceOld[0] = 0.0;
+
+  // Without a stream, the integrator has not attached a context, and only the
+  // host copies exist.
+  if (*m_Stream != nullptr) {
+    m_Position.transferToDeviceAsync(*m_Stream);
+    m_Velocity.transferToDeviceAsync(*m_Stream);
+    m_VelocityOld.transferToDeviceAsync(*m_Stream);
+    m_Force.transferToDeviceAsync(*m_Stream);
+    m_ForceOld.transferToDeviceAsync(*m_Stream);
+  }
+
   return;
 }
 
@@ -144,6 +162,26 @@ const CudaContainer<double> &CudaNoseHooverThermostat::getForceOld(void) const {
 
 double CudaNoseHooverThermostat::estimateMass(const double totalMass) {
   return 0.2 * totalMass;
+}
+
+void CudaNoseHooverThermostat::allocateDevice(void) {
+  for (CudaContainer<double> *value : {&m_Mass, &m_Position, &m_Velocity,
+                                       &m_VelocityOld, &m_Force, &m_ForceOld}) {
+    value->resize(1);
+    value->transferToDeviceAsync(*m_Stream);
+  }
+
+  return;
+}
+
+void CudaNoseHooverThermostat::releaseDevice(void) noexcept {
+  m_Mass.releaseDevice();
+  m_Position.releaseDevice();
+  m_Velocity.releaseDevice();
+  m_VelocityOld.releaseDevice();
+  m_Force.releaseDevice();
+  m_ForceOld.releaseDevice();
+  return;
 }
 
 void CudaNoseHooverThermostat::saveOldState(void) {

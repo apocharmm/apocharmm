@@ -60,12 +60,7 @@ template <typename T> Force<T>::Force(const char *filename) : Force<T>() {
   copy_HtoD_sync<T>(z.data(), this->z(), nforce);
 }
 
-template <typename T> Force<T>::~Force(void) noexcept {
-  deallocate_noexcept<T>(&m_XYZ);
-  m_Size = 0;
-  m_Stride = 0;
-  m_Capacity = 0;
-}
+template <typename T> Force<T>::~Force(void) noexcept { this->release(); }
 
 template <typename T> void Force<T>::clear(cudaStream_t stream) {
   clear_gpu_array<T>(m_XYZ, 3 * m_Stride, stream);
@@ -344,6 +339,14 @@ template <typename T> void Force<T>::realloc(int size, float fac) {
   const int new_capacity = static_cast<int>(static_cast<double>(3 * m_Stride) *
                                             static_cast<double>(fac));
   reallocate<T>(&m_XYZ, &m_Capacity, new_capacity, fac);
+  return;
+}
+
+template <typename T> void Force<T>::release(void) noexcept {
+  deallocate_noexcept<T>(&m_XYZ);
+  m_Size = 0;
+  m_Stride = 0;
+  m_Capacity = 0;
   return;
 }
 

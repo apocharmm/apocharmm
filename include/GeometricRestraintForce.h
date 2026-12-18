@@ -100,12 +100,20 @@
  * choice of origin.
  *
  * Terms, selections, and reduction storage grow dynamically. Additions and
- * `reset()` update host state; dirty device mirrors synchronize before use.
- * `setMasses()` prepares coherent replacements before committing. Subscription
+ * `reset()` update host state. Dirty device mirrors synchronize before use.
+ * `setMasses()` validates the masses before committing them. Subscription
  * retains shared ownership without freezing terms or masses. These operations
  * remain available after initialization and subscription. `reset()` removes
- * terms while preserving masses, box lengths, and output; `clear()` clears
+ * terms while preserving masses, box lengths, and output. `clear()` clears
  * output while preserving the configured terms and masses.
+ *
+ * Construction does no CUDA work. The first `initialize()`, `clear()`, or
+ * `calcForce()` that does work creates the private CUDA stream, the
+ * fixed-point force array, and the device storage on the GPU that is current
+ * then (the force manager's GPU when the restraint is subscribed), clears the
+ * outputs, and records that GPU. A later call on another GPU throws, because
+ * a restraint serves one force manager. `releaseDevice()` frees the GPU
+ * state, which a manager that moves to another GPU calls.
  *
  * @tparam AT Device force-accumulator representation. Only `long long int`
  * is supported, using apoCHARMM's fixed-point scale of `2^40`.
@@ -224,10 +232,11 @@ public:
    * its shared owner are borrowed only for this call and are not retained.
    * Finite positive, zero, and negative individual masses are accepted.
    *
-   * Construction creates a private CUDA stream, a fixed-point force array, and
-   * a `CudaEnergyVirial` containing the named term `mmfp`. Force, energy, and
-   * virial outputs are cleared and the private stream is synchronized before
-   * return. Stored box dimensions are initially zero.
+   * Construction creates an empty stream holder, an empty fixed-point force
+   * array, and a `CudaEnergyVirial` containing the named term `mmfp`, and does
+   * no CUDA work. The first use creates the stream, the force array, and the
+   * device storage and clears the outputs (see the class description).
+   * Stored box dimensions are initially zero.
    *
    * @param[in] psf Non-null PSF with an initialized positive atom count and
    * exactly one finite mass, in atomic mass units, per atom. The atom count
@@ -239,16 +248,14 @@ public:
    * representation limit, or a mass is NaN or infinite.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if the PSF
    * mass-vector length differs from its atom count.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if allocation,
-   * transfer, stream creation, output clearing, or synchronization fails.
    * @throws std::bad_alloc If host storage, shared ownership state, or an error
    * diagnostic cannot be allocated.
    * @throws std::length_error If requested storage or an error diagnostic
    * exceeds an implementation-defined limit.
    *
-   * @post `getNumAtoms() == psf->getNumAtoms()` and
-   * `getForce()->size() == getNumAtoms()`.
-   * @post `getNumTerms() == 0`, and force, energy, and virial outputs are zero.
+   * @post `getNumAtoms() == psf->getNumAtoms()`, and `getForce()->size()` is
+   * zero until the first use.
+   * @post `getNumTerms() == 0`.
    * @see setMasses
    * @see initialize
    */
@@ -579,28 +586,24 @@ public:
    * individual masses, negative totals, and tiny nonzero totals are accepted
    * within that envelope. Atomwise terms ignore masses.
    *
-   * The private stream is synchronized before replacement. Independent host and
-   * device copies of masses and derived totals are prepared with synchronous
-   * transfers before a nonthrowing commit. Caller storage is not retained.
-   * Initialization or subscription does not restrict this operation, and
-   * `reset()` and `clear()` preserve the resulting masses.
+   * The masses and derived totals replace the host copies in a nonthrowing
+   * commit. The next initialization or evaluation uploads them. Caller storage
+   * is not retained. Initialization or subscription does not restrict this
+   * operation, and `reset()` and `clear()` preserve the resulting masses.
    *
    * @param[in] masses Exactly `getNumAtoms()` finite values in atom-index order
    * and atomic mass units, borrowed for the duration of the call.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * the length differs, any mass is nonfinite, or an installed RCM total or
    * mass fraction is invalid.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if stream
-   * synchronization, replacement allocation, transfer, or device
-   * synchronization fails.
    * @throws std::bad_alloc If replacement host or diagnostic storage cannot be
    * allocated.
    * @throws std::length_error If storage or a diagnostic exceeds an
    * implementation-defined limit.
    *
    * @post On success, all RCM terms use the copied masses on their next
-   * evaluation; installed terms and output owners are unchanged.
-   * @post Failure before commit preserves active host/device masses and totals.
+   * evaluation. Installed terms and output owners are unchanged.
+   * @post Failure before commit preserves the active masses and totals.
    * @warning Reacquire element pointers and iterators borrowed through
    * `getMasses()` after successful replacement.
    * @see getMasses
@@ -649,6 +652,7 @@ public:
    *
    * @return A copied shared owner of the stream holder. The underlying stream
    * is valid only while the restraint remains alive. No synchronization occurs.
+   * The holder contains null until the first use (see the class description).
    * @warning Do not replace the handle or destroy the stream through the
    * holder.
    * @see ForceManager::subscribe
@@ -739,17 +743,20 @@ public:
    * @brief Validates manager dimensions and prepares current device terms.
    *
    * This ForceManager hook checks the fixed atom count, stores the supplied
-   * box, and synchronizes term mirrors when they are dirty. Rebuilding waits
-   * for the private stream, enqueues its host-to-device copies on it, and waits
-   * for them before returning. No separate initialized flag is set and output
-   * owners are not replaced.
+   * box, and synchronizes term mirrors when they are dirty. The first call, or
+   * the first `clear()` or `calcForce()` that does work, creates the GPU state
+   * (see the class description). Rebuilding waits for the private stream,
+   * enqueues its host-to-device copies on it, and waits for them before
+   * returning. No separate initialized flag is set and output owners are not
+   * replaced.
    *
-   * @param[in] numAtoms Dimensionless manager atom count; it must equal
+   * @param[in] numAtoms Dimensionless manager atom count. It must equal
    * `getNumAtoms()`.
    * @param[in] boxDimensions Exactly three finite positive orthorhombic box
    * lengths in `[x, y, z]` order and angstrom units.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * the atom count differs or the box contract is violated.
+   * the atom count differs, the box contract is violated, or the GPU state is
+   * on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if device
    * allocation, transfer, or synchronization fails.
    * @throws std::bad_alloc If derived host storage or an error diagnostic
@@ -790,12 +797,15 @@ public:
    *
    * ForceManager uses this overload before calculation. Clears are enqueued on
    * the private stream without synchronizing before return. Terms, masses, and
-   * box values are preserved.
+   * box values are preserved. A first use creates the GPU state first (see the
+   * class description).
    *
    * @param[in] calcEnergy Whether to zero energy storage. A false value
    * preserves the previous energy, which may be stale for new coordinates.
    * @param[in] calcVirial Whether to zero virial storage. This force never
    * writes its virial, so the flag has no observable effect.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if an output
    * clear reports an immediate CUDA failure.
    *
@@ -810,8 +820,9 @@ public:
   /**
    * @brief Accumulates native gradients and optional energy.
    *
-   * Dirty term mirrors are rebuilt before evaluation. Term gradients are summed
-   * in CT at each atom in insertion order and added to the fixed-point output.
+   * A first use creates the GPU state first (see the class description). Dirty
+   * term mirrors are rebuilt before evaluation. Term gradients are summed in CT
+   * at each atom in insertion order and added to the fixed-point output.
    * Physical force is the negative of that stored gradient.
    *
    * Evaluation and output-range checks are staged on the private stream. The
@@ -821,7 +832,7 @@ public:
    *
    * @param[in] xyzq Borrowed CUDA-device pointer to at least `getNumAtoms()`
    * contiguous `Float4` records in `[x, y, z, charge]` order. Coordinates use
-   * angstroms; the charge component is ignored. With installed terms the
+   * angstroms. The charge component is ignored. With installed terms the
    * pointer must be non-null and remain valid until the private stream has
    * finished using it.
    * @param[in] calcEnergy Whether to add the evaluated energy to the device
@@ -830,7 +841,7 @@ public:
    * @param[in] calcVirial Accepted for the force-manager interface but ignored
    * because this restraint contributes no virial.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * terms exist and `xyzq` is null.
+   * terms exist and `xyzq` is null, or the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if a term is
    * unsupported, evaluated arithmetic is nonfinite, a summed gradient is
    * outside the fixed-point range, or accumulation would overflow.
@@ -874,7 +885,26 @@ public:
    */
   bool supportsPBC(const PBC pbc) const noexcept;
 
+  /**
+   * @brief Frees the GPU state. The next use creates it again.
+   *
+   * The stream is destroyed, and the force array, the energy-virial buffers,
+   * and the device mirrors are freed. The host mirrors keep their values and
+   * are uploaded again at the next use, on the GPU current then. A force
+   * manager that moves to another GPU calls this for every subscribed force.
+   * Errors from CUDA are discarded.
+   */
+  void releaseDevice(void) noexcept;
+
 private:
+  /**
+   * @brief Creates the GPU state on the current GPU at the first use.
+   *
+   * Later calls check that the current GPU is the one the GPU state was created
+   * on.
+   */
+  void allocateDevice(void);
+
   // JEG261007: Shared selection-count validation and flattening for all three
   // geometries
   std::vector<int> getSelectionIndices(const AtomSelection &selection) const;
@@ -949,4 +979,5 @@ private:
   std::shared_ptr<CudaEnergyVirial> m_EnergyVirial;
   std::shared_ptr<Force<AT>> m_Forces;
   std::shared_ptr<cudaStream_t> m_Stream;
+  int m_Device;
 };

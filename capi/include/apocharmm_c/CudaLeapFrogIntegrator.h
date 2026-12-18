@@ -48,7 +48,6 @@ typedef struct apo_cuda_leap_frog_integrator apo_cuda_leap_frog_integrator;
  * @retval APO_STATUS_OK A newly owned handle was written to `*out`.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` is `NULL`, or `time_step` is
  * non-finite or not positive.
- * @retval APO_STATUS_CUDA_ERROR CUDA stream or fixed-state allocation failed.
  * @retval APO_STATUS_RUNTIME_ERROR Host allocation or another unexpected C++
  * exception occurred.
  *

@@ -74,15 +74,13 @@ typedef struct apo_harmonic_restraint_force apo_harmonic_restraint_force;
  * stores `NULL` in `*out` before validating `psf` and stores a newly owned
  * handle on success.
  * @param[in] psf Borrowed live PSF handle with an initialized positive atom
- * count. The handle is borrowed only for this call; neither it nor its native
+ * count. The handle is borrowed only for this call. Neither it nor its native
  * PSF is retained.
  * @retval APO_STATUS_OK `*out` contains a newly owned handle that must be
  * released with @ref apo_harmonic_restraint_force_destroy.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` or `psf` is `NULL`, the PSF handle
  * contains no native object, or the atom count is zero.
  * @retval APO_STATUS_NOT_INITIALIZED The native PSF atom count is negative.
- * @retval APO_STATUS_CUDA_ERROR Native CUDA allocation, initialization,
- * transfer, synchronization, force allocation, or stream creation failed.
  * @retval APO_STATUS_RUNTIME_ERROR Handle allocation, shared ownership,
  * host-storage allocation, or another standard or nonstandard C++ operation
  * failed.

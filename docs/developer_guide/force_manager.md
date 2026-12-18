@@ -76,13 +76,18 @@ represent an aperiodic force calculation. `ForceManager` accepts only `P1` and
 `P21`, and initialization verifies that the stored value is one of those
 runnable modes.
 
-Initialization constructs bonded, reciprocal, and direct streams and backends,
+Initialization first frees everything an earlier initialization made, then
+builds everything on the calling thread's current GPU, which the manager
+records: it constructs bonded, reciprocal, and direct streams and backends,
 initializes already subscribed forces, allocates aggregate force and energy
 storage, performs a device-wide synchronization, and builds SHAKE records. The
-initialized flag becomes true only after every phase succeeds.
+initialized flag becomes true only after every phase succeeds. From then on,
+every public method that does CUDA work first makes the recorded GPU current
+(`makeDeviceCurrent()`).
 
 Use configuration setters before the first initialization. Replacing the PSF
-clears the initialized flag but does not deallocate existing CUDA resources.
+clears the initialized flag. The next initialization frees the existing CUDA
+resources first.
 Replacing the parameters or the PBC of an initialized manager keeps it
 initialized and marks the affected backends for rebuilding before the next
 force calculation, as do the kappa, cutoff, switching, FFT-grid, spline-order,
@@ -99,6 +104,12 @@ The manager stores its [CharmmContext](@ref CharmmContext) association as a
 `std::weak_ptr`. The manager therefore does not keep the context alive. Calling
 [ForceManager::getContext](@ref ForceManager::getContext) acquires a new shared
 owner only while the context still exists.
+
+A manager serves one context. When a context takes a manager initialized on
+another GPU, `adoptCurrentDevice()` frees the manager's GPU state and calls
+`releaseDevice()` of every subscribed force through its
+[ForceView](@ref ForceView), and the context initializes the manager again on
+its own GPU. The forces create their GPU state there at their next use.
 
 The manager owns its built-in CUDA backends, aggregate work containers, cached
 clear graph, and underlying CUDA streams. Stream getters return shared ownership
@@ -328,18 +339,19 @@ wrappers and subscribed force wrappers.
 
 ### State and lifecycle
 
-The base constructor establishes configuration defaults and allocates
-nine-element virial work containers. Collaborator setters establish input
-state. Initialization allocates backend resources and changes the initialized
-flag only at completion. Force calculation is split into clear, enqueue, and
-aggregate phases. Destruction explicitly destroys CUDA streams and graph
-objects through non-throwing cleanup before ordinary member destruction
+The base constructor establishes configuration defaults and does no CUDA work.
+Collaborator setters establish input state. Initialization allocates the
+nine-element virial work containers and the backend resources and changes the
+initialized flag only at completion. Force calculation is split into clear,
+enqueue, and aggregate phases. Destruction explicitly destroys CUDA streams and
+graph objects through non-throwing cleanup before ordinary member destruction
 releases remaining owners.
 
-Changing the PSF clears the initialized flag but does not call the cleanup
-routine. Reinitialization therefore requires architectural work before it can
-be considered a supported state transition. Changing the parameters or the PBC
-leaves the manager initialized and rebuilds the affected backends lazily.
+Changing the PSF clears the initialized flag. Initialization calls the cleanup
+routine first, so a manager can be initialized again. A context moves a manager
+to another GPU through `adoptCurrentDevice()`, which also releases the
+subscribed forces. Changing the parameters or the PBC leaves the manager
+initialized and rebuilds the affected backends lazily.
 
 ### Internal invariants
 
@@ -401,9 +413,10 @@ identity. The base `addForceManager()` and
 `computeAllChildrenPotentialEnergy()` deliberately reject use.
 
 A subscribed force need not derive from a common base class. It must satisfy
-the compile-time interface consumed by [ForceView](@ref ForceView) and supply
-matching stream, fixed-point force, and energy-virial shared owners. New force
-types must also provide a stable `contributesVirial` constant.
+the compile-time interface consumed by [ForceView](@ref ForceView), including
+`releaseDevice()`, which frees its GPU state when the manager moves to another
+GPU, and supply matching stream, fixed-point force, and energy-virial shared
+owners. New force types must also provide a stable `contributesVirial` constant.
 
 The Python extension protocol consists of
 `_subscribe_to_force_manager()` and `_unsubscribe_from_force_manager()`.

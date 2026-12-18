@@ -149,9 +149,8 @@ class DistanceRestraintForce(_ApoObject):
         reports success but produces a NULL handle.
         @throws ApoCharmmError With native status
         `APO_STATUS_INVALID_ARGUMENT` if the atom count is zero,
-        `APO_STATUS_NOT_INITIALIZED` if it is negative, `APO_STATUS_CUDA_ERROR`
-        if CUDA setup fails, or `APO_STATUS_RUNTIME_ERROR` if native allocation
-        fails.
+        `APO_STATUS_NOT_INITIALIZED` if it is negative, or
+        `APO_STATUS_RUNTIME_ERROR` if native allocation fails.
         @throws MemoryError If Python or `ctypes` bookkeeping cannot allocate
         storage.
 

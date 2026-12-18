@@ -63,11 +63,18 @@ forceManager->unsubscribe(restraint);
 
 Construction requires a non-null PSF with an initialized, strictly positive atom
 count and exactly one finite mass per atom. The constructor copies the count,
-which is fixed for the object's lifetime, and the masses; it retains no PSF.
+which is fixed for the object's lifetime, and the masses. It retains no PSF.
 Besides the defaults listed on the
 [HarmonicCenterOfMassRestraintForce](@ref harmonic_center_of_mass_restraint_force)
-page, construction allocates a private CUDA stream, a fixed-point force array,
-and an energy-virial object.
+page, construction creates an energy-virial object. It does no CUDA work.
+
+The first `initialize()` or `clear()`, or the first `calcForce()` that does
+work, creates the private CUDA stream, the fixed-point force array, and the
+device mirrors on the GPU that is current then, which is the force manager's GPU
+once the restraint is subscribed, and records that GPU. A later call on another
+GPU raises `ApoCharmmErrorCode::InvalidArgument`, because a restraint serves one
+force manager. `releaseDevice()` frees that GPU state again, and a force manager
+that moves to another GPU calls it for every subscribed force.
 
 Although force evaluation does not read the box, `ForceManager` supplies its
 atom count and box through `initialize()`, which validates and stores them. An
@@ -161,22 +168,23 @@ Verified argument failures raise
 `ApoCharmmErrorCode::InvalidArgument` for:
 
 - construction from a null PSF, a PSF with zero atoms, or a PSF with a NaN or
-  infinite mass;
-- selection or initialization atom-count mismatch;
-- an empty selection;
+  infinite mass
+- selection or initialization atom-count mismatch
+- an empty selection
 - a zero or non-finite selected total weight, or a non-finite weight fraction,
-  while mass weighting is active;
-- a non-finite force constant;
-- a reference-position vector whose length is not three;
-- a non-finite reference-position component;
-- a reference-mask vector whose length is not three;
-- a mask value other than zero or one;
-- a mask with no active component;
-- a non-finite reference distance;
-- a mass vector with the wrong length;
-- a non-finite mass;
-- a box vector whose length is not three;
-- a non-positive or non-finite box length.
+  while mass weighting is active
+- a non-finite force constant
+- a reference-position vector whose length is not three
+- a non-finite reference-position component
+- a reference-mask vector whose length is not three
+- a mask value other than zero or one
+- a mask with no active component
+- a non-finite reference distance
+- a mass vector with the wrong length
+- a non-finite mass
+- a box vector whose length is not three
+- a non-positive or non-finite box length
+- a use on another GPU than the one its GPU state was created on
 
 Construction from a PSF whose atom count is not initialized raises
 `ApoCharmmErrorCode::NotInitialized`, and construction from a PSF whose mass

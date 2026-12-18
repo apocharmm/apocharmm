@@ -41,26 +41,14 @@ CudaIntegrator::CudaIntegrator(void)
       m_TotalEnergyOld(0.0), m_HasTotalEnergyOld(false),
       m_CenterOfMassPartialSums(), m_CenterOfMass(), m_NeighborListCoords(),
       m_NeighborListUpdateFlag(), m_PressureCalculator() {
+  // The components share the stream holder. setCharmmContext() creates the
+  // stream in it and the device buffers, on the context's GPU.
   m_Stream = std::make_shared<cudaStream_t>();
-  cudaCheck(cudaStreamCreate(m_Stream.get()));
+  m_PressureCalculator.setStream(m_Stream);
 
-  try {
-    m_KineticEnergyEstimators.resize(4);
-    m_AverageTemperatureEstimators.resize(2);
-    m_HighFrequencyTerms.resize(7);
-    m_CenterOfMass.resize(4);
-    m_NeighborListUpdateFlag.resize(1);
-    m_KineticEnergyEstimators.setToValue(0.0);
-    m_AverageTemperatureEstimators.setToValue(0.0);
-    this->resetHighFrequencyTerms();
-
-    m_PressureCalculator.setStream(m_Stream);
-  } catch (...) {
-    destroy_cuda_stream_noexcept(m_Stream.get());
-    m_Stream.reset();
-
-    throw;
-  }
+  m_KineticEnergyEstimators.getHostArray().assign(4, 0.0);
+  m_AverageTemperatureEstimators.getHostArray().assign(2, 0.0);
+  this->resetHighFrequencyTerms();
 }
 
 CudaIntegrator::CudaIntegrator(const double timeStep) : CudaIntegrator() {
@@ -107,6 +95,11 @@ void CudaIntegrator::setCharmmContext(std::shared_ptr<CharmmContext> context) {
   m_Context = context;
 
   try {
+    // Every buffer of the integrator lives on the context's GPU.
+    this->makeDeviceCurrent();
+    cudaCheck(cudaStreamCreate(m_Stream.get()));
+    this->allocateDevice();
+
     this->resizeAtomArrays(numAtoms);
 
     m_UsingHolonomicConstraints = m_Context->usingHolonomicConstraints();
@@ -126,8 +119,10 @@ void CudaIntegrator::setCharmmContext(std::shared_ptr<CharmmContext> context) {
     m_CoordinatesVelocitiesRevision =
         context->getCoordinatesVelocitiesRevision();
   } catch (...) {
+    // A later attachment may use a context on another GPU.
     m_HolonomicConstraint.reset();
     m_UsingHolonomicConstraints = false;
+    this->releaseDevice();
     m_Context.reset();
     throw;
   }
@@ -219,8 +214,8 @@ void CudaIntegrator::useLegacyTemperature(const bool usingLegacyTemperature) {
 
 void CudaIntegrator::resetAverages(void) {
   this->requireCurrentState();
-  m_AverageTemperatureWindowSize = 0;
-  m_AverageTemperatureEstimators.setToValue(0.0);
+  this->makeDeviceCurrent();
+  this->resetTemperatureAverages();
   m_PressureCalculator.resetAverages();
   return;
 }
@@ -305,32 +300,32 @@ int CudaIntegrator::getAveragePressureWindowSize(void) const {
 const CudaContainer<double> &
 CudaIntegrator::getKineticEnergyEstimators(void) const {
   this->requireCurrentState();
-  m_KineticEnergyEstimators.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_KineticEnergyEstimators);
   return m_KineticEnergyEstimators;
 }
 
 const CudaContainer<double> &
 CudaIntegrator::getAverageTemperatureEstimators(void) const {
   this->requireCurrentState();
-  m_AverageTemperatureEstimators.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_AverageTemperatureEstimators);
   return m_AverageTemperatureEstimators;
 }
 
 double CudaIntegrator::getHighFrequencyCorrectedKineticEnergy(void) const {
   this->requireCurrentState();
-  m_HighFrequencyTerms.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_HighFrequencyTerms);
   return m_HighFrequencyTerms[0];
 }
 
 double CudaIntegrator::getHighFrequencyCorrection(void) const {
   this->requireCurrentState();
-  m_HighFrequencyTerms.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_HighFrequencyTerms);
   return m_HighFrequencyTerms[1];
 }
 
 double CudaIntegrator::getHighFrequencyCorrectedTotalEnergy(void) const {
   this->requireCurrentState();
-  m_HighFrequencyTerms.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_HighFrequencyTerms);
   return m_HighFrequencyTerms[2];
 }
 
@@ -339,7 +334,7 @@ const CudaContainer<double> &CudaIntegrator::getInternalVirial(void) const {
   this->requirePressure();
   const CudaContainer<double> &internalVirial =
       m_PressureCalculator.getInternalVirial();
-  internalVirial.transferToHost(*m_Stream);
+  this->downloadIfAttached(internalVirial);
   return internalVirial;
 }
 
@@ -349,7 +344,7 @@ CudaIntegrator::getInstantaneousPressureTensor(void) const {
   this->requirePressure();
   const CudaContainer<double> &pressureTensor =
       m_PressureCalculator.getPressureTensor();
-  pressureTensor.transferToHost(*m_Stream);
+  this->downloadIfAttached(pressureTensor);
   return pressureTensor;
 }
 
@@ -359,7 +354,7 @@ CudaIntegrator::getInstantaneousPressureScalar(void) const {
   this->requirePressure();
   const CudaContainer<double> &pressureScalar =
       m_PressureCalculator.getPressureScalar();
-  pressureScalar.transferToHost(*m_Stream);
+  this->downloadIfAttached(pressureScalar);
   return pressureScalar;
 }
 
@@ -369,7 +364,7 @@ CudaIntegrator::getAveragePressureTensor(void) const {
   this->requireAveragePressure();
   const CudaContainer<double> &averagePressureTensor =
       m_PressureCalculator.getAveragePressureTensor();
-  averagePressureTensor.transferToHost(*m_Stream);
+  this->downloadIfAttached(averagePressureTensor);
   return averagePressureTensor;
 }
 
@@ -379,7 +374,7 @@ CudaIntegrator::getAveragePressureScalar(void) const {
   this->requireAveragePressure();
   const CudaContainer<double> &averagePressureScalar =
       m_PressureCalculator.getAveragePressureScalar();
-  averagePressureScalar.transferToHost(*m_Stream);
+  this->downloadIfAttached(averagePressureScalar);
   return averagePressureScalar;
 }
 
@@ -420,6 +415,8 @@ void CudaIntegrator::initialize(void) {
   APOCHARMM_REQUIRE(m_Context != nullptr, ApoCharmmErrorCode::NotInitialized,
                     "CharmmContext must be set before initialization");
 
+  this->makeDeviceCurrent();
+
   this->resizeAtomArrays(m_Context->getNumAtoms());
   this->synchronizeFixedAtoms();
   this->updateDegreesOfFreedom();
@@ -440,6 +437,7 @@ void CudaIntegrator::initializeFromRestartFile(
       m_Context != nullptr, ApoCharmmErrorCode::NotInitialized,
       "CharmmContext must be set before initializing from a restart file");
 
+  this->makeDeviceCurrent();
   this->requireCurrentState();
   this->updateDegreesOfFreedom();
   this->initializeFromRestartFileImpl(rstFilePath);
@@ -468,6 +466,7 @@ void CudaIntegrator::propagate(const int numSteps) {
                         std::to_string(numSteps));
 
   this->requirePropagationReady();
+  this->makeDeviceCurrent();
 
   // The particle-mesh Ewald forces do not sum exactly to zero, so the net
   // momentum drifts unless it is removed or Langevin friction damps it.
@@ -519,8 +518,7 @@ void CudaIntegrator::propagate(const int numSteps) {
     this->subtractCenterOfMassMotion(m_Context->getVelocitiesInverseMasses());
     this->resetHighFrequencyTerms();
     m_PressureCalculator.clearPressure();
-    m_AverageTemperatureWindowSize = 0;
-    m_AverageTemperatureEstimators.setToValue(0.0);
+    this->resetTemperatureAverages();
     this->computeStartUpState();
     m_CoordinatesVelocitiesRevision =
         m_Context->getCoordinatesVelocitiesRevision();
@@ -676,6 +674,38 @@ void CudaIntegrator::propagateOneStepImpl(void) {
 }
 
 void CudaIntegrator::requireCurrentState(void) const { return; }
+
+void CudaIntegrator::allocateDevice(void) {
+  for (CudaContainer<double> *values :
+       {&m_KineticEnergyEstimators, &m_AverageTemperatureEstimators,
+        &m_HighFrequencyTerms}) {
+    values->resize(values->size());
+    values->transferToDeviceAsync(*m_Stream);
+  }
+
+  // Kernels write these before they read them.
+  m_CenterOfMass.resize(4);
+  m_NeighborListUpdateFlag.resize(1);
+
+  m_PressureCalculator.allocateDevice();
+
+  return;
+}
+
+void CudaIntegrator::releaseDevice(void) noexcept {
+  m_CoordsRef.releaseDevice();
+  m_KineticEnergyEstimators.releaseDevice();
+  m_KineticEnergyPartialSums.releaseDevice();
+  m_AverageTemperatureEstimators.releaseDevice();
+  m_HighFrequencyTerms.releaseDevice();
+  m_CenterOfMassPartialSums.releaseDevice();
+  m_CenterOfMass.releaseDevice();
+  m_NeighborListCoords.releaseDevice();
+  m_NeighborListUpdateFlag.releaseDevice();
+  m_PressureCalculator.releaseDevice();
+  destroy_cuda_stream_noexcept(m_Stream.get());
+  return;
+}
 
 void CudaIntegrator::resizeAtomArrays(const int numAtoms) {
   constexpr int numThreads = 256;
@@ -884,8 +914,7 @@ void CudaIntegrator::removeCenterOfMassMotionIfDue(
   this->removeCenterOfMassMotion();
 
   // The temperature averages start again after each center-of-mass step.
-  m_AverageTemperatureWindowSize = 0;
-  m_AverageTemperatureEstimators.setToValue(0.0);
+  this->resetTemperatureAverages();
 
   return;
 }
@@ -1176,6 +1205,8 @@ double CudaIntegrator::computeTotalMass(void) const {
       m_Context != nullptr, ApoCharmmErrorCode::NotInitialized,
       "CharmmContext must be set before computing the total mass");
 
+  this->makeDeviceCurrent();
+
   const CudaContainer<Double4> &velMass =
       m_Context->getVelocitiesInverseMasses();
   velMass.transferToHost(*m_Stream);
@@ -1300,10 +1331,33 @@ bool CudaIntegrator::hasAtomLeftNeighborListBuffer(void) {
   return (m_NeighborListUpdateFlag[0] != 0);
 }
 
+void CudaIntegrator::makeDeviceCurrent(void) const {
+  if (m_Context != nullptr)
+    m_Context->makeDeviceCurrent();
+  return;
+}
+
 void CudaIntegrator::resetHighFrequencyTerms(void) {
-  m_HighFrequencyTerms.setToValue(0.0);
+  m_HighFrequencyTerms.getHostArray().assign(7, 0.0);
+
+  // Before attachment only the host values exist.
+  if (m_Context != nullptr)
+    m_HighFrequencyTerms.transferToDeviceAsync(*m_Stream);
+
   m_HasKineticEnergyHistory = false;
   m_HasPotentialEnergyOld = false;
   m_HasTotalEnergyOld = false;
+
+  return;
+}
+
+void CudaIntegrator::resetTemperatureAverages(void) {
+  m_AverageTemperatureWindowSize = 0;
+  m_AverageTemperatureEstimators.getHostArray().assign(2, 0.0);
+
+  // Before attachment only the host values exist.
+  if (m_Context != nullptr)
+    m_AverageTemperatureEstimators.transferToDeviceAsync(*m_Stream);
+
   return;
 }

@@ -24,21 +24,15 @@ CudaPressureCalculator::CudaPressureCalculator(void)
       m_AveragePressureTensor(), m_AveragePressureScalar(),
       m_PressureReductionPartialSums(), m_NumAtoms(0), m_HasPressure(false),
       m_AverageWindowSize(0), m_Stream(nullptr) {
-  m_HolonomicConstraintVirial.resize(9);
-  m_KineticPressureTensor.resize(9);
-  m_InternalVirial.resize(9);
-  m_PressureTensor.resize(9);
-  m_PressureScalar.resize(1);
-  m_AveragePressureTensor.resize(9);
-  m_AveragePressureScalar.resize(1);
-
-  m_HolonomicConstraintVirial.setToValue(0.0);
-  m_KineticPressureTensor.setToValue(0.0);
-  m_InternalVirial.setToValue(0.0);
-  m_PressureTensor.setToValue(0.0);
-  m_PressureScalar.setToValue(0.0);
-  m_AveragePressureTensor.setToValue(0.0);
-  m_AveragePressureScalar.setToValue(0.0);
+  // Only the host copies are filled. allocateDevice() creates the device
+  // copies.
+  m_HolonomicConstraintVirial.getHostArray().assign(9, 0.0);
+  m_KineticPressureTensor.getHostArray().assign(9, 0.0);
+  m_InternalVirial.getHostArray().assign(9, 0.0);
+  m_PressureTensor.getHostArray().assign(9, 0.0);
+  m_PressureScalar.getHostArray().assign(1, 0.0);
+  m_AveragePressureTensor.getHostArray().assign(9, 0.0);
+  m_AveragePressureScalar.getHostArray().assign(1, 0.0);
 }
 
 void CudaPressureCalculator::setStream(std::shared_ptr<cudaStream_t> stream) {
@@ -67,8 +61,16 @@ void CudaPressureCalculator::clearPressure(void) {
 
 void CudaPressureCalculator::resetAverages(void) {
   m_AverageWindowSize = 0;
-  m_AveragePressureTensor.setToValue(0.0);
-  m_AveragePressureScalar.setToValue(0.0);
+  m_AveragePressureTensor.getHostArray().assign(9, 0.0);
+  m_AveragePressureScalar.getHostArray().assign(1, 0.0);
+
+  // Without a stream, the integrator has not attached a context, and only the
+  // host copies exist.
+  if (*m_Stream != nullptr) {
+    m_AveragePressureTensor.transferToDeviceAsync(*m_Stream);
+    m_AveragePressureScalar.transferToDeviceAsync(*m_Stream);
+  }
+
   return;
 }
 
@@ -111,6 +113,30 @@ CudaPressureCalculator::getAveragePressureTensor(void) const {
 const CudaContainer<double> &
 CudaPressureCalculator::getAveragePressureScalar(void) const {
   return m_AveragePressureScalar;
+}
+
+void CudaPressureCalculator::allocateDevice(void) {
+  for (CudaContainer<double> *values :
+       {&m_HolonomicConstraintVirial, &m_KineticPressureTensor,
+        &m_InternalVirial, &m_PressureTensor, &m_PressureScalar,
+        &m_AveragePressureTensor, &m_AveragePressureScalar}) {
+    values->resize(values->size());
+    values->transferToDeviceAsync(*m_Stream);
+  }
+
+  return;
+}
+
+void CudaPressureCalculator::releaseDevice(void) noexcept {
+  m_HolonomicConstraintVirial.releaseDevice();
+  m_KineticPressureTensor.releaseDevice();
+  m_InternalVirial.releaseDevice();
+  m_PressureTensor.releaseDevice();
+  m_PressureScalar.releaseDevice();
+  m_AveragePressureTensor.releaseDevice();
+  m_AveragePressureScalar.releaseDevice();
+  m_PressureReductionPartialSums.releaseDevice();
+  return;
 }
 
 template <int blockSize>

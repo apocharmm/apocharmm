@@ -6,6 +6,7 @@ add_library(apoCHARMMlib
   ${apoCHARMM_SOURCE_DIR}/src/ApoCharmmError.cpp
   ${apoCHARMM_SOURCE_DIR}/src/str_utils.cpp
   ${apoCHARMM_SOURCE_DIR}/src/cuda_utils.cu
+  ${apoCHARMM_SOURCE_DIR}/src/DeviceRegistry.cu
   ${apoCHARMM_SOURCE_DIR}/src/reduce.cu
 
   # Containers

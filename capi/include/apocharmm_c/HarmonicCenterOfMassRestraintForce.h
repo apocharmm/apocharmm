@@ -79,7 +79,7 @@ typedef struct apo_harmonic_center_of_mass_restraint_force
  * handle on success.
  * @param[in] psf Borrowed live PSF handle with an initialized positive atom
  * count and exactly one finite mass per atom. The handle is borrowed only for
- * this call; neither it nor its native PSF is retained.
+ * this call. Neither it nor its native PSF is retained.
  * @retval APO_STATUS_OK `*out` contains a newly owned handle that must be
  * released with
  * @ref apo_harmonic_center_of_mass_restraint_force_destroy.
@@ -87,8 +87,6 @@ typedef struct apo_harmonic_center_of_mass_restraint_force
  * contains no native object, the atom count is zero, or a mass is NaN or
  * infinite.
  * @retval APO_STATUS_NOT_INITIALIZED The native PSF atom count is negative.
- * @retval APO_STATUS_CUDA_ERROR Native CUDA allocation, transfer,
- * synchronization, force allocation, or stream creation failed.
  * @retval APO_STATUS_RUNTIME_ERROR The PSF mass count differs from its atom
  * count, or handle allocation, host allocation, diagnostic construction, or
  * another standard or nonstandard C++ operation failed.

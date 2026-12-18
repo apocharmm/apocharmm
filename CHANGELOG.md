@@ -22,6 +22,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   (#10)
 - A Formatting check in the CI workflow, which fails when clang-format 21.1.8
   or Black 26.3.1 would change a C, C++, CUDA, or Python file. (#10)
+- `APOCHARMM_WARN`, which prints a warning banner and lets the run continue.
+  (#PR)
 
 ### Changed
 
@@ -54,6 +56,12 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   deprecation warnings. (#10)
 - Every C, C++, CUDA, and Python file is formatted with clang-format 21.1.8
   and Black 26.3.1, except the vendored `test/unittests/catch.hpp`. (#10)
+- The launch helpers read each GPU's properties from a table of every visible
+  GPU, and `start_gpu()` and its unused helpers are gone. (#PR)
+- `CharmmPSF` holds no GPU memory, and each `CharmmContext` keeps its own GPU
+  copy of the groups. (#PR)
+- Every new `CharmmContext` takes the GPU with the fewest live contexts and
+  prints a report of it, and the objects attached to it run on that GPU. (#PR)
 
 ### Fixed
 

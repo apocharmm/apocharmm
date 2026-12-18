@@ -13,6 +13,7 @@
 #include "ApoCharmmError.h"
 #include "Constants.h"
 #include "Crystal.h"
+#include "DeviceRegistry.h"
 #include "EnergyTable.h"
 #include "PBC.h"
 #include "TimerProfile.h"
@@ -86,8 +87,9 @@ static std::string describeCrystalType(const CRYSTAL crystalType) {
 }
 
 CharmmContext::CharmmContext(void)
-    : m_RandomSeed(0), m_RandomGenerator(0), m_Psf(nullptr), m_Groups(),
-      m_Prm(nullptr), m_BoxDimensions({-9999.9999, -9999.9999, -9999.9999}),
+    : m_Device(-1), m_RandomSeed(0), m_RandomGenerator(0), m_Psf(nullptr),
+      m_Groups(), m_Prm(nullptr),
+      m_BoxDimensions({-9999.9999, -9999.9999, -9999.9999}),
       m_HasBoxDimensions(false), m_CrystalType(CRYSTAL::UNSET),
       m_ForceManager(nullptr), m_NumAtoms(-1), m_NumDegreesOfFreedom(-1),
       m_Pbc(PBC::P1), m_HasPbc(false), m_CoordinatesChargesSP(),
@@ -96,7 +98,11 @@ CharmmContext::CharmmContext(void)
       m_PreviousPrintedPotentialEnergy(0.0),
       m_HasPreviousPrintedPotentialEnergy(false),
       m_UsingHolonomicConstraints(true), m_FixedAtomFlags(), m_NumFixedAtoms(0),
-      m_FixedAtomsRevision(0), m_CoordinatesVelocitiesRevision(0) {}
+      m_FixedAtomsRevision(0), m_CoordinatesVelocitiesRevision(0) {
+  const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+
+  this->acquireDevice();
+}
 
 CharmmContext::CharmmContext(std::shared_ptr<CharmmPSF> psf,
                              std::shared_ptr<CharmmParameters> prm)
@@ -132,8 +138,11 @@ CharmmContext::CharmmContext(std::shared_ptr<ForceManager> fm)
   this->setRandomSeed(rd());
 }
 
-CharmmContext::CharmmContext(const CharmmContext &other)
-    : std::enable_shared_from_this<CharmmContext>(other) {
+CharmmContext::~CharmmContext(void) noexcept {
+  DeviceRegistry::getInstance().releaseDevice(m_Device);
+}
+
+CharmmContext::CharmmContext(const CharmmContext &other) : CharmmContext() {
   m_Psf = other.m_Psf;
   m_Groups = other.m_Groups;
   m_Prm = other.m_Prm;
@@ -163,6 +172,7 @@ CharmmContext::CharmmContext(const CharmmContext &other)
 
 void CharmmContext::setPrm(std::shared_ptr<CharmmParameters> prm) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(prm != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmParameters must not be null");
@@ -179,6 +189,7 @@ void CharmmContext::setPrm(std::shared_ptr<CharmmParameters> prm) {
 
 void CharmmContext::setPsf(std::shared_ptr<CharmmPSF> psf) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(psf != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmPSF must not be null");
@@ -208,9 +219,16 @@ void CharmmContext::setPsf(std::shared_ptr<CharmmPSF> psf) {
 
 void CharmmContext::setForceManager(std::shared_ptr<ForceManager> fm) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(fm != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "ForceManager must not be null");
+
+  const std::shared_ptr<CharmmContext> owner = fm->getContext();
+  APOCHARMM_REQUIRE(owner == nullptr || owner.get() == this,
+                    ApoCharmmErrorCode::InvalidArgument,
+                    "ForceManager is attached to another CharmmContext; a "
+                    "ForceManager serves one context");
 
   if (m_HasBoxDimensions) {
     APOCHARMM_REQUIRE(
@@ -242,6 +260,14 @@ void CharmmContext::setForceManager(std::shared_ptr<ForceManager> fm) {
   if (m_HasPbc)
     fm->setPeriodicBoundaryCondition(m_Pbc);
 
+  // A manager initialized on another GPU starts over on this context's GPU.
+  fm->adoptCurrentDevice();
+
+  // The manager this one replaces no longer serves this context.
+  if (m_ForceManager != nullptr && m_ForceManager != fm &&
+      m_ForceManager->getContext().get() == this)
+    m_ForceManager->setContext(nullptr);
+
   m_ForceManager = fm;
 
   this->syncForceManagerFromState();
@@ -252,6 +278,8 @@ void CharmmContext::setForceManager(std::shared_ptr<ForceManager> fm) {
 }
 
 void CharmmContext::setNumAtoms(const int numAtoms) {
+  this->makeDeviceCurrent();
+
   APOCHARMM_REQUIRE(numAtoms > 0, ApoCharmmErrorCode::InvalidArgument,
                     "Atom count must be positive; observed " +
                         std::to_string(numAtoms));
@@ -296,6 +324,7 @@ void CharmmContext::setNumAtoms(const int numAtoms) {
 void CharmmContext::setCoordinatesCharges(
     const std::vector<Double4> &coordinatesCharges) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(
       m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
@@ -392,6 +421,7 @@ void CharmmContext::setCoordinatesCharges(
 
 void CharmmContext::setCoordinates(const std::vector<Double3> &coordinates) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
                     "Atom count must be set before assigning coordinates");
@@ -485,6 +515,7 @@ void CharmmContext::setCoordinates(const std::shared_ptr<Coordinates> crd) {
 
 void CharmmContext::setCharges(const std::vector<double> &charges) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
                     "Atom count must be set before assigning charges");
@@ -515,6 +546,7 @@ void CharmmContext::setCharges(const std::vector<double> &charges) {
 void CharmmContext::setVelocitiesInverseMasses(
     const std::vector<Double4> &velocitiesInverseMasses) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(
       m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
@@ -584,6 +616,7 @@ void CharmmContext::setVelocitiesInverseMasses(
 
 void CharmmContext::setVelocities(const std::vector<Double3> &velocities) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
                     "Atom count must be set before assigning velocities");
@@ -651,6 +684,7 @@ void CharmmContext::setVelocities(const std::vector<double> &velocities) {
 void CharmmContext::setVelocitiesFromCHARMMVelocityFile(
     const std::string &fileName) {
   const TimerProfile::Scope scope(TimerProfile::Row::InputFiles);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
                     "Atom count must be set before loading velocities from a "
@@ -734,6 +768,7 @@ void CharmmContext::markCoordinatesVelocitiesChanged(void) {
 
 void CharmmContext::setMasses(const std::vector<double> &masses) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
                     "Atom count must be set before assigning masses");
@@ -759,6 +794,7 @@ void CharmmContext::setMasses(const std::vector<double> &masses) {
 
 void CharmmContext::setPeriodicBoundaryCondition(const PBC pbc) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(
       (pbc == PBC::P1) || (pbc == PBC::P21),
@@ -816,6 +852,8 @@ void CharmmContext::setCrystalType(const CRYSTAL crystalType) {
 }
 
 void CharmmContext::setBoxDimensions(const std::vector<double> &boxDimensions) {
+  this->makeDeviceCurrent();
+
   APOCHARMM_REQUIRE(hasValidBoxDimensions(boxDimensions),
                     ApoCharmmErrorCode::InvalidArgument,
                     "Box dimensions must contain exactly 3 finite positive "
@@ -894,6 +932,7 @@ void CharmmContext::useHolonomicConstraints(
 
 void CharmmContext::setFixedAtoms(const AtomSelection &selection) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
                     "Atom count must be set before fixing atoms");
@@ -1160,6 +1199,7 @@ CudaContainer<Float4> &CharmmContext::getShakeParams(void) {
 
 void CharmmContext::assignVelocitiesAtTemperature(const double temperature) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+  this->makeDeviceCurrent();
 
   APOCHARMM_REQUIRE(
       m_NumAtoms > 0, ApoCharmmErrorCode::NotInitialized,
@@ -1319,6 +1359,8 @@ __global__ static void ImageCenteringKernel(
 }
 
 void CharmmContext::imageCentering(void) {
+  this->makeDeviceCurrent();
+
   this->requireInitializedForceManager();
   this->requirePsf();
   APOCHARMM_REQUIRE(
@@ -1361,6 +1403,8 @@ void CharmmContext::resetNeighborList(void) {
 
 void CharmmContext::calculatePotentialEnergy(const bool reset,
                                              const bool print) {
+  this->makeDeviceCurrent();
+
   this->requireInitializedForceManager();
 
   APOCHARMM_REQUIRE(
@@ -1380,6 +1424,8 @@ void CharmmContext::calculatePotentialEnergy(const bool reset,
 
 void CharmmContext::calculateForces(const bool reset, const bool calcEnergy,
                                     const bool calcVirial) {
+  this->makeDeviceCurrent();
+
   this->requireInitializedForceManager();
 
   m_ForceManager->calcForce(m_CoordinatesChargesSP.getDeviceArray().data(),
@@ -1391,6 +1437,8 @@ void CharmmContext::calculateForces(const bool reset, const bool calcEnergy,
 
 void CharmmContext::writeCoordinates(
     const std::filesystem::path &filePath) const {
+  this->makeDeviceCurrent();
+
   APOCHARMM_REQUIRE(!filePath.empty(), ApoCharmmErrorCode::InvalidArgument,
                     "Coordinate file path must not be empty");
 
@@ -1479,6 +1527,56 @@ void CharmmContext::requireCrystalBox(void) const {
       "Box dimensions " + describeBoxDimensions(m_BoxDimensions) +
           " are incompatible with the " + describeCrystalType(m_CrystalType) +
           " crystal type");
+
+  return;
+}
+
+void CharmmContext::makeDeviceCurrent(void) const {
+  cudaCheck(cudaSetDevice(m_Device));
+  return;
+}
+
+void CharmmContext::acquireDevice(void) {
+  DeviceRegistry &registry = DeviceRegistry::getInstance();
+
+  int currentDevice = 0;
+  cudaCheck(cudaGetDevice(&currentDevice));
+  m_Device = registry.acquireDevice(currentDevice);
+
+  try {
+    // Threads that drive several GPUs wait by sleeping instead of spinning, so
+    // they leave the CPU to each other. One GPU keeps CUDA's default.
+    if (registry.getNumDevicesInUse() >= 2) {
+      for (int device = 0; device < registry.getNumDevices(); device++) {
+        if (registry.getNumContexts(device) == 0)
+          continue;
+        cudaCheck(cudaSetDevice(device));
+        cudaCheck(cudaSetDeviceFlags(cudaDeviceScheduleBlockingSync));
+      }
+    }
+
+    this->makeDeviceCurrent();
+
+    // The PCI bus id names the physical GPU, as nvidia-smi does, even when
+    // CUDA_VISIBLE_DEVICES renumbers the devices.
+    const cudaDeviceProp &properties = registry.getProperties(m_Device);
+    char pciBusId[16];
+    cudaCheck(cudaDeviceGetPCIBusId(pciBusId, sizeof(pciBusId), m_Device));
+
+    std::ostringstream report;
+    report << " GPU> CharmmContext uses CUDA device " << m_Device << " of "
+           << registry.getNumDevices() << ": " << properties.name << '\n'
+           << " GPU> PCI " << pciBusId << ", compute capability "
+           << properties.major << '.' << properties.minor << ", "
+           << properties.totalGlobalMem / (1024 * 1024)
+           << " MiB, contexts on it: " << registry.getNumContexts(m_Device)
+           << '\n';
+    std::cout << report.str() << std::flush;
+  } catch (...) {
+    registry.releaseDevice(m_Device);
+    m_Device = -1;
+    throw;
+  }
 
   return;
 }

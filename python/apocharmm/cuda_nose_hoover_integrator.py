@@ -101,8 +101,8 @@ class CudaNoseHooverIntegrator(CudaLeapFrogIntegrator):
         a finite positive time step in picoseconds.
         @throws TypeError If conversion to a C `double` fails.
         @throws ApoCharmmError With native status
-        `APO_STATUS_INVALID_ARGUMENT`, `APO_STATUS_CUDA_ERROR`, or
-        `APO_STATUS_RUNTIME_ERROR` if construction fails.
+        `APO_STATUS_INVALID_ARGUMENT` or `APO_STATUS_RUNTIME_ERROR` if
+        construction fails.
         @throws RuntimeError If native construction or base-view conversion
         reports success but produces a `NULL` handle.
         @post The wrapper owns the concrete handle and stores a borrowed base

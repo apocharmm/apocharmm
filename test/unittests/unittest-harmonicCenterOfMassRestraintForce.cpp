@@ -132,9 +132,15 @@ TEST_CASE("HarmonicCenterOfMassRestraintForceConstructorAndMetadata") {
   CHECK(std::string(decltype(restraint)::energyTerm) == "hmcm");
   CHECK(restraint.getStream() != nullptr);
   CHECK(restraint.getForce() != nullptr);
+  CHECK(restraint.getEnergyVirial() != nullptr);
+
+  // The first use creates the stream and the force array.
+  CHECK(*restraint.getStream() == nullptr);
+  CHECK(restraint.getForce()->size() == 0);
+  restraint.clear();
+  CHECK(*restraint.getStream() != nullptr);
   CHECK(restraint.getForce()->size() == NUM_ATOMS);
   CHECK(restraint.getForce()->stride() >= NUM_ATOMS);
-  CHECK(restraint.getEnergyVirial() != nullptr);
 }
 
 TEST_CASE("HarmonicCenterOfMassRestraintForceValidatesInput") {

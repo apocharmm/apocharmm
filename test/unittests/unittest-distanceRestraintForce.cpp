@@ -477,14 +477,19 @@ TEST_CASE("DistanceRestraintForceConstructorAndMetadata") {
   CHECK(std::string(decltype(restraint)::energyTerm) == "resd");
 
   REQUIRE(restraint.getStream() != nullptr);
-  CHECK(*restraint.getStream() != nullptr);
-
   REQUIRE(restraint.getForce() != nullptr);
+  REQUIRE(restraint.getEnergyVirial() != nullptr);
+
+  // The first use creates the stream and the force array.
+  CHECK(*restraint.getStream() == nullptr);
+  CHECK(restraint.getForce()->xyz() == nullptr);
+  CHECK(restraint.getForce()->size() == 0);
+
+  restraint.clear();
+  CHECK(*restraint.getStream() != nullptr);
   CHECK(restraint.getForce()->xyz() != nullptr);
   CHECK(restraint.getForce()->size() == NUM_ATOMS);
   CHECK(restraint.getForce()->stride() >= NUM_ATOMS);
-
-  REQUIRE(restraint.getEnergyVirial() != nullptr);
   CHECK(restraint.getEnergyVirial()->getEnergyPointer("resd") != nullptr);
 }
 

@@ -97,28 +97,24 @@ typedef struct apo_geometric_restraint_force apo_geometric_restraint_force;
 /**
  * @brief Creates an owned geometric restraint from a PSF snapshot.
  *
- * The native constructor copies the PSF atom count and complete mass vector,
- * creates a private CUDA stream, a fixed-point force array, and an
- * energy-virial object containing the named term `mmfp`, and clears every
- * output. It uses synchronous device transfers and synchronizes the private
- * stream before returning, so it can wait for other work on the device. The
- * new restraint has no terms. Finite positive, zero, and negative masses are
- * accepted.
+ * The native constructor copies the PSF atom count and complete mass vector and
+ * creates an energy-virial object containing the named term `mmfp`. It does no
+ * CUDA work. The first use creates the private CUDA stream and the fixed-point
+ * force array and clears every output. The new restraint has no terms. Finite
+ * positive, zero, and negative masses are accepted.
  *
  * @param[out] out Non-NULL pointer to the caller's handle slot. The function
  * stores `NULL` in `*out` before validating `psf` and stores a newly owned,
  * non-NULL handle only on success.
  * @param[in] psf Borrowed live PSF handle with an initialized positive atom
  * count and exactly one finite mass per atom. The handle is borrowed only for
- * this call; neither it nor its native PSF is retained.
+ * this call. Neither it nor its native PSF is retained.
  * @retval APO_STATUS_OK `*out` contains a newly owned handle that must be
  * released with @ref apo_geometric_restraint_force_destroy.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` or `psf` is `NULL`, the PSF handle
  * contains no native object, the atom count is zero or exceeds the fixed-point
  * force-storage representation limit, or a mass is NaN or infinite.
  * @retval APO_STATUS_NOT_INITIALIZED The native PSF atom count is negative.
- * @retval APO_STATUS_CUDA_ERROR Stream creation, allocation, transfer, output
- * clearing, or synchronization failed.
  * @retval APO_STATUS_RUNTIME_ERROR The PSF mass count differs from its atom
  * count, handle or host allocation failed, or another standard or nonstandard
  * C++ operation failed.
@@ -495,18 +491,18 @@ apo_geometric_restraint_force_add_sphere_from_atom_reference(
  * @brief Replaces the force-wide mass vector used by every RCM term.
  *
  * Native code validates the complete vector and every installed RCM selection
- * before preparing independent host and device replacement storage, then
- * commits without throwing. Finite positive, zero, and negative individual
- * masses, negative totals, and tiny nonzero totals are accepted when every
- * installed RCM total is finite and nonzero and every selected mass fraction
- * is finite. Atomwise terms ignore masses. The masses apply to current and
- * later RCM terms and are preserved by
- * @ref apo_geometric_restraint_force_reset.
+ * before preparing host replacement storage, then commits without throwing. The
+ * device copies are updated before the next evaluation. Finite positive, zero,
+ * and negative individual masses, negative totals, and tiny nonzero totals are
+ * accepted when every installed RCM total is finite and nonzero and every
+ * selected mass fraction is finite. Atomwise terms ignore masses. The masses
+ * apply to current and later RCM terms and are preserved by @ref
+ * apo_geometric_restraint_force_reset.
  *
  * @param[in,out] restraint Borrowed live restraint handle.
  * @param[in] masses Non-NULL pointer to `masses_len` readable finite values in
  * atom-index order, normally in atomic mass units. All `masses_len` values are
- * copied before native validation; the pointer is not retained.
+ * copied before native validation. The pointer is not retained.
  * @param[in] masses_len Dimensionless number of elements to copy from
  * `masses`. Native validation requires it to equal the restraint atom count.
  * @retval APO_STATUS_OK The active masses were replaced.
@@ -514,19 +510,14 @@ apo_geometric_restraint_force_add_sphere_from_atom_reference(
  * handle contains no native object, `masses_len` differs from the atom count,
  * a mass is NaN or infinite, or an installed RCM total or mass fraction would
  * become invalid.
- * @retval APO_STATUS_CUDA_ERROR Stream synchronization, replacement
- * allocation, transfer, or device synchronization failed.
  * @retval APO_STATUS_RUNTIME_ERROR Allocating the temporary copy of
  * `masses_len` values, allocating replacement host storage, constructing a
  * diagnostic, or another standard or nonstandard C++ operation failed.
  *
  * @post On failure, the previously active masses and derived RCM totals remain
  * in effect, and installed terms are unchanged.
- * @note The function synchronizes the restraint's private CUDA stream and
- * copies the replacement storage with synchronous device transfers, so it can
- * wait for other work on the device.
  * @note The function clears the calling thread's previous diagnostic at entry.
- * Success leaves it empty; failure leaves text available through
+ * Success leaves it empty. Failure leaves text available through
  * @ref apo_last_error.
  */
 APOCHARMM_C_API apo_status apo_geometric_restraint_force_set_masses(

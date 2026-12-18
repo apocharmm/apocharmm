@@ -64,8 +64,6 @@ typedef struct apo_force_manager apo_force_manager;
  * @return `APO_STATUS_OK` on success.
  * @return `APO_STATUS_INVALID_ARGUMENT` if `out`, `psf`, or `parameters` is
  * `NULL`, or if either collaborator handle contains no native object.
- * @return `APO_STATUS_CUDA_ERROR` if native manager construction fails while
- * allocating or initializing CUDA-backed virial storage.
  * @return `APO_STATUS_RUNTIME_ERROR` if handle, manager, or native shared-state
  * allocation fails or another uncategorized standard exception is caught.
  *

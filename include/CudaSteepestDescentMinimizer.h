@@ -61,8 +61,8 @@ public:
   /**
    * @brief Constructs an unattached steepest-descent minimizer.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the CUDA
-   * stream cannot be created.
+   * The constructor does no CUDA work. `setCharmmContext()` creates the stream
+   * on the context's GPU.
    */
   CudaSteepestDescentMinimizer(void);
 

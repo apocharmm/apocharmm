@@ -13,11 +13,11 @@
 #include "cuda_utils.h"
 
 #include "ApoCharmmError.h"
+#include "DeviceRegistry.h"
 #include "gpu_utils.h"
 
 #include <cuda.h>
 #include <sstream>
-#include <vector>
 
 [[noreturn]]
 void ThrowCudaError(const cudaError_t error, const std::string_view failureKind,
@@ -429,24 +429,13 @@ void gpu_range_stop() { nvtxRangePop(); }
 //----------------------------------------------------------------------------------------
 
 //
-// Returns the properties of the calling thread's current device. The first call
-// reads the properties of every visible device into a table. C++ initializes
-// the function-local static once, even if several threads make the first call
-// at the same time.
+// Returns the properties of the calling thread's current device from the device
+// registry, which reads them once for every visible device.
 //
 static const cudaDeviceProp &current_device_properties(void) {
-  static const std::vector<cudaDeviceProp> properties = [](void) {
-    int numDevices = 0;
-    cudaCheck(cudaGetDeviceCount(&numDevices));
-    std::vector<cudaDeviceProp> table(numDevices);
-    for (int device = 0; device < numDevices; device++)
-      cudaCheck(cudaGetDeviceProperties(&table[device], device));
-    return table;
-  }();
-
   int device = 0;
   cudaCheck(cudaGetDevice(&device));
-  return properties[device];
+  return DeviceRegistry::getInstance().getProperties(device);
 }
 
 Int3 get_max_nblock(void) {

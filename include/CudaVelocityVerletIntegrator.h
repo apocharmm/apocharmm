@@ -94,8 +94,6 @@ public:
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `timeStep` is non-finite or not positive.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if stream or
-   * statistics allocation fails.
    * @throws std::bad_alloc If host or stream-owner allocation fails.
    */
   CudaVelocityVerletIntegrator(const double timeStep);
@@ -145,6 +143,12 @@ protected:
    * @param[in] numAtoms Non-negative number of context atoms.
    */
   void resizeAtomArrays(const int numAtoms) override;
+
+  /**
+   * @brief Frees the displacement and kicked-velocity arrays and the base
+   * buffers.
+   */
+  void releaseDevice(void) noexcept override;
 
   /**
    * @brief Removes the mass-weighted mean velocity along the removed motions.

@@ -68,11 +68,11 @@ public:
    * @brief Constructs an unattached minimizer with the default settings.
    *
    * The step size is 0.02 angstroms, the print frequency is 10 cycles, and the
-   * three tolerances are zero, so that steepest descent stops only at the
-   * cycle count. These are CHARMM's defaults. Output goes to `std::cout`.
+   * three tolerances are zero, so that steepest descent stops only at the cycle
+   * count. These are CHARMM's defaults. Output goes to `std::cout`.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the CUDA
-   * stream cannot be created.
+   * The constructor does no CUDA work. `setCharmmContext()` creates the stream
+   * on the context's GPU.
    */
   CudaMinimizer(void);
 
@@ -86,10 +86,15 @@ public:
   /**
    * @brief Attaches the context to minimize.
    *
+   * The method makes the context's GPU current and creates the minimizer's
+   * stream there.
+   *
    * @param[in] ctx Non-null shared context owner, retained on success.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `ctx` is null or a context is already attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the GPU
+   * cannot be made current or the stream cannot be created.
    */
   void setCharmmContext(std::shared_ptr<CharmmContext> ctx);
 
@@ -247,9 +252,10 @@ public:
   /**
    * @brief Minimizes the energy of the attached context.
    *
-   * The holonomic-constraint lists follow the context's constraint setting
-   * and fixed atoms at the time of the call. An integrator attached to the same
-   * context starts its next run from the final coordinates.
+   * The call first makes the context's GPU current. The holonomic-constraint
+   * lists follow the context's constraint setting and fixed atoms at the time
+   * of the call. An integrator attached to the same context starts its next run
+   * from the final coordinates.
    *
    * @param[in] numSteps Positive maximum number of cycles.
    * @return Why the minimization stopped.
@@ -322,6 +328,17 @@ protected:
                         const bool header, const int cycle,
                         const double stepSize);
 
+  /**
+   * @brief Makes the context's GPU current on the calling thread.
+   *
+   * `minimize()` calls this first. It does nothing before a context is
+   * attached.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if
+   * `cudaSetDevice()` fails.
+   */
+  void makeDeviceCurrent(void) const;
+
 protected:
   /**
    * @brief Retains the attached context; empty before attachment.
@@ -336,6 +353,9 @@ protected:
 
   /**
    * @brief Owns the CUDA stream of the minimizer's kernels.
+   *
+   * The holder exists from construction. `setCharmmContext()` creates the
+   * stream in it, on the context's GPU.
    */
   std::shared_ptr<cudaStream_t> m_Stream;
 

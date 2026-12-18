@@ -239,4 +239,4 @@ void WriteApoCharmmWarning(const std::string_view message,
  * @pre The macro is expanded in function scope so `__func__` is available.
  */
 #define APOCHARMM_WARN(message)                                                \
-  ::WriteApoCharmmWarning((message), __FILE__, __func__, __LINE__);
+  ::WriteApoCharmmWarning((message), __FILE__, __func__, __LINE__)

@@ -30,14 +30,14 @@ const char *CudaLeapFrogIntegrator::getIntegratorName(void) const {
 const CudaContainer<Double4> &
 CudaLeapFrogIntegrator::getCoordsDelta(void) const {
   this->requireCurrentState();
-  m_CoordsDelta.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CoordsDelta);
   return m_CoordsDelta;
 }
 
 const CudaContainer<Double4> &
 CudaLeapFrogIntegrator::getCoordsDeltaOld(void) const {
   this->requireCurrentState();
-  m_CoordsDeltaOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CoordsDeltaOld);
   return m_CoordsDeltaOld;
 }
 
@@ -274,7 +274,9 @@ void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
   this->resetAverages();
   if (snapshot.heatingSteps > 0) {
     m_AverageTemperatureWindowSize = snapshot.heatingSteps;
-    m_AverageTemperatureEstimators.setToValue(snapshot.averageTemperature);
+    m_AverageTemperatureEstimators.getHostArray().assign(
+        2, snapshot.averageTemperature);
+    m_AverageTemperatureEstimators.transferToDeviceAsync(*m_Stream);
   }
 
   m_TotNumSteps = snapshot.completedSteps;
@@ -382,6 +384,13 @@ void CudaLeapFrogIntegrator::resizeAtomArrays(const int numAtoms) {
   CudaIntegrator::resizeAtomArrays(numAtoms);
   m_CoordsDelta.resize(numAtoms);
   m_CoordsDeltaOld.resize(numAtoms);
+  return;
+}
+
+void CudaLeapFrogIntegrator::releaseDevice(void) noexcept {
+  m_CoordsDelta.releaseDevice();
+  m_CoordsDeltaOld.releaseDevice();
+  CudaIntegrator::releaseDevice();
   return;
 }
 

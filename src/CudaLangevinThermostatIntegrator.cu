@@ -63,6 +63,7 @@ void CudaLangevinThermostatIntegrator::setThermostatFriction(
 void CudaLangevinThermostatIntegrator::setThermostatRngSeed(
     const std::uint64_t seed) {
   m_RngSeed = seed;
+  this->makeDeviceCurrent();
   this->initializeRng();
   return;
 }
@@ -70,6 +71,7 @@ void CudaLangevinThermostatIntegrator::setThermostatRngSeed(
 void CudaLangevinThermostatIntegrator::setRngSequencePos(
     const unsigned long long int rngSequencePos) {
   m_RngSequencePos = rngSequencePos;
+  this->makeDeviceCurrent();
   this->initializeRng();
   return;
 }
@@ -90,6 +92,7 @@ void CudaLangevinThermostatIntegrator::setRngStates(
                         std::to_string(numAtoms) + ", observed " +
                         std::to_string(states.size()));
 
+  this->makeDeviceCurrent();
   this->setRngStateData(pos, states);
 
   return;
@@ -120,6 +123,7 @@ std::string CudaLangevinThermostatIntegrator::getRngStates(void) const {
   APOCHARMM_REQUIRE(m_RngStates != nullptr, ApoCharmmErrorCode::NotInitialized,
                     "RNG states are not initialized");
 
+  this->makeDeviceCurrent();
   const int numAtoms = m_Context->getNumAtoms();
   std::vector<curandStatePhilox4_32_10_t> rngStates(numAtoms);
 
@@ -135,6 +139,12 @@ std::string CudaLangevinThermostatIntegrator::getRngStates(void) const {
 void CudaLangevinThermostatIntegrator::initializeImpl(void) {
   this->initializeRng();
   CudaLeapFrogIntegrator::initializeImpl();
+  return;
+}
+
+void CudaLangevinThermostatIntegrator::releaseDevice(void) noexcept {
+  ::deallocate_noexcept(&m_RngStates);
+  CudaLeapFrogIntegrator::releaseDevice();
   return;
 }
 
@@ -306,10 +316,8 @@ void CudaLangevinThermostatIntegrator::setRngStateData(
   m_RngSequencePos = position;
   this->allocateRngStates(static_cast<int>(states.size()));
 
-  cudaCheck(cudaMemcpy(static_cast<void *>(m_RngStates),
-                       static_cast<const void *>(states.data()),
-                       states.size() * sizeof(curandStatePhilox4_32_10_t),
-                       cudaMemcpyHostToDevice));
+  copy_HtoD<curandStatePhilox4_32_10_t>(states.data(), m_RngStates,
+                                        states.size(), *m_Stream);
 
   return;
 }

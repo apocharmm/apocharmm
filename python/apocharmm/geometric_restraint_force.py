@@ -276,11 +276,11 @@ class GeometricRestraintForce(_ApoObject):
         @brief Constructs an empty restraint from a PSF snapshot.
 
         The native constructor borrows `psf` only for the call. It copies the
-        atom count and complete mass vector, creates a private CUDA stream,
-        fixed-point force storage, and an energy-virial object containing the
-        named term `mmfp`, and clears every output. The new restraint has no
-        terms. The wrapper owns the returned handle, does not retain `psf`, and
-        sets `default_force_tag` to `"mmfp"`.
+        atom count and complete mass vector and creates an energy-virial object
+        containing the named term `mmfp`. The first use creates the private CUDA
+        stream and fixed-point force storage and clears every output. The new
+        restraint has no terms. The wrapper owns the returned handle, does not
+        retain `psf`, and sets `default_force_tag` to `"mmfp"`.
 
         @param[in] psf Live `CharmmPsf` with a positive atom count and exactly
         one finite mass per atom. As in CHARMM, positive, zero, and negative
@@ -291,19 +291,15 @@ class GeometricRestraintForce(_ApoObject):
         @throws ApoCharmmError With native status
         `APO_STATUS_INVALID_ARGUMENT` if the atom count is zero or exceeds the
         fixed-point force-storage representation limit or a mass is NaN or
-        infinite; `APO_STATUS_NOT_INITIALIZED` if the PSF atom count is
-        negative; `APO_STATUS_CUDA_ERROR` if stream creation, allocation,
-        transfer, output clearing, or synchronization fails; or
-        `APO_STATUS_RUNTIME_ERROR` if the PSF mass count differs from its atom
-        count or native allocation fails.
+        infinite, `APO_STATUS_NOT_INITIALIZED` if the PSF atom count is
+        negative, or `APO_STATUS_RUNTIME_ERROR` if the PSF mass count differs
+        from its atom count or native allocation fails.
         @throws MemoryError If Python or `ctypes` bookkeeping cannot allocate
         storage.
 
         @post On success, this wrapper owns a live native handle,
         `default_force_tag == "mmfp"`, and closing `psf` does not change the
         restraint's atom count or masses.
-        @note Construction uses synchronous device transfers and synchronizes
-        the private stream, so it can wait for other work on the device.
         """
         super().__init__()
 
@@ -689,9 +685,10 @@ class GeometricRestraintForce(_ApoObject):
         with `float()`, materializes one new Python list, and copies that list
         into a temporary contiguous C `double` array passed with an explicit
         length. Native code copies the values again, validates the complete
-        vector and every installed `RCM` selection, prepares independent host
-        and device replacement storage, and commits only after every check
-        passes. No caller sequence or buffer is retained.
+        vector and every installed `RCM` selection, prepares host replacement
+        storage, and commits only after every check passes. The device copies
+        are updated before the next evaluation. No caller sequence or buffer is
+        retained.
 
         As in CHARMM, individual masses may be positive, zero, or negative, and
         selected totals may be tiny, huge, negative, or close to zero, provided
@@ -714,17 +711,13 @@ class GeometricRestraintForce(_ApoObject):
         @throws ApoCharmmError With native status
         `APO_STATUS_INVALID_ARGUMENT` if the length differs from the restraint
         atom count, a converted mass is NaN or infinite, or an installed `RCM`
-        total or mass fraction would become invalid; `APO_STATUS_CUDA_ERROR` if
-        stream synchronization, replacement allocation, or transfer fails; or
+        total or mass fraction would become invalid. The status is
         `APO_STATUS_RUNTIME_ERROR` if native allocation fails.
 
         @post On success, every current and later `RCM` term uses the copied
         masses. On failure, the previously active masses, their derived totals,
         and the installed terms remain in effect. Python conversion failures
         occur before the C call.
-        @note Native replacement synchronizes the restraint's private CUDA
-        stream and uses synchronous device transfers, so it can wait for other
-        work on the device.
         """
         _initialize_prototypes()
 

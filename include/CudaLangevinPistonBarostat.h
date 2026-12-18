@@ -38,6 +38,12 @@
  * cell, and each value once for an orthorhombic cell. The masses are zero by
  * default, which leaves the box at its starting size.
  *
+ * The constructor fills only the host copies. `allocateDevice()` allocates the
+ * device copies on the GPU that is current then and uploads the host values.
+ * The integrator calls it when it attaches to a context. Before that,
+ * `setReferencePressureTensor()` writes only the host copy. The other setters
+ * that copy to the device run only after attachment and copy on the stream.
+ *
  * Kernels and copies are ordered on the stream set by `setStream()`.
  *
  * @warning Treat the class as non-copyable. It owns a raw device RNG-state
@@ -52,9 +58,9 @@ public:
    * The reference pressure is the 3-by-3 identity tensor in atmospheres, the
    * friction is zero, constant surface tension is off with a target of zero
    * over two surfaces, and the RNG seed comes from the platform random source.
+   * Only the host copies are filled. The constructor does no CUDA work (see
+   * allocateDevice()).
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the state
-   * cannot be allocated or initialized.
    * @throws std::system_error If the platform random source fails.
    */
   CudaLangevinPistonBarostat(void);
@@ -91,10 +97,11 @@ public:
    * @brief Sets the number of piston degrees of freedom.
    *
    * One, two, or three publishes the count and then sizes and resets every
-   * crystal-sized array to zero, including the masses. `-1` marks the layout as
-   * unset and leaves the arrays as they are. The RNG states keep their
-   * allocation; call `initializeRng()` or `setRngStateData()` before the next
-   * piston update.
+   * crystal-sized array to zero, including the masses: the device copies are
+   * allocated on the current GPU and zeroed by copies on the stream, so this
+   * runs after allocateDevice(). `-1` marks the layout as unset and leaves the
+   * arrays as they are. The RNG states keep their allocation. Call
+   * `initializeRng()` or `setRngStateData()` before the next piston update.
    *
    * @param[in] degreesOfFreedom One, two, or three for a cubic, tetragonal, or
    * orthorhombic cell, or `-1`.
@@ -153,6 +160,9 @@ public:
 
   /**
    * @brief Sets the reference pressure tensor.
+   *
+   * Before allocateDevice() only the host copy is set. Afterwards the tensor is
+   * also copied to the device on the stream.
    *
    * @param[in] referencePressureTensor Borrowed vector of exactly nine finite
    * row-major values in atmospheres. Values are copied.
@@ -217,6 +227,8 @@ public:
 
   /**
    * @brief Copies decoded piston RNG state to device storage.
+   *
+   * The copy is enqueued on the stream.
    *
    * @param[in] position Dimensionless sequence position.
    * @param[in] states Borrowed states copied during the call.
@@ -437,6 +449,29 @@ public:
   static double estimateMass(const double totalMass);
 
 public:
+  /**
+   * @brief Allocates the device copies on the current GPU and uploads the host
+   * values.
+   *
+   * The integrator calls this when it attaches to a context, after it made the
+   * context's GPU current and created the stream. The uploads are enqueued on
+   * the stream.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if an
+   * allocation fails or an upload cannot be enqueued.
+   */
+  void allocateDevice(void);
+
+  /**
+   * @brief Frees the device copies, the reduction workspace, and the RNG
+   * states.
+   *
+   * A failed attachment calls this, so that a later one can allocate them on
+   * another GPU. The host copies keep their values. Errors from CUDA are
+   * discarded.
+   */
+  void releaseDevice(void) noexcept;
+
   /** @brief Initializes one Philox state per piston degree of freedom. */
   void initializeRng(void);
 
@@ -516,7 +551,8 @@ public:
 
 private:
   /**
-   * @brief Allocates and resets every crystal-sized piston container.
+   * @brief Allocates every crystal-sized piston container on the current GPU
+   * and zeroes it with copies on the stream.
    *
    * @pre The piston degree-of-freedom count is one, two, or three.
    */

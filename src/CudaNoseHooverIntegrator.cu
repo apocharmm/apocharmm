@@ -23,38 +23,42 @@ CudaNoseHooverIntegrator::CudaNoseHooverIntegrator(const double timeStep)
       m_CoordsDeltaPredicted(), m_KineticEnergyEstimatorsPredicted(),
       m_CrystalEnergies(), m_MaxPredictorCorrectorIterations(3) {
   m_NoseHooverThermostat.setStream(m_Stream);
-  m_KineticEnergyEstimatorsPredicted.resize(4);
-  m_CrystalEnergies.resize(2);
-  m_CrystalEnergies.setToValue(0.0);
+  m_CrystalEnergies.getHostArray().assign(2, 0.0);
 }
 
 void CudaNoseHooverIntegrator::setThermostatMass(const double mass) {
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setMass(mass);
   return;
 }
 
 void CudaNoseHooverIntegrator::setThermostatPosition(const double position) {
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setPosition(position);
   return;
 }
 
 void CudaNoseHooverIntegrator::setThermostatVelocity(const double velocity) {
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setVelocity(velocity);
   return;
 }
 
 void CudaNoseHooverIntegrator::setThermostatVelocityOld(
     const double velocityOld) {
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setVelocityOld(velocityOld);
   return;
 }
 
 void CudaNoseHooverIntegrator::setThermostatForce(const double force) {
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setForce(force);
   return;
 }
 
 void CudaNoseHooverIntegrator::setThermostatForceOld(const double forceOld) {
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setForceOld(forceOld);
   return;
 }
@@ -78,21 +82,21 @@ const char *CudaNoseHooverIntegrator::getIntegratorName(void) const {
 const CudaContainer<double> &
 CudaNoseHooverIntegrator::getThermostatMass(void) const {
   const CudaContainer<double> &mass = m_NoseHooverThermostat.getMass();
-  mass.transferToHost(*m_Stream);
+  this->downloadIfAttached(mass);
   return mass;
 }
 
 const CudaContainer<double> &
 CudaNoseHooverIntegrator::getThermostatPosition(void) const {
   const CudaContainer<double> &position = m_NoseHooverThermostat.getPosition();
-  position.transferToHost(*m_Stream);
+  this->downloadIfAttached(position);
   return position;
 }
 
 const CudaContainer<double> &
 CudaNoseHooverIntegrator::getThermostatVelocity(void) const {
   const CudaContainer<double> &velocity = m_NoseHooverThermostat.getVelocity();
-  velocity.transferToHost(*m_Stream);
+  this->downloadIfAttached(velocity);
   return velocity;
 }
 
@@ -100,21 +104,21 @@ const CudaContainer<double> &
 CudaNoseHooverIntegrator::getThermostatVelocityOld(void) const {
   const CudaContainer<double> &velocityOld =
       m_NoseHooverThermostat.getVelocityOld();
-  velocityOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(velocityOld);
   return velocityOld;
 }
 
 const CudaContainer<double> &
 CudaNoseHooverIntegrator::getThermostatForce(void) const {
   const CudaContainer<double> &force = m_NoseHooverThermostat.getForce();
-  force.transferToHost(*m_Stream);
+  this->downloadIfAttached(force);
   return force;
 }
 
 const CudaContainer<double> &
 CudaNoseHooverIntegrator::getThermostatForceOld(void) const {
   const CudaContainer<double> &forceOld = m_NoseHooverThermostat.getForceOld();
-  forceOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(forceOld);
   return forceOld;
 }
 
@@ -123,12 +127,12 @@ int CudaNoseHooverIntegrator::getMaxPredictorCorrectorIterations(void) const {
 }
 
 double CudaNoseHooverIntegrator::getCrystalTotalEnergy(void) const {
-  m_CrystalEnergies.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CrystalEnergies);
   return m_CrystalEnergies[0];
 }
 
 double CudaNoseHooverIntegrator::getCrystalPotentialEnergy(void) const {
-  m_CrystalEnergies.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CrystalEnergies);
   return m_CrystalEnergies[1];
 }
 
@@ -143,7 +147,8 @@ double CudaNoseHooverIntegrator::estimateThermostatMass(void) const {
 void CudaNoseHooverIntegrator::initializeImpl(void) {
   // A new trajectory starts with the heat bath at rest.
   m_NoseHooverThermostat.reset();
-  m_CrystalEnergies.setToValue(0.0);
+  m_CrystalEnergies.getHostArray().assign(2, 0.0);
+  m_CrystalEnergies.transferToDeviceAsync(*m_Stream);
 
   CudaLeapFrogIntegrator::initializeImpl();
 
@@ -319,6 +324,27 @@ void CudaNoseHooverIntegrator::propagateOneStepImpl(void) {
 void CudaNoseHooverIntegrator::resizeAtomArrays(const int numAtoms) {
   CudaLeapFrogIntegrator::resizeAtomArrays(numAtoms);
   m_CoordsDeltaPredicted.resize(numAtoms);
+  return;
+}
+
+void CudaNoseHooverIntegrator::allocateDevice(void) {
+  CudaLeapFrogIntegrator::allocateDevice();
+  m_NoseHooverThermostat.allocateDevice();
+
+  // The corrector passes write the estimates before they read them.
+  m_KineticEnergyEstimatorsPredicted.resize(4);
+  m_CrystalEnergies.resize(m_CrystalEnergies.size());
+  m_CrystalEnergies.transferToDeviceAsync(*m_Stream);
+
+  return;
+}
+
+void CudaNoseHooverIntegrator::releaseDevice(void) noexcept {
+  m_NoseHooverThermostat.releaseDevice();
+  m_CoordsDeltaPredicted.releaseDevice();
+  m_KineticEnergyEstimatorsPredicted.releaseDevice();
+  m_CrystalEnergies.releaseDevice();
+  CudaLeapFrogIntegrator::releaseDevice();
   return;
 }
 

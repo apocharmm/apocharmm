@@ -32,6 +32,11 @@
  * return the device-side containers without transferring them; integrators
  * expose the values to users.
  *
+ * The constructor fills only the host copies. `allocateDevice()` allocates
+ * the device copies on the GPU that is current then and uploads the host
+ * values. The integrator calls it when it attaches to a context. Before that,
+ * `resetAverages()` writes only the host copies.
+ *
  * Kernels and copies are ordered on the stream set by `setStream()`.
  *
  * @see cuda_integrators
@@ -41,8 +46,8 @@ public:
   /**
    * @brief Constructs a calculator with no pressure and empty averages.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the tensor
-   * storage cannot be allocated or initialized.
+   * Only the host copies are filled. The constructor does no CUDA work (see
+   * allocateDevice()).
    */
   CudaPressureCalculator(void);
 
@@ -77,8 +82,11 @@ public:
   /**
    * @brief Empties the running averages.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the
-   * averages cannot be zeroed on the device.
+   * The host copies are zeroed and, once allocateDevice() has run, copied to
+   * the device on the stream.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a copy
+   * cannot be enqueued.
    *
    * @post `getAverageWindowSize()` is zero and both averages are zero.
    */
@@ -150,6 +158,28 @@ public:
   const CudaContainer<double> &getAveragePressureScalar(void) const;
 
 public:
+  /**
+   * @brief Allocates the device copies on the current GPU and uploads the host
+   * values.
+   *
+   * The integrator calls this when it attaches to a context, after it made the
+   * context's GPU current and created the stream. The uploads are enqueued on
+   * the stream.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if an
+   * allocation fails or an upload cannot be enqueued.
+   */
+  void allocateDevice(void);
+
+  /**
+   * @brief Frees the device copies and the reduction workspace.
+   *
+   * A failed attachment calls this, so that a later one can allocate them on
+   * another GPU. The host copies keep their values. Errors from CUDA are
+   * discarded.
+   */
+  void releaseDevice(void) noexcept;
+
   /**
    * @brief Computes the virial of the constraint forces of a step.
    *

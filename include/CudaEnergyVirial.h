@@ -135,11 +135,17 @@ public:
    */
   void getSforce(double *sforce);
 
+  /**
+   * @brief Frees the host and device buffers. The next call that needs them
+   * allocates them again, on the GPU that is current then. The registered
+   * energy names are kept.
+   */
+  void deallocateBuffer(void) noexcept;
+
   // void addPotentialEnergies(const CudaEnergyVirial &other);
 
 private:
   void reallocateBuffer(void);
-  void deallocateBuffer(void) noexcept;
 
 private:
   // Host and device arrays for storing energies and sforce -arrays

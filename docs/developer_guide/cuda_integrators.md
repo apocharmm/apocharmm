@@ -91,11 +91,23 @@ The base implementation stores the time step internally in AKMA time by
 dividing by `0.0488882129`; [getTimeStep()](@ref CudaIntegrator::getTimeStep)
 converts it back to picoseconds.
 
-[setCharmmContext()](@ref CudaIntegrator::setCharmmContext) may be called only
-once. It retains the context, resizes the base per-atom work arrays,
-constructs any configured holonomic-constraint helper, and immediately invokes
-the concrete initialization hook. A failure clears the retained context and
-constraint helper, but previously resized work storage can remain observable.
+[setCharmmContext()](@ref CudaIntegrator::setCharmmContext) succeeds only once.
+It retains the context, makes its GPU current, creates the integrator stream
+there, calls the virtual `allocateDevice()`, which allocates the buffers of the
+integrator and its components on that GPU and uploads their host values, resizes
+the base per-atom work arrays, constructs any configured holonomic-constraint
+helper, and immediately invokes the concrete initialization hook. A failure
+clears the retained context and constraint helper and calls the virtual
+`releaseDevice()`, which frees the stream and every device buffer, so that a
+later attachment may use a context on any GPU.
+
+Before attachment an integrator does no CUDA work. Its constructor fills the
+host copies of its statistics and of its pressure calculator, heat bath, and
+piston. Setters write host copies, and getters return them, because
+`downloadIfAttached()` downloads only once a context is attached. After
+attachment a setter uploads the value it changed on the integrator stream, and
+every public method that does CUDA work first calls `makeDeviceCurrent()`, which
+makes the context's GPU current.
 
 A context used for propagation must have a non-null, initialized
 [ForceManager](@ref ForceManager), and
@@ -134,7 +146,9 @@ context and integrator backlinks in the subscriber, so the native graph can
 contain a strong-reference cycle. Unsubscribe objects explicitly before
 releasing the last external integrator and subscriber owners.
 
-Each native integrator owns one CUDA stream handle through a shared pointer.
+Each native integrator owns one CUDA stream handle through a shared pointer,
+which its pressure calculator, heat bath, and piston share. The stream exists
+from attachment on.
 The concrete stochastic integrators additionally own raw CUDA allocations for
 Philox random-number states. Their destructors are non-throwing and suppress
 CUDA cleanup errors.
@@ -340,8 +354,9 @@ The native lifecycle is:
 1. Construct the context and concrete integrator.
 2. Configure the time step and parameters that do not require piston storage.
 3. For a piston, select the crystal type on the context.
-4. Call `setCharmmContext()`; the base and concrete initialization allocate the
-   required state.
+4. Call `setCharmmContext()`. `allocateDevice()` allocates the buffers on the
+   context's GPU, and the base and concrete initialization allocate the rest
+   of the required state.
 5. For a piston, set any custom piston masses and friction.
 6. Propagate or restore a restart after validating its context compatibility.
 
@@ -350,17 +365,21 @@ implements `initializeImpl()`, `initializeFromRestartFileImpl()`, and
 `propagateOneStepImpl()`. The base final methods enforce the common lifecycle
 and readiness boundary. An extension that keeps one record per atom sizes it in
 an override of `resizeAtomArrays()`, which attachment and initialization call
-before the concrete hook. An integrator overrides `computeRunStartState()` to
-compute the state a run starts from: the starting kinetic energies and
-high-frequency terms, and the energies and the pressure when a starting
-subscriber needs them; the piston also computes the pressure when none is
-known, because its first correction needs it. One that needs the pressure in
-every step overrides `isPressureDueAfterStep()`, and one whose reports need
-the energies of more steps overrides `areEnergiesDueAfterStep()`, as the piston
-without its heat bath does. The Langevin thermostat replaces only the leapfrog
-position update and its factors; Nose-Hoover and the piston replace the step and
-reuse the leapfrog helpers. Velocity Verlet derives from the base directly and
-implements its own start-up, step, restart, and starting state.
+before the concrete hook. One with fixed-size buffers or components fills their
+host copies in its constructor and allocates and uploads them in an override of
+`allocateDevice()`, which calls the base implementation first. Its override of
+`releaseDevice()` frees every device buffer it owns and calls the base
+implementation. An integrator overrides `computeRunStartState()` to compute the
+state a run starts from: the starting kinetic energies and high-frequency terms,
+and the energies and the pressure when a starting subscriber needs them. The
+piston also computes the pressure when none is known, because its first
+correction needs it. One that needs the pressure in every step overrides
+`isPressureDueAfterStep()`, and one whose reports need the energies of more
+steps overrides `areEnergiesDueAfterStep()`, as the piston without its heat bath
+does. The Langevin thermostat replaces only the leapfrog position update and its
+factors. Nose-Hoover and the piston replace the step and reuse the leapfrog
+helpers. Velocity Verlet derives from the base directly and implements its own
+start-up, step, restart, and starting state.
 
 A leapfrog step starts with `applyCoordsDelta()`, which saves the coordinates
 in `m_CoordsRef` and moves the atoms by `m_CoordsDelta`, the displacement that
@@ -425,8 +444,9 @@ random forcing inside the predictor-corrector loop.
 
 Host/device flow is explicit. Kernels consume context and integrator device
 arrays. Native container getters refresh the host copies that the C ABI getters
-read. Restart readers parse host strings and arrays, then transfer restored
-state to the device.
+read once a context is attached. Before that they return the host copies that
+the constructor and the setters wrote. Restart readers parse host strings and
+arrays, then transfer restored state to the device.
 
 The native `ApoCharmmError` boundary is inside the C++ implementation. The C ABI
 guard translates all escaping C++ failures into `apo_status` and thread-local

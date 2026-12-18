@@ -28,9 +28,7 @@ CudaLangevinPistonIntegrator::CudaLangevinPistonIntegrator(
       m_MaxPredictorCorrectorIterations(3) {
   m_NoseHooverThermostat.setStream(m_Stream);
   m_LangevinPistonBarostat.setStream(m_Stream);
-  m_KineticEnergyEstimatorsPredicted.resize(4);
-  m_CrystalEnergies.resize(6);
-  m_CrystalEnergies.setToValue(0.0);
+  m_CrystalEnergies.getHostArray().assign(6, 0.0);
 }
 
 void CudaLangevinPistonIntegrator::setReferenceTemperature(
@@ -53,6 +51,7 @@ void CudaLangevinPistonIntegrator::useNoseHooverThermostat(
 
 void CudaLangevinPistonIntegrator::setThermostatMass(const double mass) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setMass(mass);
   return;
 }
@@ -60,6 +59,7 @@ void CudaLangevinPistonIntegrator::setThermostatMass(const double mass) {
 void CudaLangevinPistonIntegrator::setThermostatPosition(
     const double position) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setPosition(position);
   return;
 }
@@ -67,6 +67,7 @@ void CudaLangevinPistonIntegrator::setThermostatPosition(
 void CudaLangevinPistonIntegrator::setThermostatVelocity(
     const double velocity) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setVelocity(velocity);
   return;
 }
@@ -74,12 +75,14 @@ void CudaLangevinPistonIntegrator::setThermostatVelocity(
 void CudaLangevinPistonIntegrator::setThermostatVelocityOld(
     const double velocityOld) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setVelocityOld(velocityOld);
   return;
 }
 
 void CudaLangevinPistonIntegrator::setThermostatForce(const double force) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setForce(force);
   return;
 }
@@ -87,6 +90,7 @@ void CudaLangevinPistonIntegrator::setThermostatForce(const double force) {
 void CudaLangevinPistonIntegrator::setThermostatForceOld(
     const double forceOld) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_NoseHooverThermostat.setForceOld(forceOld);
   return;
 }
@@ -108,6 +112,7 @@ void CudaLangevinPistonIntegrator::setMaxPredictorCorrectorIterations(
 void CudaLangevinPistonIntegrator::setReferencePressureTensor(
     const std::vector<double> &referencePressureTensor) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_LangevinPistonBarostat.setReferencePressureTensor(referencePressureTensor);
   return;
 }
@@ -142,6 +147,7 @@ void CudaLangevinPistonIntegrator::setPistonMass(
                     "Attach a CharmmContext with a crystal type before setting "
                     "the Langevin piston mass");
 
+  this->makeDeviceCurrent();
   m_LangevinPistonBarostat.setMass(mass);
 
   // The random forces of the piston depend on its masses.
@@ -152,6 +158,7 @@ void CudaLangevinPistonIntegrator::setPistonMass(
 
 void CudaLangevinPistonIntegrator::setPistonRngSeed(const std::uint64_t seed) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_LangevinPistonBarostat.setRngSeed(seed);
   m_LangevinPistonBarostat.initializeRng();
   return;
@@ -160,6 +167,7 @@ void CudaLangevinPistonIntegrator::setPistonRngSeed(const std::uint64_t seed) {
 void CudaLangevinPistonIntegrator::setRngSequencePos(
     const unsigned long long int rngSequencePos) {
   this->requireCurrentState();
+  this->makeDeviceCurrent();
   m_LangevinPistonBarostat.setRngSequencePos(rngSequencePos);
   m_LangevinPistonBarostat.initializeRng();
   return;
@@ -187,6 +195,7 @@ void CudaLangevinPistonIntegrator::setRngStates(
           std::to_string(m_LangevinPistonBarostat.getDegreesOfFreedom()) +
           ", observed " + std::to_string(states.size()));
 
+  this->makeDeviceCurrent();
   m_LangevinPistonBarostat.setRngStateData(pos, states);
 
   return;
@@ -200,6 +209,7 @@ void CudaLangevinPistonIntegrator::setPistonFriction(const double pgamma) {
                     "Attach a CharmmContext with a crystal type before setting "
                     "the Langevin piston friction");
 
+  this->makeDeviceCurrent();
   m_LangevinPistonBarostat.setFriction(pgamma, m_ReferenceTemperature,
                                        m_TimeStep);
 
@@ -219,7 +229,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getThermostatMass(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &mass = m_NoseHooverThermostat.getMass();
-  mass.transferToHost(*m_Stream);
+  this->downloadIfAttached(mass);
   return mass;
 }
 
@@ -227,7 +237,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getThermostatPosition(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &position = m_NoseHooverThermostat.getPosition();
-  position.transferToHost(*m_Stream);
+  this->downloadIfAttached(position);
   return position;
 }
 
@@ -235,7 +245,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getThermostatVelocity(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &velocity = m_NoseHooverThermostat.getVelocity();
-  velocity.transferToHost(*m_Stream);
+  this->downloadIfAttached(velocity);
   return velocity;
 }
 
@@ -244,7 +254,7 @@ CudaLangevinPistonIntegrator::getThermostatVelocityOld(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &velocityOld =
       m_NoseHooverThermostat.getVelocityOld();
-  velocityOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(velocityOld);
   return velocityOld;
 }
 
@@ -252,7 +262,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getThermostatForce(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &force = m_NoseHooverThermostat.getForce();
-  force.transferToHost(*m_Stream);
+  this->downloadIfAttached(force);
   return force;
 }
 
@@ -260,7 +270,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getThermostatForceOld(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &forceOld = m_NoseHooverThermostat.getForceOld();
-  forceOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(forceOld);
   return forceOld;
 }
 
@@ -275,7 +285,7 @@ CudaLangevinPistonIntegrator::getReferencePressureTensor(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &referencePressureTensor =
       m_LangevinPistonBarostat.getReferencePressureTensor();
-  referencePressureTensor.transferToHost(*m_Stream);
+  this->downloadIfAttached(referencePressureTensor);
   return referencePressureTensor;
 }
 
@@ -302,7 +312,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getPistonMass(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &mass = m_LangevinPistonBarostat.getMass();
-  mass.transferToHost(*m_Stream);
+  this->downloadIfAttached(mass);
   return mass;
 }
 
@@ -316,7 +326,7 @@ CudaLangevinPistonIntegrator::getPistonPosition(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &position =
       m_LangevinPistonBarostat.getPosition();
-  position.transferToHost(*m_Stream);
+  this->downloadIfAttached(position);
   return position;
 }
 
@@ -325,7 +335,7 @@ CudaLangevinPistonIntegrator::getPistonPositionHalfStep(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &positionHalfStep =
       m_LangevinPistonBarostat.getPositionHalfStep();
-  positionHalfStep.transferToHost(*m_Stream);
+  this->downloadIfAttached(positionHalfStep);
   return positionHalfStep;
 }
 
@@ -334,7 +344,7 @@ CudaLangevinPistonIntegrator::getPistonVelocity(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &velocity =
       m_LangevinPistonBarostat.getVelocity();
-  velocity.transferToHost(*m_Stream);
+  this->downloadIfAttached(velocity);
   return velocity;
 }
 
@@ -342,7 +352,7 @@ const CudaContainer<double> &
 CudaLangevinPistonIntegrator::getPistonDelta(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &delta = m_LangevinPistonBarostat.getDelta();
-  delta.transferToHost(*m_Stream);
+  this->downloadIfAttached(delta);
   return delta;
 }
 
@@ -351,7 +361,7 @@ CudaLangevinPistonIntegrator::getPistonDeltaOld(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &deltaOld =
       m_LangevinPistonBarostat.getDeltaOld();
-  deltaOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(deltaOld);
   return deltaOld;
 }
 
@@ -360,7 +370,7 @@ CudaLangevinPistonIntegrator::getPistonDeltaPredicted(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &deltaPredicted =
       m_LangevinPistonBarostat.getDeltaPredicted();
-  deltaPredicted.transferToHost(*m_Stream);
+  this->downloadIfAttached(deltaPredicted);
   return deltaPredicted;
 }
 
@@ -369,7 +379,7 @@ CudaLangevinPistonIntegrator::getPistonPressureDifference(void) const {
   this->requireCurrentState();
   const CudaContainer<double> &pressureDifference =
       m_LangevinPistonBarostat.getPressureDifference();
-  pressureDifference.transferToHost(*m_Stream);
+  this->downloadIfAttached(pressureDifference);
   return pressureDifference;
 }
 
@@ -392,21 +402,22 @@ std::string CudaLangevinPistonIntegrator::getRngStates(void) const {
                     "Attach a CharmmContext with a crystal type before "
                     "retrieving RNG states");
 
+  this->makeDeviceCurrent();
   return m_LangevinPistonBarostat.getRngStates();
 }
 
 double CudaLangevinPistonIntegrator::getCrystalTotalEnergy(void) const {
-  m_CrystalEnergies.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CrystalEnergies);
   return m_CrystalEnergies[0];
 }
 
 double CudaLangevinPistonIntegrator::getCrystalPotentialEnergy(void) const {
-  m_CrystalEnergies.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CrystalEnergies);
   return m_CrystalEnergies[1];
 }
 
 double CudaLangevinPistonIntegrator::getCrystalTemperature(void) const {
-  m_CrystalEnergies.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CrystalEnergies);
   return m_CrystalEnergies[2];
 }
 
@@ -445,7 +456,8 @@ void CudaLangevinPistonIntegrator::initializeImpl(void) {
 
     // A new trajectory starts with the heat bath at rest.
     m_NoseHooverThermostat.reset();
-    m_CrystalEnergies.setToValue(0.0);
+    m_CrystalEnergies.getHostArray().assign(6, 0.0);
+    m_CrystalEnergies.transferToDeviceAsync(*m_Stream);
 
     // The friction factors follow the friction, the temperature, the time step,
     // and the masses.
@@ -890,6 +902,29 @@ void CudaLangevinPistonIntegrator::resizeAtomArrays(const int numAtoms) {
   CudaLeapFrogIntegrator::resizeAtomArrays(numAtoms);
   m_CoordsDeltaPredicted.resize(numAtoms);
   m_LangevinPistonBarostat.setNumAtoms(numAtoms);
+  return;
+}
+
+void CudaLangevinPistonIntegrator::allocateDevice(void) {
+  CudaLeapFrogIntegrator::allocateDevice();
+  m_NoseHooverThermostat.allocateDevice();
+  m_LangevinPistonBarostat.allocateDevice();
+
+  // The corrector passes write the estimates before they read them.
+  m_KineticEnergyEstimatorsPredicted.resize(4);
+  m_CrystalEnergies.resize(m_CrystalEnergies.size());
+  m_CrystalEnergies.transferToDeviceAsync(*m_Stream);
+
+  return;
+}
+
+void CudaLangevinPistonIntegrator::releaseDevice(void) noexcept {
+  m_NoseHooverThermostat.releaseDevice();
+  m_CoordsDeltaPredicted.releaseDevice();
+  m_LangevinPistonBarostat.releaseDevice();
+  m_KineticEnergyEstimatorsPredicted.releaseDevice();
+  m_CrystalEnergies.releaseDevice();
+  CudaLeapFrogIntegrator::releaseDevice();
   return;
 }
 

@@ -48,6 +48,9 @@ links to the internals page of its subsystem in the Developer Guide.
 - [CharmmContext](@ref CharmmContext) owns the molecular state and drives the
   force evaluation. See
   [CharmmContext Internals](@ref charmm_context_internals).
+- [DeviceRegistry](@ref DeviceRegistry) records the visible GPUs and the live
+  contexts on each. A new context takes its GPU from it. See
+  [DeviceRegistry](@ref device_registry).
 - [ForceManager](@ref ForceManager) owns the force terms and adds up their
   energies, forces, and virials. It reaches each subscribed force through a
   [ForceView](@ref ForceView). See

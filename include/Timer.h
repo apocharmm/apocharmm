@@ -25,7 +25,9 @@
  *
  * The processor time counts every thread of the process. While the host waits
  * for the GPU, the CUDA runtime usually spins, so the processor time of GPU
- * work is close to its elapsed time.
+ * work is close to its elapsed time. Once contexts run on two or more GPUs,
+ * they wait with blocking synchronization instead, and the processor time of
+ * GPU work falls well below its elapsed time.
  *
  * A timer reads the clocks only inside its methods and makes no CUDA call, so
  * it does not wait for the GPU: time GPU work up to a point where the host

@@ -276,8 +276,7 @@ class ForceManager(_ApoObject):
         a `CharmmParameters`.
         @throws RuntimeError If either collaborator wrapper is closed or native
         construction reports success but produces a NULL handle.
-        @throws ApoCharmmError If native handle validation, allocation, or
-        CUDA-backed manager construction fails.
+        @throws ApoCharmmError If native handle validation or allocation fails.
         """
         _initialize_prototypes()
         super().__init__()

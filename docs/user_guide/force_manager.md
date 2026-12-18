@@ -22,11 +22,13 @@ context, for example with `calculatePotentialEnergy()` or by an integrator.
 - The pair-list cutoff must be positive and no greater than half the X box
   length.
 - Switching starts at `ctonnb` and ends at `ctofnb`. Initialization and every
-  rebuild after a change require `ctonnb < ctofnb < cutoff`; the setters do
+  rebuild after a change require `ctonnb < ctofnb < cutoff`. The setters do
   not check the order, so the three values can be changed in any order before
   the next force calculation.
-- The aggregate energy is updated only by a calculation that requests energy;
-  otherwise the previous value remains and is stale.
+- The aggregate energy is updated only by a calculation that requests energy.
+  Otherwise the previous value remains and is stale.
+- A force manager serves one context. A context refuses a manager that another
+  live context uses.
 
 ## Quick Start
 

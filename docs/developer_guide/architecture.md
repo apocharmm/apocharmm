@@ -45,11 +45,15 @@ force manager adds them into a double-precision aggregate. Integrators and
 subscribed forces each own a private CUDA stream, and the force manager orders
 and synchronizes the streams of the forces subscribed to it.
 
-CUDA work runs on the calling thread's current device. Kernel launch limits
-come from a table of every visible GPU's properties that `src/cuda_utils.cu`
-reads once, at the first query; the launch helpers in `include/cuda_utils.h`
-look up the current device's entry, so a force manager also works without a
-context.
+Each context runs on one GPU, which it takes from the
+[DeviceRegistry](@ref device_registry) when it is constructed: the visible GPU
+with the fewest live contexts. Every method that does CUDA work first makes the
+context's GPU current, and the force manager, integrators, and minimizers
+attached to the context run on it. A restraint creates its GPU state at its
+first use, on its force manager's GPU. Kernel launch limits come from the
+registry's table of every visible GPU's properties, read once at the first
+query. The launch helpers in `include/cuda_utils.h` look up the current device's
+entry, so a force manager also works without a context.
 
 ## C ABI
 

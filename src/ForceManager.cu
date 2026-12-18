@@ -28,6 +28,7 @@ ForceManager::ForceManager(void) {
   m_Prm = nullptr;
 
   m_IsInitialized = false;
+  m_Device = -1;
 
   m_BondedForceDirty = false;
   m_ReciprocalForceDirty = false;
@@ -64,18 +65,6 @@ ForceManager::ForceManager(void) {
   m_BondedForcePtr = nullptr;
   m_ReciprocalForcePtr = nullptr;
   m_DirectForcePtr = nullptr;
-
-  m_BondedVirial.resize(9);
-  m_ReciprocalVirial.resize(9);
-  m_DirectVirial.resize(9);
-  m_SubscribedForceVirial.resize(9);
-  m_TotalVirial.resize(9);
-
-  m_BondedVirial.setToValue(0.0);
-  m_ReciprocalVirial.setToValue(0.0);
-  m_DirectVirial.setToValue(0.0);
-  m_SubscribedForceVirial.setToValue(0.0);
-  m_TotalVirial.setToValue(0.0);
 
   m_ClearGraphCreated = false;
   m_ClearGraph = nullptr;
@@ -181,6 +170,7 @@ void ForceManager::addPrm(const std::vector<std::filesystem::path> &prmList) {
 }
 
 void ForceManager::setBoxDimensions(const std::vector<double> &boxDimensions) {
+  this->makeDeviceCurrent();
   this->checkBoxDimensions(boxDimensions);
   m_BoxDimensions = boxDimensions;
 
@@ -422,6 +412,7 @@ CudaEnergyVirial &ForceManager::getDirectEnergyVirial(void) {
 }
 
 std::map<std::string, double> ForceManager::getEnergyComponents(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
 
   std::map<std::string, double> energyDecompositionMap;
@@ -475,28 +466,33 @@ std::shared_ptr<cudaStream_t> ForceManager::getForceManagerStream(void) {
 }
 
 std::shared_ptr<Force<long long int>> ForceManager::getBondedForcevalues(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
   cudaCheck(cudaStreamSynchronize(*m_ForceManagerStream));
   return m_BondedForceValues;
 }
 std::shared_ptr<Force<long long int>>
 ForceManager::getReciprocalForcevalues(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
   cudaCheck(cudaStreamSynchronize(*m_ForceManagerStream));
   return m_ReciprocalForceValues;
 }
 std::shared_ptr<Force<long long int>> ForceManager::getDirectForcevalues(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
   cudaCheck(cudaStreamSynchronize(*m_ForceManagerStream));
   return m_DirectForceValues;
 }
 std::shared_ptr<Force<double>> ForceManager::getTotalForcevalues(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
   cudaCheck(cudaStreamSynchronize(*m_ForceManagerStream));
   return m_TotalForceValues;
 }
 
 std::shared_ptr<Force<double>> ForceManager::getForces(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
   cudaCheck(cudaStreamSynchronize(*m_ForceManagerStream));
   return m_TotalForceValues;
@@ -537,6 +533,7 @@ CudaContainer<double> &ForceManager::getPotentialEnergy(void) {
 }
 
 float ForceManager::getPotentialEnergies(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
   // TODO : Don't do this
   // Pb : this should not be done on the Host side
@@ -566,6 +563,7 @@ float ForceManager::getPotentialEnergies(void) {
 }
 
 CudaContainer<double> &ForceManager::getVirial(void) {
+  this->makeDeviceCurrent();
   this->checkInitialized();
 
   m_BondedEnergyVirial.getVirial(m_BondedVirial);
@@ -632,6 +630,31 @@ std::vector<std::shared_ptr<ForceManager>> &ForceManager::getChildren(void) {
   return m_Children;
 }
 
+void ForceManager::makeDeviceCurrent(void) const {
+  if (m_Device >= 0)
+    cudaCheck(cudaSetDevice(m_Device));
+  return;
+}
+
+void ForceManager::adoptCurrentDevice(void) {
+  int device = 0;
+  cudaCheck(cudaGetDevice(&device));
+
+  if (m_Device < 0 || m_Device == device)
+    return;
+
+  // The manager and its subscribed forces free their state on the old GPU, and
+  // the next initialize() builds it again on the current one.
+  this->makeDeviceCurrent();
+  this->dealloc();
+  m_IsInitialized = false;
+  for (ForceView &forceView : m_ForceViews)
+    forceView.releaseDevice();
+  cudaCheck(cudaSetDevice(device));
+
+  return;
+}
+
 void ForceManager::initialize(void) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
@@ -669,6 +692,25 @@ void ForceManager::initialize(void) {
                         std::to_string(numAtoms));
 
   this->checkSwitchingDistances();
+
+  // A repeated initialization first frees everything the previous one made, and
+  // the manager is not initialized until the end. Everything is made on the
+  // calling thread's current GPU, which the manager records.
+  this->dealloc();
+  m_IsInitialized = false;
+  cudaCheck(cudaGetDevice(&m_Device));
+
+  m_BondedVirial.resize(9);
+  m_ReciprocalVirial.resize(9);
+  m_DirectVirial.resize(9);
+  m_SubscribedForceVirial.resize(9);
+  m_TotalVirial.resize(9);
+
+  m_BondedVirial.setToValue(0.0);
+  m_ReciprocalVirial.setToValue(0.0);
+  m_DirectVirial.setToValue(0.0);
+  m_SubscribedForceVirial.setToValue(0.0);
+  m_TotalVirial.setToValue(0.0);
 
   // Bonded
   m_BondedStream = std::make_shared<cudaStream_t>();
@@ -723,6 +765,8 @@ void ForceManager::initialize(void) {
 }
 
 void ForceManager::resetNeighborList(const Float4 *xyzq) {
+  this->makeDeviceCurrent();
+
   // JEG260802: Did not add error checking here because this function is called
   // frequently. i.e. Did not want to slow dynamics down. Users should not be
   // calling this function themselves.
@@ -741,6 +785,8 @@ void ForceManager::resetNeighborList(const Float4 *xyzq) {
 
 void ForceManager::calcForcePart1(const bool reset, const bool calcEnergy,
                                   const bool calcVirial) {
+  this->makeDeviceCurrent();
+
   APOCHARMM_REQUIRE(
       !reset, ApoCharmmErrorCode::NotImplemented,
       "Force \"reset\" is not implemented (JEG260807: deprecate in future)");
@@ -783,6 +829,8 @@ void ForceManager::calcForcePart1(const bool reset, const bool calcEnergy,
 
 void ForceManager::calcForcePart2(const Float4 *xyzq, const bool calcEnergy,
                                   const bool calcVirial) {
+  this->makeDeviceCurrent();
+
   // JEG260902: This is added here so the neighbor list can be rebuilt. It
   // should not normally be called during dynamics unless you're doing something
   // absolutely wild.
@@ -883,6 +931,8 @@ UpdatePotentialEnergyKernel2(double *__restrict__ pe,
 
 void ForceManager::calcForcePart3(const Float4 *xyzq, const bool calcEnergy,
                                   const bool calcVirial) {
+  this->makeDeviceCurrent();
+
   // JEG260802: Did not add error checking here because this function is called
   // frequently. i.e. Did not want to slow dynamics down. Users should not be
   // calling this function themselves.
@@ -1420,6 +1470,29 @@ void ForceManager::checkInitialized(void) const {
 }
 
 void ForceManager::dealloc(void) noexcept {
+  // The backends go first, while the streams they use still exist.
+  m_BondedForcePtr.reset();
+  m_ReciprocalForcePtr.reset();
+  m_DirectForcePtr.reset();
+
+  m_BondedForceValues.reset();
+  m_ReciprocalForceValues.reset();
+  m_DirectForceValues.reset();
+  m_TotalForceValues.reset();
+
+  m_BondedEnergyVirial.deallocateBuffer();
+  m_ReciprocalEnergyVirial.deallocateBuffer();
+  m_DirectEnergyVirial.deallocateBuffer();
+
+  m_ShakeAtoms.releaseDevice();
+  m_ShakeParams.releaseDevice();
+  m_TotalPotentialEnergy.releaseDevice();
+  m_BondedVirial.releaseDevice();
+  m_ReciprocalVirial.releaseDevice();
+  m_DirectVirial.releaseDevice();
+  m_SubscribedForceVirial.releaseDevice();
+  m_TotalVirial.releaseDevice();
+
   if (m_BondedStream != nullptr) {
     destroy_cuda_stream_noexcept(m_BondedStream.get());
     m_BondedStream.reset();
@@ -1451,6 +1524,7 @@ void ForceManager::dealloc(void) noexcept {
   }
 
   m_ClearGraphCreated = false;
+  m_Device = -1;
 
   return;
 }

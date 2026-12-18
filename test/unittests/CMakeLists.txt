@@ -5,6 +5,7 @@ set(SOURCES_UNITTESTS_TESTS
   unittest-strUtils.cpp
   unittest-deviceVector.cpp
   unittest-cudaContainer.cpp
+  unittest-deviceRegistry.cpp
   unittest-timer.cpp
   unittest-nothrowDestruction.cpp
 

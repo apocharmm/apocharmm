@@ -296,9 +296,10 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceConstruction", "[mmfp]", float,
     CHECK(force.getMasses() == masses);
     CHECK(force.getNumTerms() == 0);
     REQUIRE(force.getStream() != nullptr);
-    CHECK(*force.getStream() != nullptr);
     REQUIRE(force.getForce() != nullptr);
-    CHECK(force.getForce()->size() == NUM_ATOMS);
+    // The first use creates the stream and the force array.
+    CHECK(*force.getStream() == nullptr);
+    CHECK(force.getForce()->size() == 0);
     REQUIRE(force.getEnergyVirial() != nullptr);
 
     psf->getMasses()[0] = 99.0;
@@ -309,6 +310,9 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceConstruction", "[mmfp]", float,
     CHECK(force.getMasses() == masses);
     force.reset();
     CHECK(force.getMasses() == masses);
+    force.clear();
+    CHECK(*force.getStream() != nullptr);
+    CHECK(force.getForce()->size() == NUM_ATOMS);
     CheckOutput("initial output", ReadOutput(force), 0.0,
                 std::vector<Double3>(NUM_ATOMS, MakeDouble3(0.0, 0.0, 0.0)));
   }
@@ -1398,8 +1402,8 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
   CHECK(ctx->getPeriodicBoundaryCondition() == PBC::P1);
   CHECK(fm->getPeriodicBoundaryCondition() == PBC::P1);
 
-  // A context that already stores P21 refuses this manager before it replaces
-  // its own manager or changes this one.
+  // A manager serves one context, so another context refuses this one before
+  // it replaces its own manager or changes this one.
   auto p21Context = std::make_shared<CharmmContext>(psf, prm);
   p21Context->setPeriodicBoundaryCondition(PBC::P21);
   const auto p21Manager = p21Context->getForceManager();
@@ -1409,7 +1413,22 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
         return;
       },
       ApoCharmmErrorCode::InvalidArgument,
+      "ForceManager is attached to another CharmmContext; a ForceManager "
+      "serves one context");
+
+  // The context, which stores P21, also refuses a free manager whose
+  // subscribed force does not support P21.
+  auto p1Manager = std::make_shared<ForceManager>(psf, prm);
+  p1Manager->subscribe(force, "mmfp", force->getStream(), force->getForce(),
+                       force->getEnergyVirial());
+  apo_test::CheckApoCharmmError(
+      [&](void) -> void {
+        p21Context->setForceManager(p1Manager);
+        return;
+      },
+      ApoCharmmErrorCode::InvalidArgument,
       "Subscribed force does not support periodic boundary condition value 2");
+  p1Manager->unsubscribe(force);
   CHECK(p21Context->getForceManager() == p21Manager);
   CHECK(p21Context->getPeriodicBoundaryCondition() == PBC::P21);
   CHECK(fm->isInitialized());

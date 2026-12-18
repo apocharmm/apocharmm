@@ -52,7 +52,9 @@ cycles.
 ## Ownership and Lifetime
 
 A native minimizer retains its context with a `std::shared_ptr` and owns one
-CUDA stream, its work arrays, and its output file stream. Its destructor is
+CUDA stream, which `setCharmmContext()` creates on the context's GPU, its work
+arrays, which `minimize()` sizes on that GPU after it made the GPU current, and
+its output file stream. Its constructor does no CUDA work, and its destructor is
 non-throwing.
 
 The C ABI concrete handle owns a shared native minimizer and embeds an

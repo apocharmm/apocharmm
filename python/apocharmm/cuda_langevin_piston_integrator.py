@@ -241,8 +241,8 @@ class CudaLangevinPistonIntegrator(CudaLeapFrogIntegrator):
         @param[in] time_step Value converted to C `double`, interpreted as a
         finite positive time step in picoseconds.
         @throws TypeError If conversion fails.
-        @throws ApoCharmmError With native status `APO_STATUS_INVALID_ARGUMENT`,
-        `APO_STATUS_CUDA_ERROR`, or `APO_STATUS_RUNTIME_ERROR`.
+        @throws ApoCharmmError With native status `APO_STATUS_INVALID_ARGUMENT`
+        or `APO_STATUS_RUNTIME_ERROR`.
         @throws RuntimeError If a successful native call produces a `NULL`
         concrete or base-view handle.
         @post The crystal getter returns `CrystalType.UNSET` until a configured

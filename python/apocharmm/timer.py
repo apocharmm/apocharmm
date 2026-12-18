@@ -94,11 +94,13 @@ class Timer(_ApoObject):
     @brief Measures elapsed time and processor time over start-stop intervals.
 
     A timer adds up the elapsed (wall-clock) time and the processor time of
-    every interval between `start()` and `stop()`; while an interval runs, the
+    every interval between `start()` and `stop()`. While an interval runs, the
     getters include it. A `start()` while the timer runs keeps the first start
     time, and a `stop()` while it is stopped adds nothing. The processor time
     counts the whole process, so under the CUDA runtime's spin-wait it is close
-    to the elapsed time of GPU work.
+    to the elapsed time of GPU work. Once contexts run on two or more GPUs, they
+    wait with blocking synchronization instead, and the processor time falls
+    well below the elapsed time.
 
     The wrapper owns one C handle. `close()`, `destroy()`, and context-manager
     exit release it; they do not stop or print the timer. Calling a method after

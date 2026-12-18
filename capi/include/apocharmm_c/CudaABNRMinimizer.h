@@ -47,7 +47,6 @@ typedef struct apo_cuda_abnr_minimizer apo_cuda_abnr_minimizer;
  *
  * @retval APO_STATUS_OK A newly owned handle was written to `*out`.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` is `NULL`.
- * @retval APO_STATUS_CUDA_ERROR The CUDA stream could not be created.
  * @retval APO_STATUS_RUNTIME_ERROR Host allocation or another unexpected C++
  * exception failed.
  *

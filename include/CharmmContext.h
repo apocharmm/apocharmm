@@ -44,6 +44,15 @@
  * storage are coherent only after the explicit transfers performed by the
  * documented mutators or by a caller using the mutable container accessors.
  *
+ * Each context runs on one GPU. Its constructors take the visible GPU with the
+ * fewest live contexts from the @ref DeviceRegistry (on a tie, the calling
+ * thread's current GPU, else the lowest index), make it current, and print a
+ * two-line report of it. Once contexts occupy two or more GPUs, those GPUs
+ * wait for work by sleeping (blocking sync) instead of spinning. The
+ * destructor gives the GPU slot back. Every method that does CUDA work first
+ * makes the context's GPU current with makeDeviceCurrent(), and the force
+ * manager, integrators, and minimizers attached to the context run on it.
+ *
  * The force manager stores only a weak backlink to the context. Construct a
  * context through `std::make_shared<CharmmContext>` when the backlink is
  * required.
@@ -52,12 +61,12 @@
  * synchronization whenever any participating operation can mutate the context,
  * an attached collaborator, a returned container, or device storage.
  *
- * Copy construction deep-copies the context-owned containers and shares the
- * PSF and parameter objects, but does not copy the force-manager association.
- * The selected crystal symmetry is copied. Copy assignment is defaulted and
- * performs the memberwise assignment, including the force-manager association.
- * No implicit move operations are generated because a copy constructor is
- * explicitly declared.
+ * Copy construction takes a GPU like any new context, deep-copies the
+ * context-owned containers to it, and shares the PSF and parameter objects,
+ * but does not copy the force-manager association. The selected crystal
+ * symmetry is copied. Copy assignment is deleted, because a context owns its
+ * GPU slot and the arrays on that GPU. No implicit move operations are
+ * generated because a copy constructor is explicitly declared.
  *
  * @warning Operations that update host state and then perform CUDA work are not
  * transactional. A CUDA or backend failure can leave already-applied host-side
@@ -73,8 +82,8 @@ public:
    * The atom count and degree-of-freedom count are initialized to `-1`, the box
    * is unset, the crystal type is `CRYSTAL::UNSET`, the stored random seed is
    * zero, and coordinate, charge, velocity, and inverse-mass storage is empty.
-   * Scalar energy and tensor bookkeeping containers are allocated with their
-   * implementation-defined initial sizes.
+   * The constructor takes a GPU for the context, makes it current, and prints
+   * which one (see the class description).
    *
    * Holonomic constraints are enabled, as in the PSF/parameter and
    * ForceManager constructors. Once the force manager is initialized, the
@@ -86,8 +95,8 @@ public:
    * @post The context cannot perform force calculations until a PSF,
    * parameters, force manager, valid box, and coordinates have been supplied.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if allocation
-   * of context-owned CUDA storage fails.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if no GPU is
+   * visible or a CUDA call that takes or reports the GPU fails.
    */
   CharmmContext(void);
 
@@ -98,7 +107,8 @@ public:
    * a new `ForceManager`, copies atom charges, masses, fixed atoms, and groups
    * from the PSF, enables holonomic-constraint degree-of-freedom accounting,
    * and selects a seed with `std::random_device`. The force manager remains
-   * uninitialized until a valid three-dimensional box is also available.
+   * uninitialized until a valid three-dimensional box is also available. The
+   * context takes a GPU first, like the default constructor.
    *
    * @param[in] psf Shared PSF owner. The pointer must be non-null and is
    * retained by the context.
@@ -107,8 +117,9 @@ public:
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * either pointer is null or imported state violates a native validation rule.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if GPU runtime
-   * setup, storage allocation, or a required transfer fails.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if no GPU is
+   * visible, or taking the GPU, storage allocation, or a required transfer
+   * fails.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if native
    * topology or parameter preparation fails.
    */
@@ -124,7 +135,9 @@ public:
    * Holonomic constraints are enabled, as in the default and PSF/parameter
    * constructors. When the imported state is complete, construction
    * initializes the manager if needed and computes the constrained
-   * degree-of-freedom count.
+   * degree-of-freedom count. The context takes a GPU first, like the default
+   * constructor. A manager initialized on another GPU moves to it (see
+   * setForceManager()).
    *
    * An incomplete force manager is accepted. Operations requiring initialized
    * force storage continue to report a not-initialized error until the missing
@@ -133,11 +146,11 @@ public:
    * @param[in] fm Shared force-manager owner. The pointer must be non-null and
    * is retained by the context.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::InvalidArgument` if `fm` is null or imported
-   * configuration is invalid.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if GPU setup or
-   * force-manager initialization encounters a CUDA failure.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * `fm` is null, serves another live context, or imported configuration is
+   * invalid.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if no GPU is
+   * visible, or taking the GPU or force-manager initialization fails in CUDA.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if native
    * force-manager initialization fails for another verified runtime condition.
    */
@@ -146,17 +159,19 @@ public:
   /**
    * @brief Destroys context-owned storage and releases shared collaborators.
    *
+   * The context's GPU slot is given back to the @ref DeviceRegistry.
    * Destruction is non-throwing. Cleanup failures from nested CUDA-owning
    * objects are not propagated from this destructor.
    */
-  ~CharmmContext(void) noexcept = default;
+  ~CharmmContext(void) noexcept;
 
   /**
    * @brief Constructs a context from another context's stored state.
    *
-   * Context-owned coordinate, velocity, inverse-mass, fixed-atom, and group
-   * containers are deep-copied. PSF and parameter objects remain shared. Energy
-   * table history is reset.
+   * The copy takes a GPU like any new context, so it can run on another GPU
+   * than `other`. Context-owned coordinate, velocity, inverse-mass, fixed-atom,
+   * and group containers are deep-copied to it. PSF and parameter objects
+   * remain shared. Energy table history is reset.
    *
    * The force-manager association is not copied, so the result cannot evaluate
    * forces until a force manager is attached separately.
@@ -164,13 +179,16 @@ public:
    * @param[in] other Context whose current state is copied. The source remains
    * unchanged.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if copying a
-   * context-owned CUDA container fails.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if taking a GPU
+   * or copying a context-owned CUDA container fails.
    */
   CharmmContext(const CharmmContext &other);
 
-  /** @brief Performs memberwise assignment, including shared collaborators. */
-  CharmmContext &operator=(const CharmmContext &other) = default;
+  /**
+   * @brief Copy assignment is deleted: a context owns its GPU slot and the
+   * arrays on that GPU.
+   */
+  CharmmContext &operator=(const CharmmContext &other) = delete;
 
 public: // Setters
   /**
@@ -240,11 +258,23 @@ public: // Setters
    * When the context is owned by `std::shared_ptr`, the manager receives a weak
    * backlink to the context. No ownership cycle is created.
    *
+   * A manager initialized on another GPU releases its GPU state and that of
+   * its subscribed forces (see ForceManager::adoptCurrentDevice()) and is
+   * initialized again on the context's GPU. A manager serves one context, so
+   * one that still has a backlink to another live context is rejected, and
+   * the manager this one replaces loses its backlink. A constructor cannot
+   * store the backlink, because `weak_from_this()` is empty during
+   * construction: the next call of a setter that reconciles the context with
+   * its manager (setPrm(), setPsf(), setForceManager(), setBoxDimensions(),
+   * setPeriodicBoundaryCondition(), setCoordinates(), or
+   * setCoordinatesCharges()) stores it, as does linkBackForceManager(),
+   * which the C ABI create functions call right after construction.
+   *
    * @param[in] fm Shared force-manager owner. The pointer must be non-null and
    * is retained.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::InvalidArgument` if `fm` is null or synchronized
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * `fm` is null, is attached to another live context, or synchronized
    * configuration is invalid.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if
    * synchronization or initialization encounters a CUDA failure.
@@ -1572,7 +1602,32 @@ public: // Specialized functions
    */
   void requireCrystalBox(void) const;
 
+  /**
+   * @brief Makes the context's GPU current on the calling thread.
+   *
+   * Every context method that does CUDA work calls this first. Integrators,
+   * minimizers, and native code that work with the context's containers call it
+   * before they do.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if
+   * `cudaSetDevice()` fails.
+   */
+  void makeDeviceCurrent(void) const;
+
 protected:
+  /**
+   * @brief Takes a GPU for a new context.
+   *
+   * The helper asks the @ref DeviceRegistry for the GPU with the fewest live
+   * contexts, records it, turns on blocking sync on every GPU in use once two
+   * or more are, makes the GPU current, and prints the two-line GPU report. A
+   * failure after the registry counted the context gives the slot back.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if no GPU is
+   * visible or a CUDA call fails.
+   */
+  void acquireDevice(void);
+
   /**
    * @brief Formats and prints the current CHARMM energy table.
    *
@@ -1690,6 +1745,9 @@ protected:
   void zeroFixedAtomForces(void);
 
 protected:
+  /** GPU this context runs on (see acquireDevice()). */
+  int m_Device;
+
   /** Seed that `m_RandomGenerator` last started from. */
   std::uint64_t m_RandomSeed;
   /** Generator that `assignVelocitiesAtTemperature()` draws from. */

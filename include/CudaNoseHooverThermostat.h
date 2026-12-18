@@ -34,6 +34,12 @@
  * change is zero, so a bath at rest stays at rest and does not couple, as
  * CHARMM's `DYNA NOSE` treats a zero `QREF`.
  *
+ * The constructor fills only the host copies. `allocateDevice()` allocates the
+ * device copies on the GPU that is current then and uploads the host values.
+ * The integrator calls it when it attaches to a context. Before that, the
+ * setters and `reset()` write only the host copies. Afterwards they also copy
+ * the changed values to the device on the stream.
+ *
  * Kernels and copies are ordered on the stream set by `setStream()`.
  *
  * @see cuda_integrators
@@ -43,8 +49,8 @@ public:
   /**
    * @brief Constructs a heat bath with a coupling mass of 100 and zero state.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the state
-   * cannot be allocated or initialized.
+   * Only the host copies are filled. The constructor does no CUDA work (see
+   * allocateDevice()).
    */
   CudaNoseHooverThermostat(void);
 
@@ -137,8 +143,8 @@ public:
    *
    * The coupling mass is unchanged.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the state
-   * cannot be zeroed on the device.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the zeroed
+   * state cannot be copied to the device.
    */
   void reset(void);
 
@@ -199,6 +205,28 @@ public:
   static double estimateMass(const double totalMass);
 
 public:
+  /**
+   * @brief Allocates the device copies on the current GPU and uploads the host
+   * values.
+   *
+   * The integrator calls this when it attaches to a context, after it made the
+   * context's GPU current and created the stream. The uploads are enqueued on
+   * the stream.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if an
+   * allocation fails or an upload cannot be enqueued.
+   */
+  void allocateDevice(void);
+
+  /**
+   * @brief Frees the device copies.
+   *
+   * A failed attachment calls this, so that a later one can allocate them on
+   * another GPU. The host copies keep their values. Errors from CUDA are
+   * discarded.
+   */
+  void releaseDevice(void) noexcept;
+
   /**
    * @brief Copies the current velocity and change to the previous ones.
    *

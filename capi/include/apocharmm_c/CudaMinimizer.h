@@ -60,6 +60,8 @@ typedef struct apo_cuda_minimizer apo_cuda_minimizer;
  * @retval APO_STATUS_OK The context was retained.
  * @retval APO_STATUS_INVALID_ARGUMENT Either handle or native object is `NULL`,
  * or a context was already attached.
+ * @retval APO_STATUS_CUDA_ERROR The context's GPU could not be made current,
+ * or the minimizer's stream could not be created there.
  * @retval APO_STATUS_RUNTIME_ERROR An unexpected C++ exception crossed the C
  * ABI boundary.
  *

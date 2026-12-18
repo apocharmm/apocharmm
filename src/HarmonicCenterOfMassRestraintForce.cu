@@ -28,7 +28,7 @@ HarmonicCenterOfMassRestraintForce<AT, CT>::HarmonicCenterOfMassRestraintForce(
       m_BoxDimensions{0.0, 0.0, 0.0}, m_DeviceDataDirty(true),
       m_ReferencePosition{0.0, 0.0, 0.0}, m_ReferenceMask{1, 1, 1},
       m_Selection(0, AtomSelection::InitialValue::ALL), m_EnergyVirial(nullptr),
-      m_Forces(nullptr), m_Stream(nullptr) {
+      m_Forces(nullptr), m_Stream(nullptr), m_Device(-1) {
   APOCHARMM_REQUIRE(psf != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmPSF must not be null");
 
@@ -56,12 +56,11 @@ HarmonicCenterOfMassRestraintForce<AT, CT>::HarmonicCenterOfMassRestraintForce(
   m_NumAtoms = numAtoms;
 
   m_Masses = masses;
-  m_PartialSums.resize(1);
-  m_RestraintState.resize(1);
   m_Selection.setNumAtoms(numAtoms, AtomSelection::InitialValue::ALL);
 
-  m_PartialSums.set(CT4{});
-  m_RestraintState.set(CT4{});
+  // The host copy of the restraint state is zero and never written. The first
+  // use creates the device arrays, the force array, and the stream.
+  m_RestraintState.getHostArray().assign(1, CT4{});
 
   this->updateSelectedAtoms();
 
@@ -69,10 +68,8 @@ HarmonicCenterOfMassRestraintForce<AT, CT>::HarmonicCenterOfMassRestraintForce(
   m_EnergyVirial->insert("hmcm");
 
   m_Forces = std::make_shared<Force<AT>>();
-  m_Forces->realloc(numAtoms, 1.5f);
 
   m_Stream = std::make_shared<cudaStream_t>();
-  cudaCheck(cudaStreamCreate(m_Stream.get()));
 }
 
 template <typename AT, typename CT>
@@ -270,6 +267,7 @@ void HarmonicCenterOfMassRestraintForce<AT, CT>::initialize(
                         std::to_string(numAtoms));
 
   this->setBoxDimensions(boxDimensions);
+  this->allocateDevice();
   this->syncDeviceData();
 
   return;
@@ -277,6 +275,7 @@ void HarmonicCenterOfMassRestraintForce<AT, CT>::initialize(
 
 template <typename AT, typename CT>
 void HarmonicCenterOfMassRestraintForce<AT, CT>::clear(void) {
+  this->allocateDevice();
   m_EnergyVirial->clear(*m_Stream);
   m_Forces->clear(*m_Stream);
   return;
@@ -490,6 +489,7 @@ void HarmonicCenterOfMassRestraintForce<AT, CT>::calcForce(
   if (m_NumSelected <= 0 || m_ForceConstant == 0.0)
     return;
 
+  this->allocateDevice();
   this->syncDeviceData();
 
   constexpr int numThreads = 256;
@@ -537,6 +537,50 @@ void HarmonicCenterOfMassRestraintForce<AT, CT>::calcForce(
                       m_AtomIndices.getDeviceArray().data(),
                       m_AtomWeights.getDeviceArray().data(), m_NumSelected,
                       m_RestraintState.getDeviceArray().data()));
+
+  return;
+}
+
+template <typename AT, typename CT>
+void HarmonicCenterOfMassRestraintForce<AT, CT>::releaseDevice(void) noexcept {
+  destroy_cuda_stream_noexcept(m_Stream.get());
+  m_Forces->release();
+  m_EnergyVirial->deallocateBuffer();
+  m_AtomIndices.releaseDevice();
+  m_AtomWeights.releaseDevice();
+  m_PartialSums.releaseDevice();
+  m_RestraintState.releaseDevice();
+  m_DeviceDataDirty = true;
+  m_Device = -1;
+  return;
+}
+
+template <typename AT, typename CT>
+void HarmonicCenterOfMassRestraintForce<AT, CT>::allocateDevice(void) {
+  int device = 0;
+  cudaCheck(cudaGetDevice(&device));
+
+  if (*m_Stream != nullptr) {
+    APOCHARMM_REQUIRE(
+        device == m_Device, ApoCharmmErrorCode::InvalidArgument,
+        "HarmonicCenterOfMassRestraintForce has GPU state on CUDA device " +
+            std::to_string(m_Device) + " and cannot run on device " +
+            std::to_string(device) + "; a restraint serves one ForceManager");
+
+    return;
+  }
+
+  // A restraint with a stream has all of its GPU state: the stream comes last,
+  // and a failure frees whatever was made, so a later use starts over.
+  try {
+    m_Forces->realloc(m_NumAtoms, 1.5f);
+    m_DeviceDataDirty = true;
+    cudaCheck(cudaStreamCreate(m_Stream.get()));
+  } catch (...) {
+    this->releaseDevice();
+    throw;
+  }
+  m_Device = device;
 
   return;
 }
@@ -596,6 +640,7 @@ void HarmonicCenterOfMassRestraintForce<AT, CT>::syncDeviceData(void) {
   // The host copies of both reduction records are zero and never written, so
   // clearing the device copies keeps the mirrors equal.
   m_PartialSums.resize(numBlocks);
+  m_RestraintState.resize(m_RestraintState.size());
   clear_gpu_array<CT4>(m_PartialSums.getDeviceArray().data(),
                        m_PartialSums.size(), *m_Stream);
   clear_gpu_array<CT4>(m_RestraintState.getDeviceArray().data(),

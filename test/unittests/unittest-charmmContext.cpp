@@ -14,6 +14,7 @@
 #include "CharmmPSF.h"
 #include "CharmmParameters.h"
 #include "Crystal.h"
+#include "DeviceRegistry.h"
 #include "ForceManager.h"
 #include "PBC.h"
 #include "apo_test_helpers.h"
@@ -215,8 +216,8 @@ TEST_CASE("CharmmContextRejectsInvalidStagedBoxDimensions") {
 }
 
 TEST_CASE("CharmmContextOwnsExplicitCrystalType") {
-  static_assert(std::is_copy_assignable<CharmmContext>::value,
-                "Context retains memberwise copy assignment");
+  static_assert(!std::is_copy_assignable<CharmmContext>::value,
+                "A context owns its GPU slot, so it cannot be assigned");
 
   CharmmContext context;
   CHECK(context.getCrystalType() == CRYSTAL::UNSET);
@@ -267,10 +268,6 @@ TEST_CASE("CharmmContextOwnsExplicitCrystalType") {
   CharmmContext copied(context);
   CHECK(copied.getCrystalType() == CRYSTAL::ORTHORHOMBIC);
   CHECK_NOTHROW(copied.requireCrystalBox());
-  CharmmContext assigned;
-  assigned = context;
-  CHECK(assigned.getCrystalType() == CRYSTAL::ORTHORHOMBIC);
-  CHECK_NOTHROW(assigned.requireCrystalBox());
 }
 
 TEST_CASE("CharmmContextValidatesCrystalBoxCompatibility") {
@@ -1097,24 +1094,108 @@ TEST_CASE("CharmmContextsOnTwoGpusShareOnePsf") {
   auto crd =
       std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
 
-  int startingDevice = 0;
-  cudaCheck(cudaGetDevice(&startingDevice));
-
-  // A context runs on the device that is current when it is built, and each
-  // one is released before the next device becomes current. Setting the
-  // coordinates images the groups on that device.
+  // Each new context takes the GPU with the fewest live contexts, so two
+  // live contexts run on two GPUs. Setting the coordinates images the groups
+  // on each context's GPU.
+  std::vector<std::shared_ptr<CharmmContext>> contexts;
+  std::vector<int> devices;
   std::vector<double> energies;
-  for (const int device : {0, 1}) {
-    cudaCheck(cudaSetDevice(device));
-
+  for (int i = 0; i < 2; i++) {
     auto ctx = std::make_shared<CharmmContext>(psf, prm);
     ctx->setBoxDimensions({50.0, 50.0, 50.0});
     ctx->setCoordinates(crd);
     ctx->calculatePotentialEnergy(false, false);
     energies.push_back(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()));
+
+    int device = -1;
+    cudaCheck(cudaGetDevice(&device));
+    devices.push_back(device);
+    contexts.push_back(ctx);
   }
 
-  cudaCheck(cudaSetDevice(startingDevice));
-
+  CHECK(devices[1] != devices[0]);
   CHECK(energies[1] == Approx(energies[0]));
+}
+
+TEST_CASE("CharmmContextTakesAGpuAndGivesItBack") {
+  DeviceRegistry &registry = DeviceRegistry::getInstance();
+  const int numDevices = registry.getNumDevices();
+
+  std::vector<int> numContexts(numDevices);
+  for (int i = 0; i < numDevices; i++)
+    numContexts[i] = registry.getNumContexts(i);
+
+  int device = -1;
+  {
+    const CharmmContext context;
+
+    // The constructor leaves the context's GPU current and counts the context
+    // there.
+    cudaCheck(cudaGetDevice(&device));
+    CHECK(registry.getNumContexts(device) == numContexts[device] + 1);
+
+    // makeDeviceCurrent() comes back to it from any other GPU.
+    cudaCheck(cudaSetDevice((device + 1) % numDevices));
+    context.makeDeviceCurrent();
+    int currentDevice = -1;
+    cudaCheck(cudaGetDevice(&currentDevice));
+    CHECK(currentDevice == device);
+  }
+
+  // The destructor gives the slot back.
+  CHECK(registry.getNumContexts(device) == numContexts[device]);
+}
+
+TEST_CASE("CharmmContextReportsItsGpu") {
+  DeviceRegistry &registry = DeviceRegistry::getInstance();
+
+  CoutCapture capture;
+  const CharmmContext context;
+
+  int device = -1;
+  cudaCheck(cudaGetDevice(&device));
+  const cudaDeviceProp &properties = registry.getProperties(device);
+  char pciBusId[16];
+  cudaCheck(cudaDeviceGetPCIBusId(pciBusId, sizeof(pciBusId), device));
+
+  std::ostringstream expected;
+  expected << " GPU> CharmmContext uses CUDA device " << device << " of "
+           << registry.getNumDevices() << ": " << properties.name << '\n'
+           << " GPU> PCI " << pciBusId << ", compute capability "
+           << properties.major << '.' << properties.minor << ", "
+           << properties.totalGlobalMem / (1024 * 1024)
+           << " MiB, contexts on it: " << registry.getNumContexts(device)
+           << '\n';
+  CHECK(capture.str() == expected.str());
+}
+
+TEST_CASE("CharmmContextCopiesTakeAnotherGpu") {
+  int numDevices = 0;
+  cudaCheck(cudaGetDeviceCount(&numDevices));
+  if (numDevices < 2) {
+    APOCHARMM_WARN("CharmmContextCopiesTakeAnotherGpu needs two visible GPUs; "
+                   "observed " +
+                   std::to_string(numDevices) + ", so it is skipped");
+    return;
+  }
+
+  const CharmmContext context;
+  const CharmmContext copy(context);
+
+  // A copy takes a GPU like any new context. Once two GPUs have contexts,
+  // both wait for their work by sleeping instead of spinning.
+  std::vector<int> devices;
+  for (const CharmmContext *ctx : {&context, &copy}) {
+    ctx->makeDeviceCurrent();
+
+    int device = -1;
+    cudaCheck(cudaGetDevice(&device));
+    devices.push_back(device);
+
+    unsigned int flags = 0;
+    cudaCheck(cudaGetDeviceFlags(&flags));
+    CHECK((flags & cudaDeviceScheduleMask) == cudaDeviceScheduleBlockingSync);
+  }
+
+  CHECK(devices[1] != devices[0]);
 }

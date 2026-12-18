@@ -65,8 +65,7 @@ class CudaVelocityVerletIntegrator(CudaIntegrator):
         finite positive time step in picoseconds.
         @throws TypeError If C scalar conversion fails.
         @throws ApoCharmmError With native status
-        `APO_STATUS_INVALID_ARGUMENT`, `APO_STATUS_CUDA_ERROR`, or
-        `APO_STATUS_RUNTIME_ERROR`.
+        `APO_STATUS_INVALID_ARGUMENT` or `APO_STATUS_RUNTIME_ERROR`.
         @throws RuntimeError If a successful native call produces a `NULL`
         concrete or base-view handle.
         """

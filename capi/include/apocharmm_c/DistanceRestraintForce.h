@@ -101,26 +101,25 @@ typedef enum apo_distance_restraint_condition {
 /**
  * @brief Creates an owned distance-restraint handle from a PSF atom count.
  *
- * The native constructor copies only the PSF atom count; PSF masses are not
+ * The native constructor copies only the PSF atom count. PSF masses are not
  * read. The native object uses fixed-point `long long int` force storage,
  * single-precision arithmetic for forces and term energies, and
  * double-precision energy sums. It has the PSF atom count, no restraint
- * terms, global scale one, unset box dimensions, an atom-sized force array,
- * one energy-virial object, and one private CUDA stream.
+ * terms, global scale one, unset box dimensions, and one energy-virial
+ * object. Its first use creates the atom-sized force array and the private
+ * CUDA stream.
  *
  * @param[out] out Non-NULL pointer to the caller's handle slot. The function
  * stores `NULL` in `*out` before validating `psf` and stores a newly owned
  * handle on success.
  * @param[in] psf Borrowed live PSF handle with an initialized positive atom
- * count. The handle is borrowed only for this call; neither it nor its native
+ * count. The handle is borrowed only for this call. Neither it nor its native
  * PSF is retained.
  * @retval APO_STATUS_OK `*out` contains a newly owned handle that must be
  * released with @ref apo_distance_restraint_force_destroy.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` or `psf` is `NULL`, the PSF handle
  * contains no native object, or the atom count is zero.
  * @retval APO_STATUS_NOT_INITIALIZED The native PSF atom count is negative.
- * @retval APO_STATUS_CUDA_ERROR Native CUDA-backed output allocation, force
- * allocation, or stream creation failed.
  * @retval APO_STATUS_RUNTIME_ERROR Handle allocation, native shared ownership,
  * host-storage allocation, diagnostic construction, or another standard or
  * nonstandard C++ operation failed.

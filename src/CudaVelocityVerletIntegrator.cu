@@ -29,7 +29,7 @@ const char *CudaVelocityVerletIntegrator::getIntegratorName(void) const {
 
 const CudaContainer<Double4> &
 CudaVelocityVerletIntegrator::getCoordsDelta(void) const {
-  m_CoordsDelta.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CoordsDelta);
   return m_CoordsDelta;
 }
 
@@ -175,7 +175,9 @@ void CudaVelocityVerletIntegrator::initializeFromRestartFileImpl(
   this->resetAverages();
   if (snapshot.heatingSteps > 0) {
     m_AverageTemperatureWindowSize = snapshot.heatingSteps;
-    m_AverageTemperatureEstimators.setToValue(snapshot.averageTemperature);
+    m_AverageTemperatureEstimators.getHostArray().assign(
+        2, snapshot.averageTemperature);
+    m_AverageTemperatureEstimators.transferToDeviceAsync(*m_Stream);
   }
 
   m_TotNumSteps = snapshot.completedSteps;
@@ -241,6 +243,13 @@ void CudaVelocityVerletIntegrator::resizeAtomArrays(const int numAtoms) {
   CudaIntegrator::resizeAtomArrays(numAtoms);
   m_CoordsDelta.resize(numAtoms);
   m_KickedVelocities.resize(numAtoms);
+  return;
+}
+
+void CudaVelocityVerletIntegrator::releaseDevice(void) noexcept {
+  m_CoordsDelta.releaseDevice();
+  m_KickedVelocities.releaseDevice();
+  CudaIntegrator::releaseDevice();
   return;
 }
 
