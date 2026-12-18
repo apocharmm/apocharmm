@@ -76,5 +76,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 - The leapfrog integrators run in CHARMM's step order: DYNA block N shows step
   N, and a restart exchanged with CHARMM no longer gains or loses a force step.
   (#9)
+- Each force manager passes its own direct-space settings to the kernels, so
+  two systems in one process no longer compute with each other's box and
+  cutoffs, and the clear graph is captured in thread-local mode. (#PR)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

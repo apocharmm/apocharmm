@@ -21,8 +21,9 @@ __global__ void CUDA_14_KERNEL_NAME(
 #ifdef USE_TEXTURE_OBJECTS
     const cudaTextureObject_t vdwParam14TexObj,
 #endif
-    const int nin14list, const int nex14list, const int nin14block,
-    const xx14list_t *in14list, const xx14list_t *ex14list,
+    const DirectSettings_t settings, const int nin14list, const int nex14list,
+    const int nin14block, const xx14list_t *in14list,
+    const xx14list_t *ex14list,
 #ifdef USE_BLOCK
     const int *in14TblBlockPos, const int *ex14TblBlockPos,
     const int *in14BlockToBlock, const int *ex14BlockToBlock,
@@ -91,8 +92,8 @@ __global__ void CUDA_14_KERNEL_NAME(
 #ifdef USE_TEXTURE_OBJECTS
               vdwParam14TexObj,
 #endif
-              pos, in14list, vdwtype, vdwparam14, xyzq, fscale, stride, force,
-              vdw_pot, elec_pot, soft_f, virial);
+              settings, pos, in14list, vdwtype, vdwparam14, xyzq, fscale,
+              stride, force, vdw_pot, elec_pot, soft_f, virial);
     }
 
     if (calc_energy) {
@@ -158,7 +159,8 @@ __global__ void CUDA_14_KERNEL_NAME(
 #endif
     {
       calc_ex14_force_device<AT, CT, elec_model, calc_energy, calc_virial>(
-          pos, ex14list, xyzq, fscale, stride, force, excl_pot, virial);
+          settings, pos, ex14list, xyzq, fscale, stride, force, excl_pot,
+          virial);
     }
 
     if (calc_energy) {

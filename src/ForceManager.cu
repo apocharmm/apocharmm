@@ -792,8 +792,11 @@ void ForceManager::calcForcePart1(const bool reset, const bool calcEnergy,
       "Force \"reset\" is not implemented (JEG260807: deprecate in future)");
 
   if (!m_ClearGraphCreated) {
+    // Thread-local capture: other host threads keep using CUDA while this
+    // thread records the graph. A global capture would refuse their allocations
+    // and synchronizations until the recording ends.
     cudaCheck(cudaStreamBeginCapture(*m_ForceManagerStream,
-                                     cudaStreamCaptureModeGlobal));
+                                     cudaStreamCaptureModeThreadLocal));
     m_BondedForceValues->clear(*m_ForceManagerStream);
     m_ReciprocalForceValues->clear(*m_ForceManagerStream);
     m_DirectForceValues->clear(*m_ForceManagerStream);

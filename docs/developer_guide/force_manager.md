@@ -257,7 +257,14 @@ and virial output. Aggregate force storage is complete when the full
 `calcForce()` call returns.
 
 The first force-clear phase captures a CUDA graph that references the three
-built-in fixed-point force arrays. The graph is reused on later evaluations.
+built-in fixed-point force arrays. The capture is thread-local, so the calls
+that CUDA refuses during a capture are refused only on the recording thread,
+and other host threads keep using CUDA. The graph is reused on later
+evaluations.
+
+Each direct-space backend keeps its own nonbonded settings (box lengths,
+cutoffs and switching constants) and passes them to every kernel launch as a
+kernel argument, so managers in one process never share them.
 
 `reset=true` is recognized but not implemented. Rebuild the neighbor list
 through the dedicated native method where appropriate.

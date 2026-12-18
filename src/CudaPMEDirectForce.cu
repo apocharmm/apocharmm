@@ -98,8 +98,7 @@ CudaPMEDirectForce<AT, CT>::CudaPMEDirectForce(CudaPMEDirectForce &&other)
       energyVirial(other.energyVirial), strVdw(other.strVdw),
       strElec(other.strElec), strExcl(other.strExcl) {
 
-  h_setup = other.h_setup;
-  other.h_setup = 0;
+  settings = other.settings;
 
   vdwparam = other.vdwparam;
   nvdwparam = other.nvdwparam;
@@ -174,7 +173,7 @@ CudaPMEDirectForce<AT, CT>::CudaPMEDirectForce(CudaEnergyVirial &energyVirial,
     : // use_tex_vdwparam(true), use_tex_vdwparam14(true),
       // energyVirial(energyVirial) {
       use_tex_vdwparam(false), use_tex_vdwparam14(false),
-      energyVirial(energyVirial) {
+      energyVirial(energyVirial), settings{} {
   assert(nameVdw != NULL);
   assert(nameElec != NULL);
   assert(nameExcl != NULL);
@@ -232,7 +231,6 @@ CudaPMEDirectForce<AT, CT>::CudaPMEDirectForce(CudaEnergyVirial &energyVirial,
   // allocate<DirectEnergyVirial_t>(&d_energy_virial, 1);
   // allocate_host<DirectEnergyVirial_t>(&h_energy_virial, 1);
 
-  allocate_host<DirectSettings_t>(&h_setup, 1);
   forceSortedVal = std::make_shared<Force<long long int>>();
 
   // clear_energy_virial();
@@ -269,19 +267,10 @@ CudaPMEDirectForce<AT, CT>::~CudaPMEDirectForce() noexcept {
   deallocate_noexcept<xx14list_t>(&ex14list);
   deallocate_noexcept<int>(&vdwtype);
   deallocate_noexcept<CT>(&ewald_force);
-  deallocate_host_noexcept<DirectSettings_t>(&h_setup);
   deallocate_noexcept<int>(&vdwtype14);
   deallocate_noexcept<int>(&vdwtypeTemp);
   deallocate_noexcept<int>(&glo_vdwtype);
   deallocate_noexcept<int>(&loc2glo);
-}
-
-//
-// Copies h_setup -> d_setup
-//
-template <typename AT, typename CT>
-void CudaPMEDirectForce<AT, CT>::update_setup() {
-  updateDirectForceSetup(h_setup);
 }
 
 //
@@ -307,72 +296,72 @@ void CudaPMEDirectForce<AT, CT>::setup(double boxx, double boxy, double boxz,
   double roff12 = roff6 * roff6;
   double roff14 = roff12 * roff2;
 
-  h_setup->boxx = boxx;
-  h_setup->boxy = boxy;
-  h_setup->boxz = boxz;
-  h_setup->kappa = kappa;
-  h_setup->kappa2 = kappa * kappa;
-  h_setup->roff = roff;
-  h_setup->roff2 = roff2;
-  h_setup->roff3 = roff3;
-  h_setup->roff5 = roff5;
-  h_setup->ron = ron;
-  h_setup->ron2 = ron2;
+  settings.boxx = boxx;
+  settings.boxy = boxy;
+  settings.boxz = boxz;
+  settings.kappa = kappa;
+  settings.kappa2 = kappa * kappa;
+  settings.roff = roff;
+  settings.roff2 = roff2;
+  settings.roff3 = roff3;
+  settings.roff5 = roff5;
+  settings.ron = ron;
+  settings.ron2 = ron2;
 
-  h_setup->roffinv = ((CT)1.0) / roff;
-  h_setup->roffinv2 = ((CT)1.0) / roff2;
-  h_setup->roffinv3 = ((CT)1.0) / roff3;
-  h_setup->roffinv4 = ((CT)1.0) / (roff2 * roff2);
-  h_setup->roffinv5 = ((CT)1.0) / (roff * roff2 * roff2);
-  h_setup->roffinv6 = ((CT)1.0) / (roff2 * roff2 * roff2);
-  h_setup->roffinv12 = h_setup->roffinv6 * h_setup->roffinv6;
-  h_setup->roffinv18 = h_setup->roffinv12 * h_setup->roffinv6;
+  settings.roffinv = ((CT)1.0) / roff;
+  settings.roffinv2 = ((CT)1.0) / roff2;
+  settings.roffinv3 = ((CT)1.0) / roff3;
+  settings.roffinv4 = ((CT)1.0) / (roff2 * roff2);
+  settings.roffinv5 = ((CT)1.0) / (roff * roff2 * roff2);
+  settings.roffinv6 = ((CT)1.0) / (roff2 * roff2 * roff2);
+  settings.roffinv12 = settings.roffinv6 * settings.roffinv6;
+  settings.roffinv18 = settings.roffinv12 * settings.roffinv6;
 
   double roff2_min_ron2 = roff2 - ron2;
   double inv_roff2_ron2_3 =
       1.0 / (roff2_min_ron2 * roff2_min_ron2 * roff2_min_ron2);
-  h_setup->inv_roff2_ron2_3 = (CT)inv_roff2_ron2_3;
+  settings.inv_roff2_ron2_3 = (CT)inv_roff2_ron2_3;
 
   // Constants for VFSW
   if (ron < roff) {
-    h_setup->k6 = roff3 / (roff3 - ron3);
-    h_setup->k12 = roff6 / (roff6 - ron6);
-    h_setup->dv6 = -((CT)1.0) / (ron3 * roff3);
-    h_setup->dv12 = -((CT)1.0) / (ron6 * roff6);
+    settings.k6 = roff3 / (roff3 - ron3);
+    settings.k12 = roff6 / (roff6 - ron6);
+    settings.dv6 = -((CT)1.0) / (ron3 * roff3);
+    settings.dv12 = -((CT)1.0) / (ron6 * roff6);
   } else {
-    h_setup->k6 = 1.0f;
-    h_setup->k12 = 1.0f;
-    h_setup->dv6 = -((CT)1.0) / (roff6);
-    h_setup->dv12 = -((CT)1.0) / (roff6 * roff6);
+    settings.k6 = 1.0f;
+    settings.k12 = 1.0f;
+    settings.dv6 = -((CT)1.0) / (roff6);
+    settings.dv12 = -((CT)1.0) / (roff6 * roff6);
   }
 
   double g = (roff2 - ron2) * (roff2 - ron2) * (roff2 - ron2);
-  h_setup->Aconst = roff4 * (roff2 - 3.0 * ron2) / g;
-  h_setup->Bconst = 6.0 * roff2 * ron2 / g;
-  h_setup->Cconst = -(ron2 + roff2) / g;
-  h_setup->Dconst = 2.0 / (5.0 * g);
-  h_setup->dvc = 8.0 * (ron2 * roff2 * (roff - ron) - (roff5 - ron5) / 5.0) / g;
+  settings.Aconst = roff4 * (roff2 - 3.0 * ron2) / g;
+  settings.Bconst = 6.0 * roff2 * ron2 / g;
+  settings.Cconst = -(ron2 + roff2) / g;
+  settings.Dconst = 2.0 / (5.0 * g);
+  settings.dvc = 8.0 * (ron2 * roff2 * (roff - ron) - (roff5 - ron5) / 5.0) / g;
   if (ron < roff) {
     double Denom = 1.0 / g;
-    h_setup->Denom = Denom;
+    settings.Denom = Denom;
     double Acoef = roff4 * (roff2 - 3.0 * ron2) * Denom;
-    h_setup->Acoef = Acoef;
+    settings.Acoef = Acoef;
     double Bcoef = 6.0 * roff2 * ron2 * Denom;
-    h_setup->Bcoef = Bcoef;
+    settings.Bcoef = Bcoef;
     double Ccoef = -3.0 * (ron2 + roff2) * Denom;
-    h_setup->Ccoef = Ccoef;
-    h_setup->Constr =
+    settings.Ccoef = Ccoef;
+    settings.Constr =
         2.0 * Bcoef * log(roff) - Acoef / roff2 + Ccoef * roff2 + Denom * roff4;
-    h_setup->Eaddr =
+    settings.Eaddr =
         (12.0 * ron2 * roff2 * log(roff / ron) - 3.0 * (roff4 - ron4)) * Denom;
   } else {
-    h_setup->Eaddr = -1.0 / roff2;
+    settings.Eaddr = -1.0 / roff2;
   }
 
   // Constants for Gromacs-style potentials
   // Copy-pasted from Michael G. Lerner code
-  h_setup->GAconst = (CT)(5.0 / (3.0 * roff));
-  h_setup->GBcoef = (CT)(5.0 / (3.0 * roff2 * roff2));
+  settings.GAconst = (CT)(5.0 / (3.0 * roff));
+  settings.GBcoef = (CT)(5.0 / (3.0 * roff2 * roff2));
   double roff_ron = roff - ron;
   double roff_ron2 = roff_ron * roff_ron;
   double roff_ron3 = roff_ron * roff_ron2;
@@ -381,18 +370,18 @@ void CudaPMEDirectForce<AT, CT>::setup(double boxx, double boxy, double boxz,
   //       ga12, gb12, gc12 are divided by 12
   double ga6 = -(10.0 * roff - 7.0 * ron) / (roff8 * roff_ron2);
   double gb6 = (9.0 * roff - 7.0 * ron) / (roff8 * roff_ron3);
-  h_setup->ga6 = ga6;
-  h_setup->gb6 = gb6;
-  h_setup->gc6 =
+  settings.ga6 = ga6;
+  settings.gb6 = gb6;
+  settings.gc6 =
       (1.0 / roff6) / 6.0 - (ga6 * roff_ron3) / 3.0 - (gb6 * roff_ron4) / 4.0;
   double ga12 = -(16.0 * roff - 13.0 * ron) / (roff14 * roff_ron2);
   double gb12 = (15.0 * roff - 13.0 * ron) / (roff14 * roff_ron3);
-  h_setup->ga12 = ga12;
-  h_setup->gb12 = gb12;
-  h_setup->gc12 = (1.0 / roff12) / 12.0 - (ga12 * roff_ron3) / 3.0 -
+  settings.ga12 = ga12;
+  settings.gb12 = gb12;
+  settings.gc12 = (1.0 / roff12) / 12.0 - (ga12 * roff_ron3) / 3.0 -
                   (gb12 * roff_ron4) / 4.0;
 
-  h_setup->e14fac = e14fac;
+  settings.e14fac = e14fac;
 
   this->vdw_model = vdw_model;
   set_elec_model(elec_model);
@@ -401,9 +390,7 @@ void CudaPMEDirectForce<AT, CT>::setup(double boxx, double boxy, double boxz,
   set_calc_elec(true);
 
   this->q_p21 = q_p21;
-  h_setup->q_p21 = this->q_p21;
-
-  update_setup();
+  settings.q_p21 = this->q_p21;
 }
 
 //
@@ -415,13 +402,13 @@ void CudaPMEDirectForce<AT, CT>::get_setup(float &boxx, float &boxy,
                                            float &roff, float &ron,
                                            float &e14fac, int &vdw_model,
                                            int &elec_model, bool &q_p21) {
-  boxx = h_setup->boxx;
-  boxy = h_setup->boxy;
-  boxz = h_setup->boxz;
-  kappa = h_setup->kappa;
-  roff = h_setup->roff;
-  ron = h_setup->ron;
-  e14fac = h_setup->e14fac;
+  boxx = settings.boxx;
+  boxy = settings.boxy;
+  boxz = settings.boxz;
+  kappa = settings.kappa;
+  roff = settings.roff;
+  ron = settings.ron;
+  e14fac = settings.e14fac;
   vdw_model = this->vdw_model;
   elec_model = this->elec_model;
   q_p21 = this->q_p21;
@@ -432,9 +419,9 @@ void CudaPMEDirectForce<AT, CT>::get_setup(float &boxx, float &boxy,
 //
 template <typename AT, typename CT>
 void CudaPMEDirectForce<AT, CT>::get_box_size(CT &boxx, CT &boxy, CT &boxz) {
-  boxx = h_setup->boxx;
-  boxy = h_setup->boxy;
-  boxz = h_setup->boxz;
+  boxx = settings.boxx;
+  boxy = settings.boxy;
+  boxz = settings.boxz;
 }
 
 //
@@ -443,10 +430,9 @@ void CudaPMEDirectForce<AT, CT>::get_box_size(CT &boxx, CT &boxy, CT &boxz) {
 template <typename AT, typename CT>
 void CudaPMEDirectForce<AT, CT>::set_box_size(const CT boxx, const CT boxy,
                                               const CT boxz) {
-  h_setup->boxx = boxx;
-  h_setup->boxy = boxy;
-  h_setup->boxz = boxz;
-  update_setup();
+  settings.boxx = boxx;
+  settings.boxy = boxy;
+  settings.boxz = boxz;
 }
 
 //
@@ -457,10 +443,9 @@ void CudaPMEDirectForce<AT, CT>::set_box_size(const Double3 *d_boxSize) {
   Double3 *h_boxSize = (Double3 *)malloc(sizeof(Double3));
   cudaCheck(cudaMemcpy(h_boxSize, d_boxSize, sizeof(Double3),
                        cudaMemcpyDeviceToHost));
-  h_setup->boxx = h_boxSize->x;
-  h_setup->boxy = h_boxSize->y;
-  h_setup->boxz = h_boxSize->z;
-  update_setup();
+  settings.boxx = h_boxSize->x;
+  settings.boxy = h_boxSize->y;
+  settings.boxz = h_boxSize->z;
   free(h_boxSize);
 }
 
@@ -1051,9 +1036,9 @@ void CudaPMEDirectForce<AT, CT>::set_14_list(
 //
 template <typename AT, typename CT>
 void CudaPMEDirectForce<AT, CT>::setup_ewald_force(CT h) {
-  h_setup->hinv = ((CT)1.0) / h;
+  settings.hinv = ((CT)1.0) / h;
 
-  n_ewald_force = (int)(sqrt(h_setup->roff2) * h_setup->hinv) + 2;
+  n_ewald_force = (int)(sqrt(settings.roff2) * settings.hinv) + 2;
 
   CT *h_ewald_force = new CT[n_ewald_force];
 
@@ -1062,15 +1047,15 @@ void CudaPMEDirectForce<AT, CT>::setup_ewald_force(CT h) {
     CT r = i * h;
     CT r2 = r * r;
     h_ewald_force[i] =
-        two_sqrtpi * ((CT)h_setup->kappa) * exp(-((CT)h_setup->kappa2) * r2) +
-        erfc(((CT)h_setup->kappa) * r) / r;
+        two_sqrtpi * ((CT)settings.kappa) * exp(-((CT)settings.kappa2) * r2) +
+        erfc(((CT)settings.kappa) * r) / r;
   }
   h_ewald_force[0] = h_ewald_force[1];
 
   allocate<CT>(&ewald_force, n_ewald_force);
   copy_HtoD_sync<CT>(h_ewald_force, ewald_force, n_ewald_force);
 
-  h_setup->ewald_force = ewald_force;
+  settings.ewald_force = ewald_force;
 
   delete[] h_ewald_force;
 }
@@ -1142,7 +1127,7 @@ void CudaPMEDirectForce<AT, CT>::calc_14_force(const Float4 *xyzq,
 
   calcForce14KernelChoice<AT, CT>(
       nblock, nthread, shmem_size, stream, vdw_model_loc, elec_model_loc,
-      calc_energy, calc_virial, this->nin14list, this->in14list,
+      calc_energy, calc_virial, settings, this->nin14list, this->in14list,
       this->nex14list, this->ex14list, nin14block, (int *)NULL, (int *)NULL,
       (int *)NULL, (int *)NULL, (int *)NULL, (int *)NULL,
       // this->vdwtype, this->vdwparam14,
@@ -1314,8 +1299,8 @@ void CudaPMEDirectForce<AT, CT>::calc_force(
 
   calcForceKernelChoice<AT, CT>(
       nblock_tot, nthread, shmem_size, stream, vdw_model_loc, elec_model_loc,
-      calc_energy, calc_virial, nlist, this->vdwparam, this->nvdwparam,
-      this->vdwtype,
+      calc_energy, calc_virial, settings, nlist, this->vdwparam,
+      this->nvdwparam, this->vdwtype,
 #ifdef USE_TEXTURE_OBJECTS
       this->vdwParamTexObj,
 #endif

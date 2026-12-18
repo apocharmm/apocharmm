@@ -1424,13 +1424,14 @@ public:
    * @brief Clears force and requested energy-virial state.
    *
    * On first use, the method captures and instantiates a CUDA graph that clears
-   * the three built-in fixed-point force arrays. Later calls launch the cached
-   * graph. Requested energy and virial state is cleared on the component
-   * streams. Subscribed forces receive the calculation flags when they support
-   * selective clearing; legacy forces retain unconditional clearing. The
-   * aggregate stream is synchronized before return.
+   * the three built-in fixed-point force arrays. The capture is thread-local,
+   * so other host threads keep using CUDA while this thread records the graph.
+   * Later calls launch the cached graph. Requested energy and virial state is
+   * cleared on the component streams. Subscribed forces receive the calculation
+   * flags when they support selective clearing. Legacy forces retain
+   * unconditional clearing. The aggregate stream is synchronized before return.
    *
-   * @param[in] reset Must be `false`; neighbor-list reset through this argument
+   * @param[in] reset Must be `false`. Neighbor-list reset through this argument
    * is not implemented.
    * @param[in] calcEnergy Whether energy state will be computed and therefore
    * must be cleared.

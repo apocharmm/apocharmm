@@ -37,27 +37,26 @@ void setBlockParamTexRefBound(const bool val);
 const int tilesize = 32;
 
 template <typename AT, typename CT>
-void calcForceKernelChoice(const int nblock_tot_in, const int nthread,
-                           const int shmem_size, cudaStream_t stream,
-                           const int vdw_model, const int elec_model,
-                           const bool calc_energy, const bool calc_virial,
-                           const CudaNeighborListBuild<32> &nlist,
-                           // const CudaP21NeighborListBuild &nlist,
-                           const float *vdwparam, const int nvdwparam,
-                           const int *vdwtype,
+void calcForceKernelChoice(
+    const int nblock_tot_in, const int nthread, const int shmem_size,
+    cudaStream_t stream, const int vdw_model, const int elec_model,
+    const bool calc_energy, const bool calc_virial,
+    const DirectSettings_t &settings, const CudaNeighborListBuild<32> &nlist,
+    // const CudaP21NeighborListBuild &nlist,
+    const float *vdwparam, const int nvdwparam, const int *vdwtype,
 #ifdef USE_TEXTURE_OBJECTS
-                           cudaTextureObject_t &vdwParamTexObj,
+    cudaTextureObject_t &vdwParamTexObj,
 #endif
-                           const Float4 *xyzq, const int stride, AT *force,
-                           Virial_t *virial, double *energy_vdw,
-                           double *energy_elec, CudaBlock *cudaBlock = NULL,
-                           AT *biflam = NULL, AT *biflam2 = NULL);
+    const Float4 *xyzq, const int stride, AT *force, Virial_t *virial,
+    double *energy_vdw, double *energy_elec, CudaBlock *cudaBlock = NULL,
+    AT *biflam = NULL, AT *biflam2 = NULL);
 
 template <typename AT, typename CT>
 void calcForce14KernelChoice(
     const int nblock, const int nthread, const int shmem_size,
     cudaStream_t stream, const int vdw_model, const int elec_model,
-    const bool calc_energy, const bool calc_virial, const int nin14list,
+    const bool calc_energy, const bool calc_virial,
+    const DirectSettings_t &settings, const int nin14list,
     const xx14list_t *in14list, const int nex14list, const xx14list_t *ex14list,
     const int nin14block, const int *in14TblBlockPos,
     const int *ex14TblBlockPos, const int *in14BlockToBlock,
@@ -69,8 +68,6 @@ void calcForce14KernelChoice(
     const Float4 *xyzq, const float fscale, const int stride, AT *force,
     Virial_t *virial, double *energy_vdw, double *energy_elec,
     double *energy_excl, CudaBlock *cudaBlock);
-
-void updateDirectForceSetup(const DirectSettings_t *h_setup);
 
 #endif // CUDADIRECTFORCEKERNELS_H
 #endif // NOCUDAC

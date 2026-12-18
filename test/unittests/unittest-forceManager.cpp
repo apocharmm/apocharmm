@@ -1521,3 +1521,34 @@ TEST_CASE("ForceManagerMovesToTheGpuOfItsContext") {
   CHECK(apo_test::CopyScalarToHost(reference->getPotentialEnergy()) ==
         Approx(energy));
 }
+
+TEST_CASE("ForceManagerKeepsItsOwnDirectSpaceSettings") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setBoxDimensions({50.0, 50.0, 50.0});
+  ctx->setCoordinates(crd);
+  ctx->calculatePotentialEnergy(false, false);
+  const double energy = apo_test::CopyScalarToHost(ctx->getPotentialEnergy());
+  int contextDevice = -1;
+  cudaCheck(cudaGetDevice(&contextDevice));
+
+  // A second manager with another box is initialized on the GPU the context
+  // left current. Its settings must not reach the first manager's kernels.
+  auto other = std::make_shared<ForceManager>(psf, prm);
+  other->setBoxDimensions({60.0, 60.0, 60.0});
+  other->initialize();
+  int otherDevice = -1;
+  other->makeDeviceCurrent();
+  cudaCheck(cudaGetDevice(&otherDevice));
+  REQUIRE(otherDevice == contextDevice);
+
+  ctx->calculatePotentialEnergy(false, false);
+  CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
+        Approx(energy));
+}
