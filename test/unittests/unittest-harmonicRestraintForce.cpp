@@ -100,15 +100,20 @@ TEST_CASE("HarmonicRestraintForceConstructorAndDefaults") {
   CHECK(std::string(decltype(restraint)::energyTerm) == "harm");
   CHECK(restraint.getStream() != nullptr);
   CHECK(restraint.getForce() != nullptr);
-  CHECK(restraint.getForce()->size() == NUM_ATOMS);
-  CHECK(restraint.getForce()->stride() >= NUM_ATOMS);
   CHECK(restraint.getEnergyVirial() != nullptr);
+
+  // The first use creates the stream and the force array.
+  CHECK(*restraint.getStream() == nullptr);
+  CHECK(restraint.getForce()->size() == 0);
 
   CudaContainer<Float4> xyzq = std::vector<Float4>{
       MakeFloat4(1.0f, 2.0f, 3.0f, 0.0f), MakeFloat4(4.0f, 5.0f, 6.0f, 0.0f),
       MakeFloat4(7.0f, 8.0f, 9.0f, 0.0f)};
 
   restraint.clear();
+  CHECK(*restraint.getStream() != nullptr);
+  CHECK(restraint.getForce()->size() == NUM_ATOMS);
+  CHECK(restraint.getForce()->stride() >= NUM_ATOMS);
   restraint.calcForce(xyzq.getDeviceArray().data(), true, false);
   cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
 
@@ -904,4 +909,40 @@ TEST_CASE("HarmonicRestraintForceEnergyIsReportedAsHarm") {
   CHECK(energyComponents.at("user") == 0.0);
 
   fm->unsubscribe(restraint);
+}
+
+TEST_CASE("HarmonicRestraintForceRunsOnOneGpu") {
+  int numDevices = 0;
+  cudaCheck(cudaGetDeviceCount(&numDevices));
+  if (numDevices < 2) {
+    APOCHARMM_WARN("HarmonicRestraintForceRunsOnOneGpu needs two visible GPUs; "
+                   "observed " +
+                   std::to_string(numDevices) + ", so it is skipped");
+    return;
+  }
+
+  int startingDevice = 0;
+  cudaCheck(cudaGetDevice(&startingDevice));
+  const int otherDevice = (startingDevice + 1) % numDevices;
+
+  // The first use creates the GPU state on the current GPU.
+  HarmonicRestraintForce<long long int, float> restraint(MakePsf(NUM_ATOMS));
+  restraint.clear();
+
+  // A restraint serves one manager, so it refuses to run on another GPU.
+  cudaCheck(cudaSetDevice(otherDevice));
+  apo_test::CheckApoCharmmError(
+      [&restraint](void) { restraint.clear(); },
+      ApoCharmmErrorCode::InvalidArgument,
+      "HarmonicRestraintForce has GPU state on CUDA device " +
+          std::to_string(startingDevice) + " and cannot run on device " +
+          std::to_string(otherDevice) +
+          "; a restraint serves one ForceManager");
+
+  // After releaseDevice(), the next use creates the state on the current GPU.
+  restraint.releaseDevice();
+  CHECK_NOTHROW(restraint.clear());
+  cudaCheck(cudaStreamSynchronize(*restraint.getStream()));
+
+  cudaCheck(cudaSetDevice(startingDevice));
 }

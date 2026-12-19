@@ -10,16 +10,14 @@
 
 #ifndef NOCUDAC
 #include "CudaNeighborListBuild.h"
+
+#include "ApoCharmmError.h"
 #include "cuda_utils.h"
 #include "gpu_utils.h"
 #include <cassert>
 #include <fstream>
-#include <iostream>
-#include <sstream>
-#include <stdio.h>
 #include <thrust/device_vector.h>
 #include <thrust/sort.h>
-#include <vector>
 
 // IF defined, uses strict (Factor = 1.0f) memory reallocation. Used for
 // debuggin memory problems.
@@ -1162,12 +1160,15 @@ __global__ void add_tile_top_kernel(const int ntile_top,
 //
 // Sorts ientry with bucket sort using a single thread block
 // NOTE: Works for any length array but will not be optimal for very long arrays
+//_
+// The block has get_max_nthread() threads, 1024 on every supported GPU, so
+// the launch bounds make the kernel fit such a block in every build.
 //
-__global__ void bucketSortShortIentryKernel(const int numBucket, int *bucketPos,
-                                            int *bucketIndex,
-                                            const int n_ientry,
-                                            const ientry_t *ientry_in,
-                                            ientry_t *ientry_out) {
+__global__ void __launch_bounds__(1024)
+    bucketSortShortIentryKernel(const int numBucket, int *bucketPos,
+                                int *bucketIndex, const int n_ientry,
+                                const ientry_t *ientry_in,
+                                ientry_t *ientry_out) {
   // Shared memory
   // Requires: blockDim.x*sizeof(int)
   extern __shared__ int shBucketPos[];
@@ -1360,9 +1361,6 @@ template <int tilesize> void CudaNeighborListBuild<tilesize>::init() {
   tile_indj_sparse_len = 0;
   tile_indj_sparse = NULL;
 #endif
-
-  test = false;
-  // test = true;
 }
 
 /*
@@ -1521,16 +1519,6 @@ void CudaNeighborListBuild<tilesize>::build(
   // std::cout << "n_ientry_est = " << n_ientry_est << " n_tile_est = " <<
   // n_tile_est << std::endl;
 
-  if (test) {
-    std::cout << "ncell = " << ncell << " n_tile_est = " << n_tile_est
-              << std::endl;
-    for (int izone = izoneStart; izone <= izoneEnd; izone++) {
-      std::cout << izone << ": " << h_ZoneParam[izone].ncellx << " "
-                << h_ZoneParam[izone].ncelly << " "
-                << h_ZoneParam[izone].ncellz_max << std::endl;
-    }
-  }
-
 #ifdef STRICT_MEMORY_REALLOC
   reallocate<ientry_t>(&ientry_raw, &ientry_raw_len, n_ientry_est, 1.0f);
   reallocate<tile_excl_t<tilesize>>(&tile_excl, &tile_excl_len, n_tile_est,
@@ -1587,22 +1575,15 @@ void CudaNeighborListBuild<tilesize>::build(
   n_tile = h_NlistParam->n_tile;
 
   // std::cout << n_tile << " " << n_tile_est << "\n";
-  if (n_tile > n_tile_est) {
-    std::cout
-        << "CudaNeighborListBuild::build, Limit blown: n_tile > n_tile_est"
-        << std::endl;
-    exit(1);
-  } else if (n_tile > n_tile_est / 2) {
-    // std::cout << "CudaNeighborListBuild::build, Limit should have blown: "
-    //              "n_tile > n_tile_est/2"
-    //           << std::endl;
-  }
-  if (n_ientry > n_ientry_est) {
-    std::cout << "CudaNeighborListBuild::build, Limit blown: n_ientry > "
-                 "n_ientry_est"
-              << std::endl;
-    exit(1);
-  }
+  APOCHARMM_REQUIRE(
+      n_tile <= n_tile_est, ApoCharmmErrorCode::Runtime,
+      "Neighbor-list tile count exceeds its estimate; expected at most " +
+          std::to_string(n_tile_est) + ", observed " + std::to_string(n_tile));
+  APOCHARMM_REQUIRE(
+      n_ientry <= n_ientry_est, ApoCharmmErrorCode::Runtime,
+      "Neighbor-list entry count exceeds its estimate; expected at most " +
+          std::to_string(n_ientry_est) + ", observed " +
+          std::to_string(n_ientry));
   // std::cout << "n_ientry : " << n_ientry << "\n";
 
   /*
@@ -1713,638 +1694,6 @@ void CudaNeighborListBuild<tilesize>::build(
     copy_DtoD<ientry_t>(ientry_raw, ientry, n_ientry, stream);
   }
   */
-}
-
-struct tileinfo_t {
-  int excl;
-  double dx, dy, dz;
-  double r2;
-};
-
-template <int tilesize>
-bool compare(tileinfo_t *tile1, tileinfo_t *tile2, std::vector<Int2> &ijvec) {
-  ijvec.clear();
-  bool ok = true;
-  for (int jt = 0; jt < tilesize; jt++) {
-    for (int it = 0; it < tilesize; it++) {
-      if (tile1[it + jt * tilesize].excl != tile2[it + jt * tilesize].excl) {
-        Int2 ijval;
-        ijval.x = it;
-        ijval.y = jt;
-        ijvec.push_back(ijval);
-        ok = false;
-      }
-    }
-  }
-  return ok;
-}
-
-template <int tilesize> void set_excl(tileinfo_t *tile1) {
-  for (int jt = 0; jt < tilesize; jt++) {
-    for (int it = 0; it < tilesize; it++) {
-      tile1[it + jt * tilesize].excl = 1;
-    }
-  }
-}
-
-template <int tilesize> void print_excl(tileinfo_t *tile1) {
-  for (int jt = 0; jt < tilesize; jt++) {
-    for (int it = 0; it < tilesize; it++) {
-      fprintf(stderr, "%d ", tile1[it + jt * tilesize].excl);
-    }
-    fprintf(stderr, "\n");
-  }
-}
-
-std::ostream &operator<<(std::ostream &o, const bb_t &b) {
-  o << "x,y,z= " << b.x << " " << b.y << " " << b.z << " wx,wy,wz= " << b.wx
-    << " " << b.wy << " " << b.wz;
-  return o;
-}
-
-//
-// Test neighbor list building with a simple N^2 algorithm
-//
-template <int tilesize>
-void CudaNeighborListBuild<tilesize>::test_build(
-    const int *zone_patom, const int ncol_tot, const int ncell_tot,
-    const ZoneParam_t *h_ZoneParam, const int atomExclPosLen,
-    const int *atomExclPos, const int atomExclLen, const int *atomExcl,
-    const double boxx, const double boxy, const double boxz, const double rcut,
-    const Float4 *xyzq, const int *loc2glo, const int *glo2loc,
-    const int ncoord_glo, const int *cell_patom, const int *col_cell,
-    const float *cell_bz, const bb_t *bb) {
-  cudaCheck(cudaDeviceSynchronize());
-  // get_NlistParam();
-
-  // Build zone_cell[0...izoneEnd+1] that gives the starting cell for each
-  // zone zone_cell[izoneEnd+1] gives the total number of cells
-  int *h_col_cell = new int[ncol_tot];
-  copy_DtoH_sync<int>(col_cell, h_col_cell, ncol_tot);
-  int *zone_cell = new int[izoneEnd + 2];
-  for (int izone = 0; izone <= izoneEnd; izone++) {
-    // icol = column where this zone starts
-    int icol = h_ZoneParam[izone].zone_col;
-    zone_cell[izone] = h_col_cell[icol];
-  }
-  zone_cell[izoneEnd + 1] = ncell_tot;
-  if (zone_cell[izoneEnd + 1] < zone_cell[izoneEnd]) {
-    // std::cerr << "test_build FAILED, problem setting up zone_cell" <<
-    // std::endl;
-    throw std::invalid_argument(
-        "test_build FAILED, problem setting up zone_cell\n");
-    exit(1);
-  }
-  // for (int izone=0;izone <= izoneEnd+1;izone++) {
-  //  std::cout << zone_cell[izone] << " " ;
-  //}
-  // std::cout << std::endl;
-  delete[] h_col_cell;
-
-  int *h_atom_excl_pos = new int[atomExclPosLen];
-  int *h_atom_excl = new int[atomExclLen];
-  copy_DtoH_sync<int>(atomExclPos, h_atom_excl_pos, atomExclPosLen);
-  copy_DtoH_sync<int>(atomExcl, h_atom_excl, atomExclLen);
-
-  // We must take into consideration all atoms up to the end of current last
-  // zone
-  int ncoord = zone_patom[izoneEnd + 1];
-
-  int *h_loc2glo = new int[ncoord];
-  copy_DtoH_sync<int>(loc2glo, h_loc2glo, ncoord);
-
-  int *h_glo2loc = new int[ncoord_glo];
-  bool *glo = new bool[ncoord_glo];
-  for (int i = 0; i < ncoord_glo; i++)
-    glo[i] = false;
-  copy_DtoH_sync<int>(glo2loc, h_glo2loc, ncoord_glo);
-  for (int i = 0; i < ncoord; i++) {
-    int ig = h_loc2glo[i];
-    if (ig < 0 || ig >= ncoord_glo) {
-      std::stringstream tmpexc;
-      tmpexc << "test_build FAILED, value ig=" << ig << " out of bounds"
-             << std::endl;
-      throw std::invalid_argument(tmpexc.str());
-      exit(1);
-    }
-    if (glo[ig]) {
-      std::stringstream tmpexc;
-      tmpexc << "test_build FAILED, multiple entries in loc2glo map to same";
-      tmpexc << std::endl;
-      tmpexc << "i=" << i << " ig=" << ig << std::endl;
-      throw std::invalid_argument(tmpexc.str());
-      exit(1);
-    }
-    glo[ig] = true;
-    if (i != h_glo2loc[ig]) {
-      std::stringstream tmpexc;
-      tmpexc << "test_build FAILED, loc2glo/glo2loc do not match" << std::endl;
-      tmpexc << "i=" << i << " ig=" << ig << "  h_glo2loc[ig]=" << h_glo2loc[ig]
-             << std::endl;
-      throw std::invalid_argument(tmpexc.str());
-      exit(1);
-    }
-  }
-  delete[] h_glo2loc;
-
-  Float4 *h_xyzq = new Float4[ncoord];
-  copy_DtoH_sync<Float4>(xyzq, h_xyzq, ncoord);
-
-  bb_t *h_bb = new bb_t[ncell_tot];
-  copy_DtoH_sync<bb_t>(bb, h_bb, ncell_tot);
-
-  float *h_cell_bz = new float[ncell_tot];
-  copy_DtoH_sync<float>(cell_bz, h_cell_bz, ncell_tot);
-
-  double rcut2 = rcut * rcut;
-
-  double hboxx = 0.5 * boxx;
-  double hboxy = 0.5 * boxy;
-  double hboxz = 0.5 * boxz;
-
-  // Calculate number of pairs
-  int npair_cpu =
-      calc_cpu_pairlist<double>(zone_patom, h_xyzq, h_loc2glo, h_atom_excl_pos,
-                                h_atom_excl, boxx, boxy, boxz, rcut);
-
-  std::stringstream tmpexc;
-  tmpexc << "npair_cpu=" << npair_cpu << std::endl;
-  throw std::invalid_argument(tmpexc.str());
-
-  ientry_t *h_ientry = new ientry_t[n_ientry];
-  tile_excl_t<tilesize> *h_tile_excl = new tile_excl_t<tilesize>[n_tile];
-  int *h_tile_indj = new int[n_tile];
-  int *h_cell_patom = new int[ncell_tot + 1];
-
-  copy_DtoH_sync<ientry_t>(ientry, h_ientry, n_ientry);
-  copy_DtoH_sync<tile_excl_t<tilesize>>(tile_excl, h_tile_excl, n_tile);
-  copy_DtoH_sync<int>(tile_indj, h_tile_indj, n_tile);
-  copy_DtoH_sync<int>(cell_patom, h_cell_patom, ncell_tot + 1);
-
-  // Calculate number of pairs on the GPU list
-  int npair_gpu =
-      calc_gpu_pairlist<double>(n_ientry, h_ientry, h_tile_indj, h_tile_excl,
-                                h_xyzq, boxx, boxy, boxz, rcut);
-
-  // std::cerr << "npair_gpu=" << npair_gpu << std::endl;
-
-  tileinfo_t *tileinfo = new tileinfo_t[tilesize * tilesize];
-  tileinfo_t *tileinfo2 = new tileinfo_t[tilesize * tilesize];
-  std::vector<Int2> ijvec;
-
-  //
-  // Go through all cell pairs and check that the gpu caught all of them
-  //
-  int npair_gpu2 = 0;
-  int ncell_pair = 0;
-  bool okloop = true;
-  for (int izone = 0; izone <= izoneEnd; izone++) {
-    for (int jzone = izoneStart; jzone <= izoneEnd; jzone++) {
-      if (izone == 1 && jzone != 5)
-        continue;
-      if (izone == 2 && jzone != 1 && jzone != 6)
-        continue;
-      if (izone == 4 && jzone != 1 && jzone != 2 && jzone != 3)
-        continue;
-
-      int icell_start = zone_cell[izone];
-      int icell_end = zone_cell[izone + 1];
-
-      for (int icell = icell_start; icell < icell_end; icell++) {
-        int jcell_start = zone_cell[jzone];
-        int jcell_end = zone_cell[jzone + 1];
-        if (izone == 0 && jzone == 0) {
-          jcell_start = icell;
-        }
-        for (int jcell = jcell_start; jcell < jcell_end; jcell++) {
-          int istart = h_cell_patom[icell];
-          int iend = h_cell_patom[icell + 1] - 1;
-          int jstart = h_cell_patom[jcell];
-          int jend = h_cell_patom[jcell + 1] - 1;
-          int npair_tile1 = 0;
-          bool pair = false;
-          double min_diff = 1.0e10;
-          set_excl<tilesize>(tileinfo);
-          for (int i = istart; i <= iend; i++) {
-            double xi = h_xyzq[i].x;
-            double yi = h_xyzq[i].y;
-            double zi = h_xyzq[i].z;
-            int ig = h_loc2glo[i];
-            int excl_start = h_atom_excl_pos[ig];
-            int excl_end = h_atom_excl_pos[ig + 1] - 1;
-            for (int j = jstart; j <= jend; j++) {
-              tileinfo_t tileinfo_val;
-              tileinfo_val.excl = 1;
-              if (icell != jcell || i < j) {
-                double xj = h_xyzq[j].x;
-                double yj = h_xyzq[j].y;
-                double zj = h_xyzq[j].z;
-                double dx = xi - xj;
-                double dy = yi - yj;
-                double dz = zi - zj;
-                double shx = 0.0;
-                double shy = 0.0;
-                double shz = 0.0;
-                if (dx > hboxx) {
-                  shx = -boxx;
-                } else if (dx < -hboxx) {
-                  shx = boxx;
-                }
-                if (dy > hboxy) {
-                  shy = -boxy;
-                } else if (dy < -hboxy) {
-                  shy = boxy;
-                }
-                if (dz > hboxz) {
-                  shz = -boxz;
-                } else if (dz < -hboxz) {
-                  shz = boxz;
-                }
-                double xis = xi + shx;
-                double yis = yi + shy;
-                double zis = zi + shz;
-                dx = xis - xj;
-                dy = yis - yj;
-                dz = zis - zj;
-                double r2 = dx * dx + dy * dy + dz * dz;
-                min_diff = min(min_diff, fabs(r2 - rcut2));
-
-                int jg = h_loc2glo[j];
-                bool excl_flag = false;
-                for (int excl = excl_start; excl <= excl_end; excl++) {
-                  if (h_atom_excl[excl] == jg) {
-                    excl_flag = true;
-                    break;
-                  }
-                }
-                if (excl_flag == false) {
-                  tileinfo_val.excl = 0;
-                } else {
-                  tileinfo_val.excl = 1;
-                }
-                if (r2 < rcut2 && !excl_flag) {
-                  npair_gpu2++;
-                  npair_tile1++;
-                  pair = true;
-                }
-                tileinfo_val.dx = dx;
-                tileinfo_val.dy = dy;
-                tileinfo_val.dz = dz;
-                tileinfo_val.r2 = r2;
-              }
-              int it = i - istart;
-              int jt = j - jstart;
-              tileinfo[it + jt * tilesize] = tileinfo_val;
-            }
-          } // for (int i=istart;i <= iend;i++)
-
-          if (pair) {
-            // Pair of cells with atoms starting at istart and
-            // jstart
-            bool found_this_pair = false;
-            int ind, jtile;
-            for (ind = 0; ind < n_ientry; ind++) {
-              if (h_ientry[ind].iatomStart != istart &&
-                  h_ientry[ind].iatomStart != jstart)
-                continue;
-              int startj = h_ientry[ind].tileStart;
-              int endj = h_ientry[ind].tileEnd;
-              for (jtile = startj; jtile <= endj; jtile++) {
-                if ((h_ientry[ind].iatomStart == istart &&
-                     h_tile_indj[jtile] == jstart) ||
-                    (h_ientry[ind].iatomStart == jstart &&
-                     h_tile_indj[jtile] == istart)) {
-                  found_this_pair = true;
-                  break;
-                }
-              }
-              if (found_this_pair)
-                break;
-            }
-
-            if (found_this_pair) {
-              // Check the tile we found (ind, jtile)
-              int istart0, jstart0;
-              istart0 = h_ientry[ind].iatomStart;
-              jstart0 = h_tile_indj[jtile];
-
-              int ish = h_ientry[ind].ish;
-              // Calculate shift
-              double shx, shy, shz;
-              calc_box_shift<double>(ish, boxx, boxy, boxz, shx, shy, shz);
-
-              int npair_tile2 = 0;
-              for (int i = istart0; i < istart0 + tilesize; i++) {
-                double xi = (double)h_xyzq[i].x + shx;
-                double yi = (double)h_xyzq[i].y + shy;
-                double zi = (double)h_xyzq[i].z + shz;
-                for (int j = jstart0; j < jstart0 + tilesize; j++) {
-                  int bitpos =
-                      ((i - istart0) - (j - jstart0) + tilesize) % tilesize;
-                  unsigned int excl =
-                      h_tile_excl[jtile].excl[j - jstart0] >> bitpos;
-                  double xj = h_xyzq[j].x;
-                  double yj = h_xyzq[j].y;
-                  double zj = h_xyzq[j].z;
-                  double dx = xi - xj;
-                  double dy = yi - yj;
-                  double dz = zi - zj;
-                  double r2 = dx * dx + dy * dy + dz * dz;
-
-                  int it, jt;
-                  if (istart0 == istart) {
-                    it = i - istart0;
-                    jt = j - jstart0;
-                  } else {
-                    jt = i - istart0;
-                    it = j - jstart0;
-                  }
-
-                  tileinfo_t tileinfo_val;
-                  tileinfo_val.excl = (excl & 1);
-                  tileinfo_val.dx = dx;
-                  tileinfo_val.dy = dy;
-                  tileinfo_val.dz = dz;
-                  tileinfo_val.r2 = r2;
-                  tileinfo2[it + jt * tilesize] = tileinfo_val;
-
-                  if (r2 < rcut2 && !(excl & 1)) {
-                    npair_tile2++;
-                  }
-                }
-              }
-
-              // if (abs(npair_tile1 - npair_tile2) > 0) {
-              if (!compare<tilesize>(tileinfo, tileinfo2, ijvec)) {
-                bool ok = true;
-                for (std::size_t k = 0; k < ijvec.size(); k++) {
-                  int it = ijvec.at(k).x;
-                  int jt = ijvec.at(k).y;
-                  tileinfo_t tileinfo_val;
-                  tileinfo_val = tileinfo[it + jt * tilesize];
-                  if (tileinfo_val.r2 >= rcut2) {
-                    ok = false;
-                    break;
-                  }
-                }
-                if (!ok)
-                  continue;
-
-                // std::cerr << "tile pair ERROR: icell = " <<
-                // icell << " jcell = " << jcell
-                //	  << " npair_tile1 = " << npair_tile1 <<
-                //" npair_tile2 = " << npair_tile2
-                //	  << std::endl;
-                // std::cerr << " istart0 = " << istart0 << "
-                // jstart0 = " << jstart0
-                //	  << " izone = " << izone << " jzone = "
-                //<< jzone <<
-                // std::endl;
-                // std::cerr << " istart,iend  = " << istart <<
-                // " " << iend
-                //	  << " jstart,jend  = " << jstart << " "
-                //<< jend
-                //	  << " min_diff=" << min_diff <<
-                // std::endl;
-
-                // fprintf(stderr,"tileinfo:\n");
-                // print_excl<tilesize>(tileinfo);
-                // fprintf(stderr,"tileinfo2:\n");
-                // print_excl<tilesize>(tileinfo2);
-
-                for (std::size_t k = 0; k < ijvec.size(); k++) {
-                  int it = ijvec.at(k).x;
-                  int jt = ijvec.at(k).y;
-
-                  tileinfo_t tileinfo_val;
-                  tileinfo_val = tileinfo[it + jt * tilesize];
-                  tileinfo_t tileinfo2_val;
-                  tileinfo2_val = tileinfo2[it + jt * tilesize];
-
-                  if (tileinfo_val.r2 < rcut2) {
-                    fprintf(stderr, "------------------------------"
-                                    "----------------\n");
-                    fprintf(stderr,
-                            "it,jt=%d %d dx,dy,dz=%lf %lf %lf "
-                            "r2=%lf | %d %d\n",
-                            it, jt, tileinfo_val.dx, tileinfo_val.dy,
-                            tileinfo_val.dz, tileinfo_val.r2, tileinfo_val.excl,
-                            tileinfo2_val.excl);
-                    int ig = h_loc2glo[it];
-                    int excl_start = h_atom_excl_pos[ig];
-                    int excl_end = h_atom_excl_pos[ig + 1] - 1;
-                    int jg = h_loc2glo[jt];
-                    // bool excl_flag = false;
-                    for (int excl = excl_start; excl <= excl_end; excl++) {
-                      if (h_atom_excl[excl] == jg) {
-                        fprintf(stderr, "======================"
-                                        "= EXCLUSION "
-                                        "FOUND! "
-                                        "==================\n");
-                        break;
-                      }
-                    }
-                  }
-                }
-                exit(1);
-              }
-
-            } else {
-              std::stringstream tmpexc;
-              tmpexc << "tile pair with istart = " << istart
-                     << " jstart = " << jstart << " NOT FOUND" << std::endl;
-              tmpexc << "min_diff = " << min_diff
-                     << " npair_tile1 = " << npair_tile1 << " ind = " << ind
-                     << std::endl;
-              tmpexc << h_bb[icell] << " | " << icell << std::endl;
-              tmpexc << h_bb[jcell] << " | " << jcell << std::endl;
-              throw std::invalid_argument(tmpexc.str());
-              exit(1);
-              okloop = false;
-            }
-          }
-
-          if (pair)
-            ncell_pair++;
-        } // for (int jcell...)
-      } // for (int icell...)
-    }
-  }
-
-  delete[] tileinfo;
-  delete[] tileinfo2;
-
-  delete[] h_atom_excl_pos;
-  delete[] h_atom_excl;
-
-  delete[] h_loc2glo;
-
-  delete[] h_xyzq;
-  delete[] h_ientry;
-  delete[] h_tile_excl;
-  delete[] h_tile_indj;
-  delete[] h_cell_patom;
-
-  delete[] h_bb;
-  delete[] h_cell_bz;
-
-  delete[] zone_cell;
-
-  if (npair_cpu != npair_gpu || !okloop) {
-    std::stringstream tmpexc;
-    tmpexc << "##################################################" << std::endl;
-    tmpexc << "test_build FAILED" << std::endl;
-    tmpexc << "n_ientry = " << n_ientry << " n_tile = " << n_tile << std::endl;
-    tmpexc << "npair_cpu = " << npair_cpu << " npair_gpu = " << npair_gpu
-           << " npair_gpu2 = " << npair_gpu2 << std::endl;
-    tmpexc << "##################################################" << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
-  } else {
-    std::cout << "test_build OK" << std::endl;
-    // std::cout << "n_ientry = " << n_ientry << " n_tile = " << n_tile <<
-    // std::endl;
-  }
-
-  if (!okloop)
-    exit(1);
-}
-
-//
-// Calculates GPU pair list
-//
-template <int tilesize>
-template <typename T>
-int CudaNeighborListBuild<tilesize>::calc_gpu_pairlist(
-    const int n_ientry, const ientry_t *ientry, const int *tile_indj,
-    const tile_excl_t<tilesize> *tile_excl, const Float4 *xyzq,
-    const double boxx, const double boxy, const double boxz,
-    const double rcut) {
-  T rcut2 = rcut * rcut;
-  T boxxT = boxx;
-  T boxyT = boxy;
-  T boxzT = boxz;
-
-  int npair = 0;
-  for (int ind = 0; ind < n_ientry; ind++) {
-    int istart = ientry[ind].iatomStart;
-    int ish = ientry[ind].ish;
-    int startj = ientry[ind].tileStart;
-    int endj = ientry[ind].tileEnd;
-
-    T shx, shy, shz;
-    calc_box_shift<T>(ish, boxxT, boxyT, boxzT, shx, shy, shz);
-
-    for (int jtile = startj; jtile <= endj; jtile++) {
-      for (int i = istart; i < istart + tilesize; i++) {
-        T xi = (T)xyzq[i].x + shx;
-        T yi = (T)xyzq[i].y + shy;
-        T zi = (T)xyzq[i].z + shz;
-        int jstart = tile_indj[jtile];
-        for (int j = jstart; j < jstart + tilesize; j++) {
-          int bitpos = ((i - istart) - (j - jstart) + tilesize) % tilesize;
-          int excl = tile_excl[jtile].excl[j - jstart] >> bitpos;
-          T xj = xyzq[j].x;
-          T yj = xyzq[j].y;
-          T zj = xyzq[j].z;
-          T dx = xi - xj;
-          T dy = yi - yj;
-          T dz = zi - zj;
-          T r2 = dx * dx + dy * dy + dz * dz;
-          if (r2 < rcut2 && !(excl & 1))
-            npair++;
-        }
-      }
-    }
-  }
-
-  return npair;
-}
-
-//
-// Calculates CPU pair list
-//
-template <int tilesize>
-template <typename T>
-int CudaNeighborListBuild<tilesize>::calc_cpu_pairlist(
-    const int *zone_patom, const Float4 *xyzq, const int *loc2glo,
-    const int *atom_excl_pos, const int *atom_excl, const double boxx,
-    const double boxy, const double boxz, const double rcut) {
-  T rcut2 = rcut * rcut;
-  T boxxT = boxx;
-  T boxyT = boxy;
-  T boxzT = boxz;
-  T hboxx = 0.5 * boxx;
-  T hboxy = 0.5 * boxy;
-  T hboxz = 0.5 * boxz;
-
-  int npair = 0;
-  for (int izone = 0; izone <= izoneEnd; izone++) {
-    for (int jzone = izoneStart; jzone <= izoneEnd; jzone++) {
-      if (izone == 1 && jzone != 5)
-        continue;
-      if (izone == 2 && jzone != 1 && jzone != 6)
-        continue;
-      if (izone == 4 && jzone != 1 && jzone != 2 && jzone != 3)
-        continue;
-
-      int istart = zone_patom[izone];
-      int iend = zone_patom[izone + 1] - 1;
-      int jstart = zone_patom[jzone];
-      int jend = zone_patom[jzone + 1] - 1;
-
-      for (int i = istart; i <= iend; i++) {
-        T xi = xyzq[i].x;
-        T yi = xyzq[i].y;
-        T zi = xyzq[i].z;
-        int ig = loc2glo[i];
-        int excl_start = atom_excl_pos[ig];
-        int excl_end = atom_excl_pos[ig + 1] - 1;
-        if (izone == 0 && jzone == 0)
-          jstart = i + 1;
-        for (int j = jstart; j <= jend; j++) {
-          T xj = xyzq[j].x;
-          T yj = xyzq[j].y;
-          T zj = xyzq[j].z;
-          T dx = xi - xj;
-          T dy = yi - yj;
-          T dz = zi - zj;
-          if (dx > hboxx) {
-            dx = (xi - boxxT) - xj;
-          } else if (dx < -hboxx) {
-            dx = (xi + boxxT) - xj;
-          }
-          if (dy > hboxy) {
-            dy = (yi - boxyT) - yj;
-          } else if (dy < -hboxy) {
-            dy = (yi + boxyT) - yj;
-          }
-          if (dz > hboxz) {
-            dz = (zi - boxzT) - zj;
-          } else if (dz < -hboxz) {
-            dz = (zi + boxzT) - zj;
-          }
-          T r2 = dx * dx + dy * dy + dz * dz;
-
-          if (r2 < rcut2) {
-            int jg = loc2glo[j];
-            bool excl_flag = false;
-            for (int excl = excl_start; excl <= excl_end; excl++) {
-              if (atom_excl[excl] == jg) {
-                excl_flag = true;
-                break;
-              }
-            }
-            if (excl_flag == false)
-              npair++;
-          }
-        }
-        //
-      }
-    }
-  }
-
-  return npair;
 }
 
 //
@@ -2584,90 +1933,6 @@ void CudaNeighborListBuild<tilesize>::remove_empty_tiles() {
 }
 
 //
-// Analyzes the neighbor list and prints info
-//
-template <int tilesize> void CudaNeighborListBuild<tilesize>::analyze() {
-  std::cout << "Number of i-tiles = " << n_ientry
-            << ", total number of tiles = " << n_tile << std::endl;
-
-  ientry_t *h_ientry = new ientry_t[n_ientry];
-  int *h_tile_indj = new int[n_tile];
-  tile_excl_t<tilesize> *h_tile_excl = new tile_excl_t<tilesize>[n_tile];
-
-  copy_DtoH_sync<ientry_t>(ientry, h_ientry, n_ientry);
-  copy_DtoH_sync<int>(tile_indj, h_tile_indj, n_tile);
-  copy_DtoH_sync<tile_excl_t<tilesize>>(tile_excl, h_tile_excl, n_tile);
-
-  std::ofstream file_npair("npair.txt", std::ofstream::out);
-  std::ofstream file_nj("nj.txt", std::ofstream::out);
-
-  unsigned int nexcl_bit = 0;
-  unsigned int nexcl_bit_self = 0;
-  unsigned int nempty_tile = 0;
-  unsigned int nempty_line = 0;
-  unsigned int npair_tot = 0;
-  for (int i = 0; i < n_ientry; i++) {
-    file_nj << h_ientry[i].tileEnd - h_ientry[i].tileStart + 1 << std::endl;
-    for (int j = h_ientry[i].tileStart; j <= h_ientry[i].tileEnd; j++) {
-      int npair = 0;
-      bool empty_tile = true;
-      for (int k = 0; k < (num_excl<tilesize>::val); k++) {
-        unsigned int n1bit = BitCount(h_tile_excl[j].excl[k]);
-
-        if (n1bit > 32) {
-          std::stringstream tmpexc;
-          tmpexc << n1bit << " " << std::hex << h_tile_excl[j].excl[k]
-                 << std::endl;
-          throw std::invalid_argument(tmpexc.str());
-          exit(1);
-        }
-
-        if (n1bit == 32)
-          nempty_line++;
-        else
-          empty_tile = false;
-
-        nexcl_bit += n1bit;
-        npair += 32 - n1bit;
-
-        if (h_ientry[i].iatomStart == h_tile_indj[j])
-          nexcl_bit_self += n1bit;
-      }
-      if (empty_tile)
-        nempty_tile++;
-      file_npair << npair << std::endl;
-      npair_tot += npair;
-    }
-  }
-
-  file_npair.close();
-  file_nj.close();
-
-  unsigned int n_tile_pairs = n_tile * tilesize * tilesize;
-  std::cout << "Total number of pairs = " << npair_tot << " ("
-            << (double)npair_tot * 100.0 / (double)n_tile_pairs << "% full)"
-            << std::endl;
-  std::cout << "Total number of pairs in tiles = " << n_tile_pairs << std::endl;
-  std::cout << "Number of excluded pairs = " << nexcl_bit << " ("
-            << ((double)nexcl_bit * 100) / (double)n_tile_pairs << "%)"
-            << std::endl;
-  std::cout << "Number of excluded pairs in self (i==j) tiles = "
-            << nexcl_bit_self << " ("
-            << ((double)nexcl_bit_self * 100) / (double)n_tile_pairs << "%)"
-            << std::endl;
-  std::cout << "Number of empty lines = " << nempty_line << " ("
-            << ((double)nempty_line * 100) / ((double)(n_tile * tilesize))
-            << "%)" << std::endl;
-  std::cout << "Number of empty tiles = " << nempty_tile << " ("
-            << ((double)nempty_tile * 100) / (double)n_tile << "%)"
-            << std::endl;
-
-  delete[] h_ientry;
-  delete[] h_tile_indj;
-  delete[] h_tile_excl;
-}
-
-//
 // Load neighbor list from file
 //
 template <int tilesize>
@@ -2700,14 +1965,10 @@ void CudaNeighborListBuild<tilesize>::load(const char *filename) {
     }
 
     file.close();
-  } catch (const std::ifstream::failure &e) {
-    // std::cerr << "Error opening/reading/closing file " << filename <<
-    // std::endl;
-    std::stringstream invalar;
-    invalar << "Error opening/reading/closing file " << filename << "\n";
-    std::string excs = invalar.str();
-    throw std::invalid_argument(excs);
-    exit(1);
+  } catch (const std::ifstream::failure &) {
+    APOCHARMM_THROW(ApoCharmmErrorCode::Runtime,
+                    "Failed to open, read, or close neighbor-list file \"" +
+                        std::string(filename) + "\"");
   }
 
 #ifdef STRICT_MEMORY_REALLOC
@@ -2734,15 +1995,5 @@ void CudaNeighborListBuild<tilesize>::load(const char *filename) {
 //
 // template class CudaNeighborList<16>;
 template class CudaNeighborListBuild<32>;
-
-template int CudaNeighborListBuild<32>::calc_gpu_pairlist<double>(
-    const int n_ientry, const ientry_t *ientry, const int *tile_indj,
-    const tile_excl_t<32> *tile_excl, const Float4 *xyzq, const double boxx,
-    const double boxy, const double boxz, const double rcut);
-
-template int CudaNeighborListBuild<32>::calc_cpu_pairlist<double>(
-    const int *zone_patom, const Float4 *xyzq, const int *loc2glo,
-    const int *atom_excl_pos, const int *atom_excl, const double boxx,
-    const double boxy, const double boxz, const double rcut);
 
 #endif // NOCUDAC

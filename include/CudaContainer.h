@@ -568,6 +568,21 @@ public: // Modifiers
   void clear(void);
 
   /**
+   * @brief Frees the device allocation and keeps the host mirror.
+   *
+   * The device mirror becomes empty and its allocation is released. The host
+   * mirror keeps its length and values. A later `resize(size())` allocates the
+   * device mirror again on the GPU that is current then, so an owner that moves
+   * to another GPU can upload its host values there. Errors from `cudaFree` are
+   * discarded.
+   *
+   * @post `getDeviceArray().empty()` is `true` and `size()` is unchanged.
+   * @warning Until the device mirror is resized again, the active lengths
+   * differ, so the transfers must not be used.
+   */
+  void releaseDevice(void) noexcept;
+
+  /**
    * @brief Appends one value to both mirrors.
    *
    * The host append occurs first. The device owner may allocate a larger

@@ -373,6 +373,10 @@ class CharmmContext(_ApoObject):
     Array setters copy Python values into temporary C buffers. Array getters
     return new Python lists or tuples; they do not expose native storage.
 
+    Each context runs on one GPU. The constructor takes the visible GPU with the
+    fewest live contexts and prints which one. The GPUs section of the
+    CharmmContext page has the details.
+
     `close()` releases the owned context handle and is idempotent. The wrapper
     supports the context-manager protocol. Using a method that accesses
     `self.handle` after closure raises `RuntimeError`. Native nonzero statuses
@@ -397,7 +401,8 @@ class CharmmContext(_ApoObject):
         Pass either a live `ForceManager` and leave `parameters` as `None`, or
         pass a live `CharmmPsf` together with a live `CharmmParameters`.
         Collaborator wrappers are retained to preserve their Python and native
-        lifetimes.
+        lifetimes. The new context takes the visible GPU with the fewest live
+        contexts and prints a two-line report of it.
 
         @param[in] force_manager_or_psf `ForceManager` or `CharmmPsf` selecting
         the construction path.
@@ -409,7 +414,8 @@ class CharmmContext(_ApoObject):
         @throws RuntimeError If a supplied wrapper is closed, or native
         construction reports success but produces a NULL handle.
         @throws ApoCharmmError If native validation, GPU setup, allocation, or
-        force-manager initialization fails.
+        force-manager initialization fails, or the force manager serves
+        another live context.
         """
         _initialize_prototypes()
         super().__init__()
@@ -502,14 +508,15 @@ class CharmmContext(_ApoObject):
 
         The wrapper retains `force_manager` after a successful native state
         reconciliation and clears retained PSF and parameter wrappers because
-        the new manager becomes their native source.
+        the new manager becomes their native source. A manager initialized
+        on another GPU moves to the context's GPU.
 
         @param[in] force_manager Live `ForceManager` wrapper.
 
         @throws TypeError If `force_manager` is not a `ForceManager`.
         @throws RuntimeError If this context or `force_manager` is closed.
         @throws ApoCharmmError If native state reconciliation or initialization
-        fails.
+        fails, or `force_manager` serves another live context.
         """
         _initialize_prototypes()
 
@@ -1064,13 +1071,15 @@ class CharmmContext(_ApoObject):
         """
         @brief Sets the PME interpolation spline order.
 
+        The PME kernels implement the spline orders 4, 6, and 8.
+
         @param[in] order Python integer accepted by `ctypes.c_int`. The native
-        value must be positive.
+        value must be 4, 6, or 8.
 
         @throws TypeError If `order` cannot initialize `ctypes.c_int`.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If `order` is not positive or no force manager
-        is attached.
+        @throws ApoCharmmError If `order` is not 4, 6, or 8, or no force
+        manager is attached.
 
         @warning Configure the order before force-manager initialization.
         """

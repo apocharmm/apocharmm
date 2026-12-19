@@ -97,8 +97,16 @@
  * where the host already waits for the GPU, and adds every completed call
  * to the @ref TimerProfile under `getIntegratorName()`.
  *
- * The class is a polymorphic base but is not abstract. Direct calls to the
- * base implementation's initialization, restart, or one-step hooks throw
+ * **GPU.** An integrator does no CUDA work before a context is attached: the
+ * constructor and the setters write host copies, and the getters return them.
+ * `setCharmmContext()` makes the context's GPU current, creates the integrator
+ * stream there, allocates every buffer of the integrator and its components
+ * there, and uploads the host values. From then on, a setter uploads the value
+ * it changed on the integrator stream, the getters download on it, and every
+ * method that does CUDA work first makes the context's GPU current.
+ *
+ * The class is a polymorphic base but is not abstract. Direct calls to the base
+ * implementation's initialization, restart, or one-step hooks throw
  * `ApoCharmmErrorCode::NotImplemented`.
  *
  * Context attachment and propagation are not thread-safe. Serialize all
@@ -114,18 +122,17 @@ public:
   /**
    * @brief Constructs an unattached base integrator with no time step.
    *
-   * The constructor creates the integrator stream. The initial public time
-   * step is zero, the nonbonded list is rebuilt when the displacement
-   * heuristic asks for it, molecules return to the primary cell every 50
-   * steps, center-of-mass removal is off, the reference temperature is
-   * 298.15 K, the three-point estimator is selected, the pressure frequency
-   * is zero, and no energy-change tolerance is set. The intervals and the
-   * temperature are CHARMM's defaults. CHARMM checks the energy change with
-   * a tolerance of 20 kcal/mol; apoCHARMM leaves the check off so that only
+   * The constructor does no CUDA work. `setCharmmContext()` creates the
+   * integrator stream and the device buffers on the context's GPU. The initial
+   * public time step is zero, the nonbonded list is rebuilt when the
+   * displacement heuristic asks for it, molecules return to the primary cell
+   * every 50 steps, center-of-mass removal is off, the reference temperature is
+   * 298.15 K, the three-point estimator is selected, the pressure frequency is
+   * zero, and no energy-change tolerance is set. The intervals and the
+   * temperature are CHARMM's defaults. CHARMM checks the energy change with a
+   * tolerance of 20 kcal/mol. apoCHARMM leaves the check off so that only
    * report steps compute energies.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the CUDA
-   * stream cannot be created or the statistics cannot be allocated.
    * @throws std::bad_alloc If allocation of a stream owner fails.
    *
    * @post No context or subscriber is attached.
@@ -139,8 +146,6 @@ public:
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `timeStep` is non-finite or not positive.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the CUDA
-   * stream cannot be created.
    * @throws std::bad_alloc If allocation of a stream owner fails.
    *
    * @post The time step is stored internally in AKMA time.
@@ -175,10 +180,12 @@ public:
   /**
    * @brief Attaches a context and initializes concrete integrator state.
    *
-   * The method retains `context`, sizes the per-atom work arrays, snapshots the
-   * context's holonomic-constraint setting, constructs and sets up the
-   * constraint helper when required, zeroes the motion of fixed atoms, and
-   * invokes the concrete `initializeImpl()` hook.
+   * The method retains `context`, makes its GPU current, creates the integrator
+   * stream there, allocates the buffers of the integrator and its components
+   * there and uploads their host values (see `allocateDevice()`), sizes the
+   * per-atom work arrays, snapshots the context's holonomic-constraint setting,
+   * constructs and sets up the constraint helper when required, zeroes the
+   * motion of fixed atoms, and invokes the concrete `initializeImpl()` hook.
    *
    * @param[in] context Non-null shared context owner. The shared owner is
    * copied and retained on success.
@@ -201,8 +208,10 @@ public:
    * supported crystal type.
    * @post On success, the context is retained and concrete device state is
    * initialized.
-   * @post On failure, the retained context and constraint helper are cleared.
-   * Per-atom arrays resized before the failure may remain resized.
+   * @post On failure, the retained context and constraint helper are cleared,
+   * and the stream and every device buffer are freed (see `releaseDevice()`),
+   * so that a later attachment may use a context on any GPU. Host copies
+   * resized before the failure may remain resized.
    * @warning A second attachment is not supported, even when the argument is
    * the same context.
    */
@@ -329,8 +338,11 @@ public:
   /**
    * @brief Resets the temperature and pressure running averages.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if an average
-   * cannot be reset on the device.
+   * Before a context is attached only the host copies are zeroed. Afterwards
+   * the zeros are also copied to the device on the integrator stream.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a copy
+   * cannot be enqueued.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
    * concrete state no longer matches the context configuration.
    *
@@ -957,6 +969,30 @@ protected:
   virtual void resizeAtomArrays(const int numAtoms);
 
   /**
+   * @brief Allocates the integrator's buffers on the context's GPU and uploads
+   * their host values.
+   *
+   * `setCharmmContext()` calls it once, after it made the context's GPU current
+   * and created the stream. The base implementation allocates the statistics
+   * buffers and those of the pressure calculator. Overrides allocate their own
+   * buffers and components and call the base implementation first.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if an
+   * allocation fails or an upload cannot be enqueued.
+   */
+  virtual void allocateDevice(void);
+
+  /**
+   * @brief Frees the stream and every device buffer.
+   *
+   * A failed `setCharmmContext()` calls it, so that a later attachment can use
+   * a context on any GPU. The host copies keep their values. Overrides free
+   * their own buffers and components and call the base implementation. Errors
+   * from CUDA are discarded.
+   */
+  virtual void releaseDevice(void) noexcept;
+
+  /**
    * @brief Zeroes the motion of the context's fixed atoms.
    *
    * The base implementation zeroes their velocities. Overrides also zero the
@@ -1060,6 +1096,43 @@ protected:
   virtual bool usesLangevinDynamics(void) const;
 
 protected:
+  /**
+   * @brief Makes the context's GPU current on the calling thread.
+   *
+   * Every public method that does CUDA work calls this first. It does nothing
+   * before a context is attached.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if
+   * `cudaSetDevice()` fails.
+   */
+  void makeDeviceCurrent(void) const;
+
+  /**
+   * @brief Refreshes the host values of a container from the device once a
+   * context is attached.
+   *
+   * Before attachment only the host values exist, and they are left as they
+   * are, without any CUDA call. Afterwards the method makes the context's GPU
+   * current and copies the device values on the integrator stream, which it
+   * synchronizes. The getters use it.
+   *
+   * @tparam T Element type of the container.
+   * @param[in] values Container of this integrator or of one of its components.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the copy or
+   * the synchronization fails.
+   */
+  template <typename T>
+  void downloadIfAttached(const CudaContainer<T> &values) const {
+    if (m_Context == nullptr)
+      return;
+
+    this->makeDeviceCurrent();
+    values.transferToHost(*m_Stream);
+
+    return;
+  }
+
   /**
    * @brief Validates shared state required for propagation.
    *
@@ -1285,14 +1358,26 @@ private:
   /**
    * @brief Starts the high-frequency terms of a new trajectory.
    *
-   * The corrected energies become zero and the kinetic and potential
-   * energies of earlier steps become unknown, so the next run start fills
-   * them.
+   * The corrected energies become zero and the kinetic and potential energies
+   * of earlier steps become unknown, so the next run start fills them. Once a
+   * context is attached, the zeros are also copied to the device on the
+   * integrator stream.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the values
-   * cannot be copied to the device.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the copy
+   * cannot be enqueued.
    */
   void resetHighFrequencyTerms(void);
+
+  /**
+   * @brief Starts the temperature averages again.
+   *
+   * The window becomes empty and both averages zero. Once a context is
+   * attached, the zeros are also copied to the device on the integrator stream.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the copy
+   * cannot be enqueued.
+   */
+  void resetTemperatureAverages(void);
 
 protected:
   /**
@@ -1349,8 +1434,11 @@ protected:
   /**
    * @brief Owns the CUDA stream used by concrete integrator work.
    *
-   * Concrete initialization and complete-step paths synchronize this stream at
-   * their explicit completion boundaries.
+   * The holder exists from construction and is shared with the components.
+   * `setCharmmContext()` creates the stream in it, on the context's GPU, and a
+   * failed attachment destroys it again. Concrete initialization and
+   * complete-step paths synchronize this stream at their explicit completion
+   * boundaries.
    */
   std::shared_ptr<cudaStream_t> m_Stream;
 

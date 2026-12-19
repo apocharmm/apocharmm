@@ -47,8 +47,6 @@ public:
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `timeStep` is non-finite or not positive.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if stream or
-   * statistics allocation fails.
    * @throws std::bad_alloc If host or stream-owner allocation fails.
    * @throws std::system_error If the platform random source used for the
    * initial seed fails.
@@ -185,6 +183,9 @@ protected:
   /** @brief Initializes the RNG states, then the leapfrog start-up. */
   void initializeImpl(void) override;
 
+  /** @brief Frees the RNG states and the leapfrog buffers. */
+  void releaseDevice(void) noexcept override;
+
   /**
    * @brief Reports that the integrator runs Langevin dynamics.
    *
@@ -245,6 +246,8 @@ protected:
 protected:
   /**
    * @brief Copies decoded RNG state to device storage.
+   *
+   * The copy is enqueued on the integrator stream.
    *
    * @param[in] position Dimensionless sequence position to store.
    * @param[in] states Borrowed contiguous host states copied during the call.

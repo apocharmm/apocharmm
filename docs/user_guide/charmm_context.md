@@ -59,7 +59,8 @@ There are two ways to construct a context:
 2. `CharmmContext(force_manager)`. The context imports any PSF already present
    in the manager, with its charges, masses, and fixed atoms, as well as the
    parameters, box, and periodic-boundary state. A complete uninitialized
-   manager is initialized during construction.
+   manager is initialized during construction. A force manager serves one
+   context, so a manager that another live context uses is refused.
 
 Holonomic constraints are on by default. To run without them, call
 `useHolonomicConstraints(False)` once the context has a PSF and a force
@@ -194,6 +195,41 @@ Configuration setters for kappa, cutoff, `ctonnb`, `ctofnb`, FFT grid, PME
 spline order, and van der Waals model pass the value to the force manager. Once
 the manager is initialized, a change marks the affected forces, and they are
 rebuilt before the next force calculation.
+
+## GPUs
+
+Each context runs on one GPU. When it is constructed, it takes the visible GPU
+with the fewest live contexts in the process. On a tie it takes the GPU that is
+current for the calling thread, which is GPU 0 unless something selected
+another, and otherwise the lowest index. It then prints two lines that name the
+GPU, for example:
+
+```text
+ GPU> CharmmContext uses CUDA device 1 of 4: NVIDIA A100-SXM4-80GB
+ GPU> PCI 0000:41:00.0, compute capability 8.0, 81920 MiB, contexts on it: 2
+```
+
+The device number counts the GPUs that the process sees, and the PCI bus
+identifier names the physical GPU, as `nvidia-smi` does. The last number counts
+the live contexts on that GPU, this one included. The force manager,
+integrators, and minimizers attached to the context run on its GPU, and a
+restraint runs on the GPU of the force manager it is first used with and follows
+that manager when a context moves it. To use a restraint with a force manager on
+another GPU, create a new one. A context gives its GPU back when it is
+destroyed, that is, once it is closed and no integrator, minimizer, or
+subscriber still holds it.
+
+Several contexts in one process therefore spread over the visible GPUs: with two
+GPUs, the first two contexts run on GPUs 0 and 1. `CUDA_VISIBLE_DEVICES` selects
+the GPUs that a process sees. Slurm sets it to the GPUs that a job requests with
+`--gres` or `--gpus`, so a job that asks for two GPUs and builds two contexts
+runs one on each. Separate processes do not count each other's contexts, so give
+each process its own GPUs with `CUDA_VISIBLE_DEVICES`.
+
+Once contexts run on two or more GPUs, those GPUs wait for their work by
+sleeping instead of spinning (blocking synchronization), so the threads that
+drive them do not keep the CPU busy while they wait. A process whose contexts
+have only ever run on one GPU keeps CUDA's default.
 
 ## Related Examples
 

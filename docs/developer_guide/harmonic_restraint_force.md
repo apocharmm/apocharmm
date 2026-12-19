@@ -57,9 +57,17 @@ forceManager->unsubscribe(restraint);
 
 Construction requires a non-null PSF with an initialized, strictly positive atom
 count. The constructor copies only that count, which is fixed for the object's
-lifetime, and retains no PSF. Besides the defaults listed on the
-[HarmonicRestraintForce](@ref harmonic_restraint_force) page, construction
-allocates a private CUDA stream and a fixed-point force array.
+lifetime, and retains no PSF. The defaults are listed on the
+[HarmonicRestraintForce](@ref harmonic_restraint_force) page. Construction
+does no CUDA work.
+
+The first `initialize()`, `clear()`, or `calcForce()` creates the private CUDA
+stream, the fixed-point force array, and the device mirrors on the GPU that is
+current then, which is the force manager's GPU once the restraint is subscribed,
+and records that GPU. A later call on another GPU raises
+`ApoCharmmErrorCode::InvalidArgument`, because a restraint serves one force
+manager. `releaseDevice()` frees that GPU state again, and a force manager that
+moves to another GPU calls it for every subscribed force.
 
 Output accumulators are not a construction-time result. Direct native callers
 must call `clear()` before the first `calcForce()` and before every calculation
@@ -148,19 +156,20 @@ Verified argument failures raise
 [ApoCharmmError](@ref ApoCharmmError) with
 `ApoCharmmErrorCode::InvalidArgument`:
 
-- construction from a null PSF or a PSF with zero atoms;
-- a selection or initialization atom-count mismatch;
-- a negative or non-finite scalar force constant;
-- a force-constant vector with the wrong length;
-- a non-finite selected force constant;
-- a reference-coordinate collection with the wrong shape;
-- a non-finite reference-coordinate component;
-- a mass vector with the wrong length;
-- a non-finite mass;
-- a scale-factor vector whose length is not three;
-- a non-finite scale factor;
-- a box vector whose length is not three;
-- a non-positive or non-finite box length.
+- construction from a null PSF or a PSF with zero atoms
+- a selection or initialization atom-count mismatch
+- a negative or non-finite scalar force constant
+- a force-constant vector with the wrong length
+- a non-finite selected force constant
+- a reference-coordinate collection with the wrong shape
+- a non-finite reference-coordinate component
+- a mass vector with the wrong length
+- a non-finite mass
+- a scale-factor vector whose length is not three
+- a non-finite scale factor
+- a box vector whose length is not three
+- a non-positive or non-finite box length
+- a use on another GPU than the one its GPU state was created on
 
 Construction from a PSF whose atom count is not initialized raises
 `ApoCharmmErrorCode::NotInitialized`.

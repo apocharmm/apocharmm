@@ -28,7 +28,7 @@ DistanceRestraintForce<AT, CT>::DistanceRestraintForce(
       m_SecondAtomIndices(), m_PairCoefficients(), m_ForceConstants(),
       m_ReferenceValues(), m_DistanceExponents(), m_EnergyExponents(),
       m_ActivationConditions(), m_EnergyVirial(nullptr), m_Forces(nullptr),
-      m_Stream(nullptr) {
+      m_Stream(nullptr), m_Device(-1) {
   APOCHARMM_REQUIRE(psf != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmPSF must not be null");
 
@@ -47,11 +47,10 @@ DistanceRestraintForce<AT, CT>::DistanceRestraintForce(
   m_EnergyVirial = std::make_shared<CudaEnergyVirial>();
   m_EnergyVirial->insert("resd");
 
+  // The first use creates the force array and the stream.
   m_Forces = std::make_shared<Force<AT>>();
-  m_Forces->realloc(numAtoms, 1.5f);
 
   m_Stream = std::make_shared<cudaStream_t>();
-  cudaCheck(cudaStreamCreate(m_Stream.get()));
 }
 
 template <typename AT, typename CT>
@@ -307,6 +306,7 @@ void DistanceRestraintForce<AT, CT>::initialize(
                         std::to_string(numAtoms));
 
   this->setBoxDimensions(boxDimensions);
+  this->allocateDevice();
   this->syncDeviceData();
 
   return;
@@ -314,6 +314,7 @@ void DistanceRestraintForce<AT, CT>::initialize(
 
 template <typename AT, typename CT>
 void DistanceRestraintForce<AT, CT>::clear(void) {
+  this->allocateDevice();
   m_EnergyVirial->clear(*m_Stream);
   m_Forces->clear(*m_Stream);
   return;
@@ -493,6 +494,7 @@ void DistanceRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
   if ((numTerms == 0) || (m_Scale == 0.0))
     return;
 
+  this->allocateDevice();
   this->syncDeviceData();
 
   constexpr int numThreads = 256;
@@ -577,6 +579,54 @@ template <typename AT, typename CT>
 std::shared_ptr<CudaEnergyVirial>
 DistanceRestraintForce<AT, CT>::getEnergyVirial(void) {
   return m_EnergyVirial;
+}
+
+template <typename AT, typename CT>
+void DistanceRestraintForce<AT, CT>::releaseDevice(void) noexcept {
+  destroy_cuda_stream_noexcept(m_Stream.get());
+  m_Forces->release();
+  m_EnergyVirial->deallocateBuffer();
+  m_TermPairOffsets.releaseDevice();
+  m_FirstAtomIndices.releaseDevice();
+  m_SecondAtomIndices.releaseDevice();
+  m_PairCoefficients.releaseDevice();
+  m_ForceConstants.releaseDevice();
+  m_ReferenceValues.releaseDevice();
+  m_DistanceExponents.releaseDevice();
+  m_EnergyExponents.releaseDevice();
+  m_ActivationConditions.releaseDevice();
+  m_DeviceDataDirty = true;
+  m_Device = -1;
+  return;
+}
+
+template <typename AT, typename CT>
+void DistanceRestraintForce<AT, CT>::allocateDevice(void) {
+  int device = 0;
+  cudaCheck(cudaGetDevice(&device));
+
+  if (*m_Stream != nullptr) {
+    APOCHARMM_REQUIRE(
+        device == m_Device, ApoCharmmErrorCode::InvalidArgument,
+        "DistanceRestraintForce has GPU state on CUDA device " +
+            std::to_string(m_Device) + " and cannot run on device " +
+            std::to_string(device) + "; a restraint serves one ForceManager");
+    return;
+  }
+
+  // A restraint with a stream has all of its GPU state: the stream comes last,
+  // and a failure frees whatever was made, so a later use starts over.
+  try {
+    m_Forces->realloc(m_NumAtoms, 1.5f);
+    m_DeviceDataDirty = true;
+    cudaCheck(cudaStreamCreate(m_Stream.get()));
+  } catch (...) {
+    this->releaseDevice();
+    throw;
+  }
+  m_Device = device;
+
+  return;
 }
 
 template <typename AT, typename CT>

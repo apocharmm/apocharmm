@@ -53,6 +53,11 @@ public:
     return;
   }
 
+  void releaseDevice(void) noexcept {
+    forceValues->release();
+    return;
+  }
+
   void clear(void) {
     clearCalls++;
     forceValues->clear();
@@ -284,7 +289,11 @@ TEST_CASE("ForceManagerRejectsInvalidNonbondedParameters") {
   apo_test::CheckApoCharmmError(
       [&fm](void) { fm.setPmeSplineOrder(0); },
       ApoCharmmErrorCode::InvalidArgument,
-      "PME spline order must be positive; observed 0");
+      "PME spline order must be 4, 6, or 8; observed 0");
+  apo_test::CheckApoCharmmError(
+      [&fm](void) { fm.setPmeSplineOrder(5); },
+      ApoCharmmErrorCode::InvalidArgument,
+      "PME spline order must be 4, 6, or 8; observed 5");
   apo_test::CheckApoCharmmError(
       [&fm](void) { fm.setVdwType(0); }, ApoCharmmErrorCode::InvalidArgument,
       "Van der Waals type must be in [1, 6]; observed 0");
@@ -448,7 +457,7 @@ TEST_CASE("ForceManagerCopyConstructorCopiesConfigurationOnly") {
   original.setCtonnb(8.0f);
   original.setCtofnb(9.0f);
   original.setFFTGrid(30, 32, 34);
-  original.setPmeSplineOrder(5);
+  original.setPmeSplineOrder(6);
   original.setPeriodicBoundaryCondition(PBC::P21);
   original.setVdwType(VDW_DBEXP);
 
@@ -477,14 +486,14 @@ TEST_CASE("ForceManagerCopyConstructorCopiesConfigurationOnly") {
   original.setBoxDimensions({40.0, 41.0, 42.0});
   original.setKappa(0.11f);
   original.setVdwType(VDW_CUT);
-  original.setPmeSplineOrder(7);
+  original.setPmeSplineOrder(8);
 
   apo_test::CheckVectorsClose<double>(
       "copied box dimensions remain independet", copy.getBoxDimensions(),
       std::vector<double>{30.0, 31.0, 32.0}, TOLERANCE);
   CHECK(copy.getKappa() == Approx(0.41f).margin(TOLERANCE));
   CHECK(copy.getVdwType() == VDW_DBEXP);
-  CHECK(copy.getPmeSplineOrder() == 5);
+  CHECK(copy.getPmeSplineOrder() == 6);
 }
 
 TEST_CASE("ForceManagerRejectsOperationsBeforeInitialization") {
@@ -1425,4 +1434,125 @@ TEST_CASE("ForceManagerComputesCmapEnergyForcesAndVirial") {
             Approx(referenceVirial[component]).margin(1.0e-4));
     }
   }
+}
+
+TEST_CASE("ForceManagerCanBeInitializedAgain") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setBoxDimensions({50.0, 50.0, 50.0});
+  ctx->setCoordinates(crd);
+  ctx->calculatePotentialEnergy(false, false);
+  const double energy = apo_test::CopyScalarToHost(ctx->getPotentialEnergy());
+
+  // A second initialization frees what the first one made and builds it
+  // again, so the next evaluation needs a new neighbor list.
+  ctx->getForceManager()->initialize();
+  ctx->resetNeighborList();
+  ctx->calculatePotentialEnergy(false, false);
+
+  CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
+        Approx(energy));
+}
+
+TEST_CASE("ForceManagerMovesToTheGpuOfItsContext") {
+  int numDevices = 0;
+  cudaCheck(cudaGetDeviceCount(&numDevices));
+  if (numDevices < 2) {
+    APOCHARMM_WARN("ForceManagerMovesToTheGpuOfItsContext needs two visible "
+                   "GPUs; observed " +
+                   std::to_string(numDevices) + ", so it is skipped");
+    return;
+  }
+
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "nacl_pair.cor");
+  const std::vector<double> boxDimensions = {50.0, 50.0, 50.0};
+
+  // A first context makes its GPU the busiest, so the next context lands on
+  // another GPU. The manager is initialized on the first GPU, which the first
+  // context left current, and so is the force subscribed to it.
+  const CharmmContext busy;
+  int busyDevice = -1;
+  cudaCheck(cudaGetDevice(&busyDevice));
+
+  auto fm = std::make_shared<ForceManager>(psf, prm);
+  fm->setBoxDimensions(boxDimensions);
+  fm->initialize();
+
+  auto force = std::make_shared<TestForce>();
+  fm->subscribe(force, "test_force", std::make_shared<cudaStream_t>(),
+                force->getForce(), force->getEnergyVirial());
+  REQUIRE(force->initializeCalls == 1);
+
+  // The context takes the manager to its GPU, and the force follows.
+  auto ctx = std::make_shared<CharmmContext>(fm);
+  int contextDevice = -1;
+  cudaCheck(cudaGetDevice(&contextDevice));
+  REQUIRE(contextDevice != busyDevice);
+
+  int managerDevice = -1;
+  fm->makeDeviceCurrent();
+  cudaCheck(cudaGetDevice(&managerDevice));
+  CHECK(managerDevice == contextDevice);
+  CHECK(force->initializeCalls == 2);
+
+  cudaPointerAttributes attributes;
+  cudaCheck(cudaPointerGetAttributes(&attributes, force->getForce()->xyz()));
+  CHECK(attributes.device == contextDevice);
+
+  // Without the force, the moved manager computes the energy of a context
+  // that never moved.
+  fm->unsubscribe(force);
+  ctx->setCoordinates(crd);
+  ctx->calculatePotentialEnergy(false, false);
+  const double energy = apo_test::CopyScalarToHost(ctx->getPotentialEnergy());
+
+  auto reference = std::make_shared<CharmmContext>(psf, prm);
+  reference->setBoxDimensions(boxDimensions);
+  reference->setCoordinates(crd);
+  reference->calculatePotentialEnergy(false, false);
+
+  CHECK(apo_test::CopyScalarToHost(reference->getPotentialEnergy()) ==
+        Approx(energy));
+}
+
+TEST_CASE("ForceManagerKeepsItsOwnDirectSpaceSettings") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setBoxDimensions({50.0, 50.0, 50.0});
+  ctx->setCoordinates(crd);
+  ctx->calculatePotentialEnergy(false, false);
+  const double energy = apo_test::CopyScalarToHost(ctx->getPotentialEnergy());
+  int contextDevice = -1;
+  cudaCheck(cudaGetDevice(&contextDevice));
+
+  // A second manager with another box is initialized on the GPU the context
+  // left current. Its settings must not reach the first manager's kernels.
+  auto other = std::make_shared<ForceManager>(psf, prm);
+  other->setBoxDimensions({60.0, 60.0, 60.0});
+  other->initialize();
+  int otherDevice = -1;
+  other->makeDeviceCurrent();
+  cudaCheck(cudaGetDevice(&otherDevice));
+  REQUIRE(otherDevice == contextDevice);
+
+  ctx->calculatePotentialEnergy(false, false);
+  CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
+        Approx(energy));
 }

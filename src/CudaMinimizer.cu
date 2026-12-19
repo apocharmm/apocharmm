@@ -36,11 +36,11 @@ CudaMinimizer::CudaMinimizer(void)
       m_NumVariables(0), m_Energy(0.0), m_GradientRms(0.0), m_StepSize(0.02),
       m_PrintFrequency(10), m_EnergyTolerance(0.0), m_GradientTolerance(0.0),
       m_StepTolerance(0.0), m_OutputFilePath(), m_OutputFileStream(),
-      m_GradientPartialSums(), m_GradientSquaredNorm(1),
+      m_GradientPartialSums(), m_GradientSquaredNorm(),
       m_PreviousTableEnergy(0.0), m_EnergyChange(0.0),
       m_MinimizationWallTime(0.0), m_TotalMinimizationWallTime(0.0) {
+  // setCharmmContext() creates the stream, on the context's GPU.
   m_Stream = std::make_shared<cudaStream_t>();
-  cudaCheck(cudaStreamCreate(m_Stream.get()));
 }
 
 CudaMinimizer::~CudaMinimizer(void) noexcept {
@@ -60,6 +60,9 @@ void CudaMinimizer::setCharmmContext(std::shared_ptr<CharmmContext> ctx) {
       m_Context == nullptr, ApoCharmmErrorCode::InvalidArgument,
       "A CharmmContext object was already set for this CudaMinimizer.");
 
+  // The minimizer's kernels run on the context's GPU.
+  ctx->makeDeviceCurrent();
+  cudaCheck(cudaStreamCreate(m_Stream.get()));
   m_Context = ctx;
 
   return;
@@ -184,6 +187,9 @@ MinimizationExitReason CudaMinimizer::minimize(const int numSteps) {
 
   APOCHARMM_REQUIRE(m_Context != nullptr, ApoCharmmErrorCode::NotInitialized,
                     "CharmmContext must be set before minimization");
+
+  this->makeDeviceCurrent();
+  m_GradientSquaredNorm.resize(1);
 
   const std::shared_ptr<ForceManager> forceManager =
       m_Context->getForceManager();
@@ -394,6 +400,12 @@ void CudaMinimizer::writeEnergyTable(std::ostream &output,
       output, type, header, static_cast<unsigned long long int>(cycle), 0.0,
       properties, m_Context->getForceManager()->getEnergyComponents());
 
+  return;
+}
+
+void CudaMinimizer::makeDeviceCurrent(void) const {
+  if (m_Context != nullptr)
+    m_Context->makeDeviceCurrent();
   return;
 }
 

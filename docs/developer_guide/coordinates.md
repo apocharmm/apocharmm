@@ -159,9 +159,9 @@ vector lengths inconsistent.
 
 PDB does not use the unified error utility for its parser. A fixed-width
 field whose starting column is beyond the line or an out-of-range conversion
-can throw `std::out_of_range`; unconvertible coordinate text can throw
-`std::invalid_argument`. Failure to open the file prints a message and calls
-`exit(0)` instead of throwing.
+can throw `std::out_of_range`, and unconvertible coordinate text can throw
+`std::invalid_argument`. A file that cannot be opened raises `ApoCharmmError`
+with the Runtime category and the file name.
 
 ### C ABI
 

@@ -19,7 +19,6 @@
 #include <cmath>
 #include <limits>
 #include <string>
-#include <utility>
 
 namespace {
 
@@ -31,12 +30,17 @@ constexpr int ACCUMULATION_OVERFLOW = 4;
 constexpr int UNSUPPORTED_TERM = 8;
 constexpr unsigned int RCM_CHUNK_SIZE = 256;
 
+// The growth factor of the force array, which the constructor's size check and
+// allocateDevice() share.
+constexpr float FORCE_ALLOCATION_FACTOR = 1.5f;
+
 } // namespace
 
 template <typename AT, typename CT>
 GeometricRestraintForce<AT, CT>::GeometricRestraintForce(
     const std::shared_ptr<const CharmmPSF> &psf)
-    : m_NumAtoms(0), m_BoxDimensions{0.0, 0.0, 0.0}, m_DeviceDataDirty(true) {
+    : m_NumAtoms(0), m_BoxDimensions{0.0, 0.0, 0.0}, m_DeviceDataDirty(true),
+      m_Device(-1) {
   APOCHARMM_REQUIRE(psf != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmPSF must not be null");
 
@@ -51,14 +55,13 @@ GeometricRestraintForce<AT, CT>::GeometricRestraintForce(
   // JEG261022: Match Force::realloc's 256-byte stride and both applications of
   // its growth factor, using wide arithmetic before any allocation or
   // narrowing.
-  constexpr float forceAllocationFactor = 1.5f;
   const std::size_t forceStride =
       (((static_cast<std::size_t>(numAtoms) + 31) * sizeof(AT) - 1) / 256 + 1) *
       256 / sizeof(AT);
   const double requestedForceCapacity =
-      static_cast<double>(3 * forceStride) * forceAllocationFactor;
+      static_cast<double>(3 * forceStride) * FORCE_ALLOCATION_FACTOR;
   const double allocatedForceCapacity =
-      std::floor(requestedForceCapacity) * forceAllocationFactor;
+      std::floor(requestedForceCapacity) * FORCE_ALLOCATION_FACTOR;
   APOCHARMM_REQUIRE(allocatedForceCapacity <=
                         static_cast<double>(std::numeric_limits<int>::max()),
                     ApoCharmmErrorCode::InvalidArgument,
@@ -77,24 +80,13 @@ GeometricRestraintForce<AT, CT>::GeometricRestraintForce(
 
   this->validateMasses(masses);
 
-  m_Masses = masses;
+  // The first use creates the device storage, the force array, and the stream.
+  m_Masses.getHostArray() = masses;
   m_TermOffsets.getHostArray().push_back(0);
-  m_PendingForces.resize(static_cast<std::size_t>(numAtoms));
-  m_PendingEnergy.resize(1);
-  m_EvaluationError.resize(1);
   m_EnergyVirial = std::make_shared<CudaEnergyVirial>();
   m_EnergyVirial->insert("mmfp");
   m_Forces = std::make_shared<Force<AT>>();
-  m_Forces->realloc(numAtoms, forceAllocationFactor);
   m_Stream = std::make_shared<cudaStream_t>();
-  try {
-    cudaCheck(cudaStreamCreate(m_Stream.get()));
-    this->clear();
-    cudaCheck(cudaStreamSynchronize(*m_Stream));
-  } catch (...) {
-    destroy_cuda_stream_noexcept(m_Stream.get());
-    throw;
-  }
 }
 
 template <typename AT, typename CT>
@@ -195,16 +187,12 @@ void GeometricRestraintForce<AT, CT>::setMasses(
     }
   }
 
-  // JEG261019: Finish old readers before releasing either old device
-  // allocation.
-  cudaCheck(cudaStreamSynchronize(*m_Stream));
-  CudaContainer<double> replacementMasses(masses);
-  CudaContainer<double> replacementTotals(std::move(totals));
-
-  // JEG261019: CudaContainer move assignment is noexcept and transfers both
-  // mirrors. No throwing operation may be inserted between these two commits.
-  m_Masses = std::move(replacementMasses);
-  m_SelectedMassTotals = std::move(replacementTotals);
+  // The copy is the last step that can throw. The swaps that commit the new
+  // host values do not. The device copies follow at the next synchronization.
+  std::vector<double> replacementMasses(masses);
+  m_Masses.getHostArray().swap(replacementMasses);
+  m_SelectedMassTotals.getHostArray().swap(totals);
+  m_DeviceDataDirty = true;
 
   return;
 }
@@ -292,6 +280,7 @@ void GeometricRestraintForce<AT, CT>::initialize(
                         std::to_string(numAtoms));
 
   this->setBoxDimensions(boxDimensions);
+  this->allocateDevice();
   this->syncDeviceData();
 
   return;
@@ -306,6 +295,8 @@ void GeometricRestraintForce<AT, CT>::clear(void) {
 template <typename AT, typename CT>
 void GeometricRestraintForce<AT, CT>::clear(const bool calcEnergy,
                                             const bool calcVirial) {
+  this->allocateDevice();
+
   if (calcEnergy && calcVirial)
     m_EnergyVirial->clear(*m_Stream);
   else if (calcEnergy && !calcVirial)
@@ -709,6 +700,7 @@ void GeometricRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
 
   APOCHARMM_REQUIRE(xyzq != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "Coordinate-charge array must not be null");
+  this->allocateDevice();
   this->syncDeviceData();
 
   constexpr unsigned int numThreads = RCM_CHUNK_SIZE;
@@ -823,6 +815,72 @@ void GeometricRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
                         m_PendingForces.getDeviceArray().data(), m_NumAtoms,
                         m_PendingEnergy.getDeviceArray().data()));
   }
+
+  return;
+}
+
+template <typename AT, typename CT>
+void GeometricRestraintForce<AT, CT>::releaseDevice(void) noexcept {
+  destroy_cuda_stream_noexcept(m_Stream.get());
+  m_Forces->release();
+  m_EnergyVirial->deallocateBuffer();
+  m_Masses.releaseDevice();
+  m_TermOffsets.releaseDevice();
+  m_AtomIndices.releaseDevice();
+  m_TermTypes.releaseDevice();
+  m_Origins.releaseDevice();
+  m_Directions.releaseDevice();
+  m_Offsets.releaseDevice();
+  m_ForceConstants.releaseDevice();
+  m_SelectedMassTotals.releaseDevice();
+  m_RcmChunkOffsets.releaseDevice();
+  m_RcmChunkBegins.releaseDevice();
+  m_RcmChunkEnds.releaseDevice();
+  m_RcmPartials.releaseDevice();
+  m_AtomOffsets.releaseDevice();
+  m_AtomMemberships.releaseDevice();
+  m_MembershipGradients.releaseDevice();
+  m_TermEnergies.releaseDevice();
+  m_PendingForces.releaseDevice();
+  m_PendingEnergy.releaseDevice();
+  m_EvaluationError.releaseDevice();
+  m_DeviceDataDirty = true;
+  m_Device = -1;
+  return;
+}
+
+template <typename AT, typename CT>
+void GeometricRestraintForce<AT, CT>::allocateDevice(void) {
+  int device = 0;
+  cudaCheck(cudaGetDevice(&device));
+
+  if (*m_Stream != nullptr) {
+    APOCHARMM_REQUIRE(
+        device == m_Device, ApoCharmmErrorCode::InvalidArgument,
+        "GeometricRestraintForce has GPU state on CUDA device " +
+            std::to_string(m_Device) + " and cannot run on device " +
+            std::to_string(device) + "; a restraint serves one ForceManager");
+    return;
+  }
+
+  // A restraint with a stream has all of its GPU state, and its new outputs
+  // start at zero. A failure frees whatever was made, so a later use starts
+  // over.
+  try {
+    m_Forces->realloc(m_NumAtoms, FORCE_ALLOCATION_FACTOR);
+    m_PendingForces.resize(static_cast<std::size_t>(m_NumAtoms));
+    m_PendingEnergy.resize(1);
+    m_EvaluationError.resize(1);
+    m_DeviceDataDirty = true;
+    cudaCheck(cudaStreamCreate(m_Stream.get()));
+    m_EnergyVirial->clear(*m_Stream);
+    m_Forces->clear(*m_Stream);
+    cudaCheck(cudaStreamSynchronize(*m_Stream));
+  } catch (...) {
+    this->releaseDevice();
+    throw;
+  }
+  m_Device = device;
 
   return;
 }
@@ -1061,6 +1119,7 @@ void GeometricRestraintForce<AT, CT>::syncDeviceData(void) {
     return;
   };
 
+  upload(m_Masses);
   upload(m_TermOffsets);
   upload(m_AtomIndices);
   upload(m_TermTypes);

@@ -46,6 +46,8 @@ class CharmmContext;
  *
  * - `static constexpr bool contributesVirial`
  * - `initialize(int, const std::vector<double> &)`
+ * - `releaseDevice()`, which frees the GPU state, so that the next use creates
+ *   it again on the GPU that is current then
  * - `clear()`
  * - `calcForce(const Float4 *, const bool, const bool)`
  * - `setBoxDimensions(const std::vector<double> &)`
@@ -115,6 +117,10 @@ public:
           ForceType *ptr = static_cast<ForceType *>(force);
           return ptr->initialize(numAtoms, boxDimensions);
         }},
+        releaseDevice_impl{[](void *force) -> void {
+          ForceType *ptr = static_cast<ForceType *>(force);
+          return ptr->releaseDevice();
+        }},
         clear_impl{[](void *force, const bool calcEnergy,
                       const bool calcVirial) -> void {
           ForceType *ptr = static_cast<ForceType *>(force);
@@ -183,6 +189,17 @@ public:
                   const std::vector<double> &boxDimensions) {
     return this->initialize_impl(m_Force, numAtoms, boxDimensions);
   }
+
+  /**
+   * @brief Frees the viewed force's GPU state.
+   *
+   * The next use of the force creates its GPU state again, on the GPU that is
+   * current then. `ForceManager::adoptCurrentDevice()` calls this for every
+   * subscribed force when the manager moves to another GPU.
+   *
+   * @pre The borrowed force pointer remains valid.
+   */
+  void releaseDevice(void) { return this->releaseDevice_impl(m_Force); }
 
   /**
    * @brief Clears forces and requested output through the concrete interface.
@@ -359,6 +376,7 @@ private:
   bool (*anchorsSystem_impl)(void *force);
   void (*initialize_impl)(void *force, const int numAtoms,
                           const std::vector<double> &boxDimensions);
+  void (*releaseDevice_impl)(void *force);
   void (*clear_impl)(void *force, const bool calcEnergy, const bool calcVirial);
   void (*calcForce_impl)(void *force, const Float4 *xyzq, bool calcEnergy,
                          bool calcVirial);
@@ -394,6 +412,13 @@ private:
  * Component calculations use separate CUDA streams and are synchronized before
  * the aggregate force is returned as complete.
  *
+ * A manager runs on the GPU that is current when `initialize()` runs and
+ * records it. Its methods that do CUDA work make that GPU current first (see
+ * makeDeviceCurrent()). A @ref CharmmContext initializes its manager on the
+ * context's GPU and moves a manager initialized on another GPU there (see
+ * adoptCurrentDevice()). Before its first initialization a manager does no CUDA
+ * work.
+ *
  * The base class is non-composite. Derived managers may override the child,
  * initialization, force, and potential-energy extension points.
  *
@@ -401,7 +426,7 @@ private:
  * host access. Configuration, subscription, initialization, force evaluation,
  * and mutable accessor use must be externally serialized.
  * @warning Initialization is not transactional. A failure can leave partially
- * allocated native or CUDA state while `isInitialized()` remains `false`.
+ * allocated native or CUDA state, and `isInitialized()` then returns `false`.
  * @see force_manager
  */
 class ForceManager : public std::enable_shared_from_this<ForceManager> {
@@ -422,12 +447,9 @@ public:
    * - van der Waals model `VDW_VFSW`; and
    * - disabled energy-decomposition printing.
    *
-   * Five nine-element virial work containers are allocated and initialized to
-   * zero during construction.
+   * The constructor does no CUDA work. `initialize()` creates the GPU storage.
    *
    * @post `isInitialized()` returns `false`.
-   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if virial
-   * storage allocation or initialization fails in CUDA.
    * @throws std::bad_alloc If host-side object or container allocation fails.
    */
   ForceManager(void);
@@ -446,10 +468,8 @@ public:
    *
    * @post `getPsf()` and `getPrm()` share ownership with the supplied objects.
    * @post `isInitialized()` returns `false`.
-   * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::InvalidArgument if `psf` or `prm` is null.
-   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if default
-   * virial storage construction fails.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if `psf` or `prm` is null.
    * @throws std::bad_alloc If host-side allocation fails.
    */
   ForceManager(std::shared_ptr<CharmmPSF> psf,
@@ -473,8 +493,6 @@ public:
    *
    * @post The new manager is uninitialized and has no associated context.
    * @post Any copied PSF and parameter set are independent of `other`.
-   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if default
-   * virial storage construction or a copied CUDA-backed collaborator fails.
    * @throws std::bad_alloc If collaborator or container allocation fails.
    */
   ForceManager(const ForceManager &other);
@@ -738,12 +756,13 @@ public:
   /**
    * @brief Sets the PME interpolation spline order.
    *
-   * @param[in] pmeSplineOrder Positive dimensionless spline order.
+   * The PME kernels implement the spline orders 4, 6, and 8.
+   *
+   * @param[in] pmeSplineOrder Dimensionless spline order, 4, 6, or 8.
    *
    * @post `getPmeSplineOrder()` returns `pmeSplineOrder`.
-   * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::InvalidArgument if `pmeSplineOrder` is not
-   * positive.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if `pmeSplineOrder` is not 4, 6, or 8.
    *
    * @warning This setter does not rebuild an already constructed reciprocal
    * backend.
@@ -1174,7 +1193,7 @@ public:
   /**
    * @brief Returns the PME interpolation spline order.
    *
-   * @return Positive dimensionless spline order; the default is `4`.
+   * @return Dimensionless spline order, 4, 6, or 8. The default is `4`.
    */
   int getPmeSplineOrder(void) const;
 
@@ -1297,6 +1316,35 @@ public:
 
 public:
   /**
+   * @brief Makes the manager's GPU current on the calling thread.
+   *
+   * The manager's GPU is the one its latest `initialize()` ran on. A manager
+   * without GPU state, before its first initialization or after
+   * adoptCurrentDevice() released it, leaves the current GPU alone. Every
+   * manager method that does CUDA work calls this first. Native code that
+   * copies the manager's containers itself calls it too.
+   *
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if
+   * `cudaSetDevice()` fails.
+   */
+  void makeDeviceCurrent(void) const;
+
+  /**
+   * @brief Prepares the manager to run on the calling thread's current GPU.
+   *
+   * When the manager has GPU state on another GPU, it releases that state with
+   * that GPU current, every subscribed force releases its own (see ForceView),
+   * the manager becomes uninitialized, and the calling thread's GPU is made
+   * current again, so the next `initialize()` builds everything there. A
+   * manager on the current GPU, or one without GPU state, is unchanged. @ref
+   * CharmmContext calls this when it takes the manager.
+   *
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if the
+   * current GPU cannot be read or set.
+   */
+  void adoptCurrentDevice(void);
+
+  /**
    * @brief Initializes all native force-evaluation state.
    *
    * Initialization validates required collaborators and configuration, selects
@@ -1318,6 +1366,12 @@ public:
    * aggregate potential-energy container and marks the manager initialized only
    * after every phase succeeds.
    *
+   * Everything is created on the calling thread's current GPU, which the
+   * manager records (see makeDeviceCurrent()). Once the checks pass, a repeated
+   * initialization releases all GPU state of the previous one, including the
+   * cached clear graph, and the manager is uninitialized until everything is
+   * built again. A failed check leaves the previous initialization in place.
+   *
    * @pre A non-null PSF and parameter set have been installed.
    * @pre Three finite positive box dimensions have been set.
    * @pre The pair-list cutoff is positive and does not exceed half the X box
@@ -1329,14 +1383,12 @@ public:
    * @post On success, `isInitialized()` returns `true`; all four native streams
    * and force arrays are allocated; and already subscribed forces have received
    * the atom count and box.
-   * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::NotInitialized if the PSF, parameter set, or box
-   * has not been set.
-   * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::InvalidArgument if the current PBC value is
-   * invalid, any subscribed force does not support it, the cutoff is invalid
-   * for the X box length, the switching distances do not satisfy
-   * `ctonnb < ctofnb < cutoff`, or automatic-grid validation fails.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::NotInitialized if
+   * the PSF, parameter set, or box has not been set.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if the current PBC value is invalid, any subscribed force does not support
+   * it, the cutoff is invalid for the X box length, the switching distances do
+   * not satisfy `ctonnb < ctofnb < cutoff`, or automatic-grid validation fails.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Runtime if the
    * PSF atom count is not positive or a topology/parameter operation reports a
    * runtime failure.
@@ -1345,10 +1397,9 @@ public:
    * synchronization fails.
    * @throws std::bad_alloc If native object or container allocation fails.
    *
-   * @warning Initialization is not transactional. Failure can leave partially
-   * allocated resources while `isInitialized()` remains `false`.
-   * @warning Repeated initialization of the same instance is not a supported
-   * rebuild mechanism in the current implementation.
+   * @warning Initialization is not transactional. A failure after the checks
+   * can leave partially allocated resources, and `isInitialized()` then returns
+   * `false`, also for a manager that was initialized before.
    */
   virtual void initialize(void);
 
@@ -1374,13 +1425,14 @@ public:
    * @brief Clears force and requested energy-virial state.
    *
    * On first use, the method captures and instantiates a CUDA graph that clears
-   * the three built-in fixed-point force arrays. Later calls launch the cached
-   * graph. Requested energy and virial state is cleared on the component
-   * streams. Subscribed forces receive the calculation flags when they support
-   * selective clearing; legacy forces retain unconditional clearing. The
-   * aggregate stream is synchronized before return.
+   * the three built-in fixed-point force arrays. The capture is thread-local,
+   * so other host threads keep using CUDA while this thread records the graph.
+   * Later calls launch the cached graph. Requested energy and virial state is
+   * cleared on the component streams. Subscribed forces receive the calculation
+   * flags when they support selective clearing. Legacy forces retain
+   * unconditional clearing. The aggregate stream is synchronized before return.
    *
-   * @param[in] reset Must be `false`; neighbor-list reset through this argument
+   * @param[in] reset Must be `false`. Neighbor-list reset through this argument
    * is not implemented.
    * @param[in] calcEnergy Whether energy state will be computed and therefore
    * must be cleared.
@@ -1589,6 +1641,7 @@ public:
     m_EnergyVirials.reserve(requiredSize);
 
     if (m_IsInitialized == true) {
+      this->makeDeviceCurrent();
       force->initialize(m_Psf->getNumAtoms(), {static_cast<double>(m_BoxX),
                                                static_cast<double>(m_BoxY),
                                                static_cast<double>(m_BoxZ)});
@@ -1825,13 +1878,16 @@ private:
   void checkInitialized(void) const;
 
   /**
-   * @brief Releases manager-owned CUDA streams and cached graph objects.
+   * @brief Releases all manager-owned GPU state.
    *
-   * Stream cleanup uses the non-throwing CUDA destruction helper. Graph and
-   * graph-executable destruction statuses are discarded. Shared stream holders
-   * are reset and the graph-created flag is cleared.
+   * The three backends and the force arrays are destroyed, the energy and
+   * virial buffers and the device copies of the SHAKE, potential-energy, and
+   * virial containers are freed, and the CUDA streams and the cached clear
+   * graph are destroyed. Every step is non-throwing and discards CUDA errors.
+   * Subscribed forces keep their own GPU state.
    *
-   * @post Native stream members are empty and cached graph handles are null.
+   * @post Native stream members are empty, cached graph handles are null, and
+   * the manager records no GPU.
    */
   void dealloc(void) noexcept;
 
@@ -1850,10 +1906,17 @@ protected:
 
   /**
    * Successful-initialization flag. It changes to `true` only at the final
-   * statement of `initialize()` and can be cleared by selected collaborator
-   * setters without deallocating existing resources.
+   * statement of `initialize()`. `initialize()` clears it once its checks pass,
+   * adoptCurrentDevice() clears it, and selected collaborator setters clear it
+   * without deallocating existing resources.
    */
   bool m_IsInitialized;
+
+  /**
+   * GPU that the latest `initialize()` ran on, or `-1` while the manager has no
+   * GPU state.
+   */
+  int m_Device;
 
   /** Whether the bonded-force backend must be reconstructed before use. */
   bool m_BondedForceDirty;
@@ -1964,7 +2027,7 @@ protected:
   int m_NfftY;
   int m_NfftZ;
 
-  /** Positive dimensionless PME interpolation spline order; default `4`. */
+  /** Dimensionless PME interpolation spline order, 4, 6, or 8. */
   int m_PmeSplineOrder;
 
   /** Periodic-boundary mode; default @ref PBC::P1. */

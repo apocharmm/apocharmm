@@ -80,8 +80,6 @@ public:
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `timeStep` is non-finite or not positive.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if stream or
-   * state allocation fails.
    * @throws std::bad_alloc If host or stream-owner allocation fails.
    * @throws std::system_error If the platform random source used for the
    * initial seed fails.
@@ -677,6 +675,18 @@ protected:
    * @param[in] numAtoms Non-negative number of context atoms.
    */
   void resizeAtomArrays(const int numAtoms) override;
+
+  /**
+   * @brief Allocates the base buffers, the heat bath, the piston, the predicted
+   * estimates, and the crystal energies.
+   */
+  void allocateDevice(void) override;
+
+  /**
+   * @brief Frees the heat bath, the piston, the predicted state, the crystal
+   * energies, and the leapfrog buffers.
+   */
+  void releaseDevice(void) noexcept override;
 
   /**
    * @brief Removes the center-of-mass motion of the displacements and puts

@@ -41,6 +41,7 @@ apo_charmm_context_create(apo_charmm_context **out,
         std::unique_ptr<apo_charmm_context> handle(new apo_charmm_context());
         handle->force_manager = force_manager->object;
         handle->object = std::make_shared<CharmmContext>(handle->force_manager);
+        handle->object->linkBackForceManager();
 
         *out = handle.release();
 
@@ -73,6 +74,7 @@ extern "C" apo_status apo_charmm_context_create_from_psf_parameters(
         handle->parameters = parameters->object;
         handle->object =
             std::make_shared<CharmmContext>(handle->psf, handle->parameters);
+        handle->object->linkBackForceManager();
         handle->force_manager = handle->object->getForceManager();
 
         *out = handle.release();
@@ -673,6 +675,7 @@ apo_charmm_context_get_coordinates_charges(double *xyzq, const size_t xyzq_len,
             xyzq, xyzq_len, req_len, function_name,
             "Coordinate and charge output buffer"));
 
+        context->object->makeDeviceCurrent();
         coordinatesCharges.transferToHost(cudaStreamLegacy);
 
         for (size_t i = 0; i < num_atoms; i++) {
@@ -707,6 +710,7 @@ apo_charmm_context_get_velocity_mass(double *xyzm, const size_t xyzm_len,
             xyzm, xyzm_len, req_len, function_name,
             "Velocity and mass output buffer"));
 
+        context->object->makeDeviceCurrent();
         velMass.transferToHost(cudaStreamLegacy);
 
         for (size_t i = 0; i < num_atoms; i++) {

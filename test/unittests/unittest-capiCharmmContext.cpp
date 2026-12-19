@@ -30,7 +30,9 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -1261,11 +1263,11 @@ TEST_CASE("CapiCharmmContextMapsStateAndNativeValidation") {
 
     CHECK_NOTHROW(
         (status = apo_charmm_context_set_pme_spline_order(context.get(), 0)));
-    apo_test::CheckNativeError(status, APO_STATUS_INVALID_ARGUMENT,
-                               "InvalidArgument",
-                               "apo_charmm_context_set_pme_spline_order",
-                               "PME spline order must be positive; observed 0",
-                               "src/ForceManager.cu", "setPmeSplineOrder");
+    apo_test::CheckNativeError(
+        status, APO_STATUS_INVALID_ARGUMENT, "InvalidArgument",
+        "apo_charmm_context_set_pme_spline_order",
+        "PME spline order must be 4, 6, or 8; observed 0",
+        "src/ForceManager.cu", "setPmeSplineOrder");
 
     CHECK_NOTHROW((status = apo_charmm_context_set_vdw_type(context.get(), 0)));
     apo_test::CheckNativeError(
@@ -1483,4 +1485,26 @@ TEST_CASE("CapiCharmmContextFixesAtomsAndWritesCoordinates") {
       [&path](apo_charmm_context *handle) {
         return apo_charmm_context_write_coordinates(handle, path.c_str());
       });
+}
+
+TEST_CASE("CapiCharmmContextPrintsTheGpuReport") {
+  ContextInputs inputs;
+
+  std::ostringstream output;
+  std::streambuf *previousBuffer = std::cout.rdbuf(output.rdbuf());
+  apo_charmm_context *rawContext = nullptr;
+  const apo_status status = apo_charmm_context_create_from_psf_parameters(
+      &rawContext, &inputs.psfHandle, &inputs.parametersHandle);
+  std::cout.rdbuf(previousBuffer);
+  const CharmmContextHandle context(rawContext);
+
+  REQUIRE(status == APO_STATUS_OK);
+
+  // The native constructor prints two lines, which reach the C caller.
+  const std::string report = output.str();
+  const std::size_t lineEnd = report.find('\n');
+  REQUIRE(lineEnd != std::string::npos);
+  CHECK(report.find(" GPU> CharmmContext uses CUDA device ") == 0);
+  CHECK(report.find("\n GPU> PCI ") == lineEnd);
+  CHECK(report.find('\n', lineEnd + 1) == report.size() - 1);
 }

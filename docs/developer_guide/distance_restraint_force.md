@@ -16,7 +16,13 @@ from a `CharmmPSF`:
 DistanceRestraintForce(psf)
 ```
 
-It copies only the atom count and retains no PSF.
+It copies only the atom count and retains no PSF, and it does no CUDA work.
+
+Like the other restraints, its first `initialize()` or `clear()`, or its first
+`calcForce()` that does work, creates the private CUDA stream, the force array,
+and the device term storage on the GPU that is current then and records that
+GPU. A later call on another GPU raises `ApoCharmmErrorCode::InvalidArgument`,
+and `releaseDevice()` frees that GPU state.
 
 The native C++ method accepts:
 

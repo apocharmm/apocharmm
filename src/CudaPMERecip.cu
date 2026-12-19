@@ -11,6 +11,7 @@
 #ifndef NOCUDAC
 #include "CudaPMERecip.h"
 
+#include "ApoCharmmError.h"
 #include "cuda_utils.h"
 #include "gpu_utils.h"
 #include "reduce.h"
@@ -18,7 +19,6 @@
 #include <fstream>
 #include <iostream>
 #include <math.h>
-#include <sstream>
 #include <utility>
 
 static const double pi = 3.14159265358979323846;
@@ -1341,14 +1341,11 @@ __global__ void gather_force_4_ortho_kernel
     template <typename AT, typename CT, typename CT2>
     void CudaPMERecip<AT, CT, CT2>::setup_grid_texture(CT *data,
                                                        const int data_len) {
-  if (sizeof(CT) != 4) {
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::setup_grid_texture, current implementation "
-              "only tested for float-type textures"
-           << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
-  }
+  APOCHARMM_REQUIRE(sizeof(CT) == 4, ApoCharmmErrorCode::NotImplemented,
+                    "Grid textures are implemented for 4-byte elements only; "
+                    "observed element size " +
+                        std::to_string(sizeof(CT)));
+
 #ifdef USE_TEXTURE_OBJECTS
   // Use texture objects
   cudaResourceDesc resDesc;
@@ -1398,11 +1395,12 @@ template <typename AT, typename CT, typename CT2>
 void CudaPMERecip<AT, CT, CT2>::init(int x0, int x1, int y0, int y1, int z0,
                                      int z1, int order, bool y_land_locked,
                                      bool z_land_locked) {
-  if ((y_land_locked == true) || (z_land_locked == true)) {
-    throw std::invalid_argument(
-        "CudaPMERecip<AT, CT, CT2>::init, y_land_locked == true || "
-        "z_land_locked == true");
-  }
+  APOCHARMM_REQUIRE(
+      !y_land_locked && !z_land_locked, ApoCharmmErrorCode::NotImplemented,
+      "PME grid slabs with neighbors on both sides are not "
+      "implemented; observed y_land_locked " +
+          std::string(y_land_locked ? "true" : "false") + ", z_land_locked " +
+          std::string(z_land_locked ? "true" : "false"));
 
   this->x0 = x0;
   this->x1 = x1;
@@ -1702,9 +1700,9 @@ CudaPMERecip<AT, CT, CT2>::CudaPMERecip(
       nnode_y = 1;
       nnode_z = 1;
     } else {
-      // std::cerr << "CudaPMERecip::fft_type invalid" << std::endl;
-      throw std::invalid_argument("CudaPMERecip::fft_type invalid\n");
-      exit(1);
+      APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,
+                      "Invalid FFT type; observed " +
+                          std::to_string(static_cast<int>(fft_type)));
     }
 
     // We have nodes nnode_y * nnode_z. Get y and z index of this node:
@@ -1999,11 +1997,10 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const int ncoord,
     break;
 
   default:
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::spread_charge: order " << order
-           << " not implemented" << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME charge spreading from stored B-splines is implemented "
+                    "for spline order 4 only; observed " +
+                        std::to_string(order));
   }
   cudaCheck(cudaGetLastError());
 
@@ -2072,11 +2069,10 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const Float4 *xyzq,
     break;
 
   default:
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::spread_charge: order " << order
-           << " not implemented" << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME charge spreading is implemented for spline orders 4, "
+                    "6, and 8; observed " +
+                        std::to_string(order));
   }
   cudaCheck(cudaGetLastError());
 
@@ -2132,11 +2128,10 @@ void CudaPMERecip<AT, CT, CT2>::fillP21Grid(void) {
         nfftx, nffty, nfftz, (CT *)charge_grid->data);
     break;
   default:
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::sfillP21Grid: order " << order
-           << " not implemented" << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(
+        ApoCharmmErrorCode::NotImplemented,
+        "P21 grid filling is implemented for spline order 4 only; observed " +
+            std::to_string(order));
   }
 
   cudaCheck(cudaGetLastError());
@@ -2206,11 +2201,10 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge_block(const Float4 *xyzq,
         (AT *)accum_grid->data);
     break;
   default:
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::spread_charge: order " << order
-           << " not implemented" << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME charge spreading is implemented for spline orders 4, "
+                    "6, and 8; observed " +
+                        std::to_string(order));
   }
   cudaCheck(cudaGetLastError());
 
@@ -2227,6 +2221,13 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge_block(const Float4 *xyzq,
   cudaCheck(cudaGetLastError());
 }
 // <- MSLDPME
+
+// The size off-diagonal elements of the reciprocal box, for error messages.
+static std::string OffDiagonalRecipText(const double *recip) {
+  return std::to_string(recip[1]) + ", " + std::to_string(recip[2]) + ", " +
+         std::to_string(recip[3]) + ", " + std::to_string(recip[5]) + ", " +
+         std::to_string(recip[6]) + ", " + std::to_string(recip[7]);
+}
 
 //
 // Perform scalar sum
@@ -2343,12 +2344,10 @@ void CudaPMERecip<AT, CT, CT2>::scalar_sum(const double *recip,
       cudaCheck(cudaGetLastError());
     }
   } else {
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::scalar_sum: only orthorombic boxes are "
-              "currently supported"
-           << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME is implemented for orthorhombic boxes oly; observed "
+                    "off-diagonal reciprocal box elements " +
+                        OffDiagonalRecipText(recip));
   }
 }
 
@@ -2441,25 +2440,16 @@ void CudaPMERecip<AT, CT, CT2>::gather_force(const int ncoord,
       break;
 
     default:
-      std::stringstream tmpexc;
-      tmpexc << "CudaPMERecip::gather_force: order " << order
-             << " not implemented" << std::endl;
-      throw std::invalid_argument(tmpexc.str());
-      exit(1);
+      APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                      "PME force gathering from stored B-splines is "
+                      "implemented for spline order 4 only; observed " +
+                          std::to_string(order));
     }
   } else {
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::gather_force: only orthorombic boxes are "
-              "currently supported"
-           << std::endl;
-    tmpexc << recip[1] << std::endl;
-    tmpexc << recip[2] << std::endl;
-    tmpexc << recip[3] << std::endl;
-    tmpexc << recip[5] << std::endl;
-    tmpexc << recip[6] << std::endl;
-    tmpexc << recip[7] << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME is implemented for orthorhombic boxes only; obeserved "
+                    "off-diagonal reciprocal box elements " +
+                        OffDiagonalRecipText(recip));
   }
 
   cudaCheck(cudaGetLastError());
@@ -2528,25 +2518,16 @@ void CudaPMERecip<AT, CT, CT2>::gather_force(const Float4 *xyzq,
       break;
 
     default:
-      std::stringstream tmpexc;
-      tmpexc << "CudaPMERecip::gather_force: order " << order
-             << " not implemented" << std::endl;
-      throw std::invalid_argument(tmpexc.str());
-      exit(1);
+      APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                      "PME force gathering is implemented for spline orders 4, "
+                      "6, and 8; observed " +
+                          std::to_string(order));
     }
   } else {
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::gather_force: only orthorombic boxes are "
-              "currently supported"
-           << std::endl;
-    tmpexc << recip[1] << std::endl;
-    tmpexc << recip[2] << std::endl;
-    tmpexc << recip[3] << std::endl;
-    tmpexc << recip[5] << std::endl;
-    tmpexc << recip[6] << std::endl;
-    tmpexc << recip[7] << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME is implemented for orthorhombic boxes only; observed "
+                    "off-diagonal reciprocal box elements " +
+                        OffDiagonalRecipText(recip));
   }
 
   cudaCheck(cudaGetLastError());
@@ -2561,14 +2542,10 @@ void CudaPMERecip<AT, CT, CT2>::x_fft_r2c(CT2 *data) {
     cufftCheck(
         cufftExecR2C(x_r2c_plan, (cufftReal *)data, (cufftComplex *)data));
   } else {
-    // std::cerr << "CudaPMERecip::x_fft_r2c, only COLUMN type FFT can call
-    // this
-    // "
-    //              "function"
-    //           << std::endl;
-    throw std::invalid_argument("CudaPMERecip::x_fft_r2c, only COLUMN type FFT "
-                                "can call this function\n");
-    exit(1);
+    APOCHARMM_THROW(
+        ApoCharmmErrorCode::Runtime,
+        "Column FFTs require the COLUMN FFT type; observed FFT type" +
+            std::to_string(static_cast<int>(fft_type)));
   }
 }
 
@@ -2581,14 +2558,10 @@ void CudaPMERecip<AT, CT, CT2>::x_fft_c2r(CT2 *data) {
     cufftCheck(
         cufftExecC2R(x_c2r_plan, (cufftComplex *)data, (cufftReal *)data));
   } else {
-    // std::cerr << "CudaPMERecip::x_fft_r2c, only COLUMN type FFT can call
-    // this
-    // "
-    //              "function"
-    //           << std::endl;
-    throw std::invalid_argument("CudaPMERecip::x_fft_r2c, only COLUMN type FFT "
-                                "can call this function\n");
-    exit(1);
+    APOCHARMM_THROW(
+        ApoCharmmErrorCode::Runtime,
+        "Column FFTs require the COLUMN FFT type; observed FFT type " +
+            std::to_string(static_cast<int>(fft_type)));
   }
 }
 
@@ -2601,14 +2574,10 @@ void CudaPMERecip<AT, CT, CT2>::y_fft_c2c(CT2 *data, const int direction) {
     cufftCheck(cufftExecC2C(y_c2c_plan, (cufftComplex *)data,
                             (cufftComplex *)data, direction));
   } else {
-    // std::cerr << "CudaPMERecip::x_fft_r2c, only COLUMN type FFT can call
-    // this
-    // "
-    //              "function"
-    //           << std::endl;
-    throw std::invalid_argument("CudaPMERecip::x_fft_r2c, only COLUMN type FFT "
-                                "can call this function\n");
-    exit(1);
+    APOCHARMM_THROW(
+        ApoCharmmErrorCode::Runtime,
+        "Column FFTs require the COLUMN FFT type; observed FFT type " +
+            std::to_string(static_cast<int>(fft_type)));
   }
 }
 
@@ -2621,14 +2590,10 @@ void CudaPMERecip<AT, CT, CT2>::z_fft_c2c(CT2 *data, const int direction) {
     cufftCheck(cufftExecC2C(z_c2c_plan, (cufftComplex *)data,
                             (cufftComplex *)data, direction));
   } else {
-    // std::cerr << "CudaPMERecip::x_fft_r2c, only COLUMN type FFT can call
-    // this
-    // "
-    //              "function"
-    //           << std::endl;
-    throw std::invalid_argument("CudaPMERecip::x_fft_r2c, only COLUMN type FFT "
-                                "can call this function\n");
-    exit(1);
+    APOCHARMM_THROW(
+        ApoCharmmErrorCode::Runtime,
+        "Column FFTs require the COLUMN FFT type; observed FFT type " +
+            std::to_string(static_cast<int>(fft_type)));
   }
 }
 
@@ -2915,25 +2880,16 @@ void CudaPMERecip<AT, CT, CT2>::gather_force_block(const Float4 *xyzq,
       break;
 
     default:
-      std::stringstream tmpexc;
-      tmpexc << "CudaPMERecip::gather_force: order " << order
-             << " not implemented" << std::endl;
-      throw std::invalid_argument(tmpexc.str());
-      exit(1);
+      APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                      "PME force gathering is implemented for spline orders 4, "
+                      "6, and 8; observed " +
+                          std::to_string(order));
     }
   } else {
-    std::stringstream tmpexc;
-    tmpexc << "CudaPMERecip::gather_force: only orthorombic boxes are "
-              "currently supported"
-           << std::endl
-           << recip[1] << std::endl
-           << recip[2] << std::endl
-           << recip[3] << std::endl
-           << recip[5] << std::endl
-           << recip[6] << std::endl
-           << recip[7] << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "PME is implemented for orthorhombic boxes only; observed "
+                    "off-diagonal reciprocal box elements " +
+                        OffDiagonalRecipText(recip));
   }
 
   cudaCheck(cudaGetLastError());

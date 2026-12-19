@@ -214,6 +214,8 @@ TEST_CASE("CapiHarmonicCenterOfMassRestraintForceCreatesAndDestroys") {
         APO_STATUS_OK);
   REQUIRE(restraint != nullptr);
   CHECK(std::string(apo_last_error()).empty() == true);
+  // The first use creates the force array.
+  restraint->object->clear();
   CHECK(restraint->object->getForce()->size() == NUM_ATOMS);
   psf.object.reset();
   CHECK(weakPsf.expired());

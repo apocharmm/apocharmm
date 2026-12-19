@@ -9,6 +9,7 @@
 // ENDLICENSE
 
 #ifndef NOCUDAC
+#include "ApoCharmmError.h"
 #include "Bonded_struct.h"
 #include "CudaBlock.h"
 #include "CudaDirectForceTypes.h"
@@ -22,9 +23,6 @@
 // #define USE_TEXTURES true
 #define USE_TEXTURES false
 // #undef USE_TEXTURE_OBJECTS
-
-// Settings for direct computation in device memory
-__constant__ DirectSettings_t d_setup;
 
 // Energy and virial in device memory
 // static __device__ DirectEnergyVirial_t d_energy_virial;
@@ -103,8 +101,8 @@ __restrict__ energy_virial,
     double sforcez = energy_virial->sforce[ish+1] +
 ((double)energy_virial->sforce_fp[ish+1])*INV_FORCE_SCALE_VIR_CPU;
     double shx, shy, shz;
-    calc_box_shift<double>(ish, (double)d_setup.boxx, (double)d_setup.boxy,
-(double)d_setup.boxz, shx, shy, shz);
+    calc_box_shift<double>(ish, (double)settings.boxx, (double)settings.boxy,
+(double)settings.boxz, shx, shy, shz);
     vir[0] = shx*sforcex;
     vir[1] = shx*sforcey;
     vir[2] = shx*sforcez;
@@ -206,8 +204,9 @@ __restrict__ energy_virial,
  */
 template <int vdw_model, bool calc_energy>
 __forceinline__ __device__ float
-pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
-               const float c12, float &pot_vdw) {
+pair_vdw_force(const DirectSettings_t &settings, const float r2, const float r,
+               const float rinv, const float c6, const float c12,
+               float &pot_vdw) {
   float rinv2 = rinv * rinv;
   float fij_vdw;
 
@@ -218,28 +217,29 @@ pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
     if (calc_energy) {
       const float one_twelve = 0.0833333333333333f;
       const float one_six = 0.166666666666667f;
-      pot_vdw = c12 * one_twelve *
-                    (rinv12 + 2.0f * r6 * d_setup.roffinv18 -
-                     3.0f * d_setup.roffinv12) -
-                c6 * one_six *
-                    (rinv6 + r6 * d_setup.roffinv12 - 2.0f * d_setup.roffinv6);
+      pot_vdw =
+          c12 * one_twelve *
+              (rinv12 + 2.0f * r6 * settings.roffinv18 -
+               3.0f * settings.roffinv12) -
+          c6 * one_six *
+              (rinv6 + r6 * settings.roffinv12 - 2.0f * settings.roffinv6);
     }
 
-    fij_vdw = c6 * (rinv6 - r6 * d_setup.roffinv12) -
-              c12 * (rinv12 + r6 * d_setup.roffinv18);
+    fij_vdw = c6 * (rinv6 - r6 * settings.roffinv12) -
+              c12 * (rinv12 + r6 * settings.roffinv18);
   } else if (vdw_model == VDW_VSW) {
-    float roff2_r2_sq = d_setup.roff2 - r2;
+    float roff2_r2_sq = settings.roff2 - r2;
     roff2_r2_sq *= roff2_r2_sq;
-    float sw = (r2 <= d_setup.ron2)
+    float sw = (r2 <= settings.ron2)
                    ? 1.0f
                    : roff2_r2_sq *
-                         (d_setup.roff2 + 2.0f * r2 - 3.0f * d_setup.ron2) *
-                         d_setup.inv_roff2_ron2_3;
+                         (settings.roff2 + 2.0f * r2 - 3.0f * settings.ron2) *
+                         settings.inv_roff2_ron2_3;
     // dsw_6 = dsw/6.0
-    float dsw_6 = (r2 <= d_setup.ron2)
+    float dsw_6 = (r2 <= settings.ron2)
                       ? 0.0f
-                      : (d_setup.roff2 - r2) * (d_setup.ron2 - r2) *
-                            d_setup.inv_roff2_ron2_3;
+                      : (settings.roff2 - r2) * (settings.ron2 - r2) *
+                            settings.inv_roff2_ron2_3;
     float rinv4 = rinv2 * rinv2;
     float rinv6 = rinv4 * rinv2;
     fij_vdw = rinv4 * (c12 * rinv6 * (dsw_6 - sw * rinv2) -
@@ -263,17 +263,17 @@ pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
   } else if (vdw_model == VDW_VFSW) {
     float rinv3 = rinv * rinv2;
     float rinv6 = rinv3 * rinv3;
-    float A6 = (r2 > d_setup.ron2) ? d_setup.k6 : 1.0f;
-    float B6 = (r2 > d_setup.ron2) ? d_setup.roffinv3 : 0.0f;
-    float A12 = (r2 > d_setup.ron2) ? d_setup.k12 : 1.0f;
-    float B12 = (r2 > d_setup.ron2) ? d_setup.roffinv6 : 0.0f;
+    float A6 = (r2 > settings.ron2) ? settings.k6 : 1.0f;
+    float B6 = (r2 > settings.ron2) ? settings.roffinv3 : 0.0f;
+    float A12 = (r2 > settings.ron2) ? settings.k12 : 1.0f;
+    float B12 = (r2 > settings.ron2) ? settings.roffinv6 : 0.0f;
     fij_vdw =
         c6 * A6 * (rinv3 - B6) * rinv3 - c12 * A12 * (rinv6 - B12) * rinv6;
     if (calc_energy) {
       const float one_twelve = 0.0833333333333333f;
       const float one_six = 0.166666666666667f;
-      float C6 = (r2 > d_setup.ron2) ? 0.0f : d_setup.dv6;
-      float C12 = (r2 > d_setup.ron2) ? 0.0f : d_setup.dv12;
+      float C6 = (r2 > settings.ron2) ? 0.0f : settings.dv6;
+      float C12 = (r2 > settings.ron2) ? 0.0f : settings.dv12;
 
       float rinv3_B6_sq = rinv3 - B6;
       rinv3_B6_sq *= rinv3_B6_sq;
@@ -288,11 +288,12 @@ pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
     float rinv3 = rinv * rinv2;
     float rinv6 = rinv3 * rinv3;
     float rinv12 = rinv6 * rinv6;
-    float r_ron = (r2 > d_setup.ron2) ? (r - d_setup.ron) : 0.0f;
+    float r_ron = (r2 > settings.ron2) ? (r - settings.ron) : 0.0f;
     float r_ron2_r = r_ron * r_ron * r;
 
-    fij_vdw = c6 * (rinv6 + (d_setup.ga6 + d_setup.gb6 * r_ron) * r_ron2_r) -
-              c12 * (rinv12 + (d_setup.ga12 + d_setup.gb12 * r_ron) * r_ron2_r);
+    fij_vdw =
+        c6 * (rinv6 + (settings.ga6 + settings.gb6 * r_ron) * r_ron2_r) -
+        c12 * (rinv12 + (settings.ga12 + settings.gb12 * r_ron) * r_ron2_r);
 
     if (calc_energy) {
       const float one_twelve = 0.0833333333333333f;
@@ -301,13 +302,13 @@ pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
       float r_ron3 = r_ron * r_ron * r_ron;
       pot_vdw =
           c6 * (-one_six * rinv6 +
-                (one_third * d_setup.ga6 + 0.25f * d_setup.gb6 * r_ron) *
+                (one_third * settings.ga6 + 0.25f * settings.gb6 * r_ron) *
                     r_ron3 +
-                d_setup.gc6) +
+                settings.gc6) +
           c12 * (one_twelve * rinv12 -
-                 (one_third * d_setup.ga12 + 0.25f * d_setup.gb12 * r_ron) *
+                 (one_third * settings.ga12 + 0.25f * settings.gb12 * r_ron) *
                      r_ron3 -
-                 d_setup.gc12);
+                 settings.gc12);
     }
     /*
     if (r > ctonnb) then
@@ -357,17 +358,17 @@ pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
   } else if (vdw_model == VDW_SC) {
     float rinv3 = rinv * rinv2;
     float rinv6 = rinv3 * rinv3;
-    float A6 = (r2 > d_setup.ron2) ? d_setup.k6 : 1.0f;
-    float B6 = (r2 > d_setup.ron2) ? d_setup.roffinv3 : 0.0f;
-    float A12 = (r2 > d_setup.ron2) ? d_setup.k12 : 1.0f;
-    float B12 = (r2 > d_setup.ron2) ? d_setup.roffinv6 : 0.0f;
+    float A6 = (r2 > settings.ron2) ? settings.k6 : 1.0f;
+    float B6 = (r2 > settings.ron2) ? settings.roffinv3 : 0.0f;
+    float A12 = (r2 > settings.ron2) ? settings.k12 : 1.0f;
+    float B12 = (r2 > settings.ron2) ? settings.roffinv6 : 0.0f;
     fij_vdw =
         c6 * A6 * (rinv3 - B6) * rinv3 - c12 * A12 * (rinv6 - B12) * rinv6;
     if (calc_energy) {
       const float one_twelve = 0.0833333333333333f;
       const float one_six = 0.166666666666667f;
-      float C6 = (r2 > d_setup.ron2) ? 0.0f : d_setup.dv6;
-      float C12 = (r2 > d_setup.ron2) ? 0.0f : d_setup.dv12;
+      float C6 = (r2 > settings.ron2) ? 0.0f : settings.dv6;
+      float C12 = (r2 > settings.ron2) ? 0.0f : settings.dv12;
 
       float rinv3_B6_sq = rinv3 - B6;
       rinv3_B6_sq *= rinv3_B6_sq;
@@ -394,16 +395,17 @@ pair_vdw_force(const float r2, const float r, const float rinv, const float c6,
 // Returns simple linear interpolation
 // NOTE: Could the interpolation be done implicitly using the texture unit?
 //
-__forceinline__ __device__ float lookup_force(const float r, const float hinv) {
-  float r_hinv = r * hinv;
+__forceinline__ __device__ float lookup_force(const DirectSettings_t &settings,
+                                              const float r) {
+  float r_hinv = r * settings.hinv;
   int ind = (int)r_hinv;
   float f1 = r_hinv - (float)ind;
   float f2 = 1.0f - f1;
 #if __CUDA_ARCH__ < 350
-  return f1 * d_setup.ewald_force[ind] + f2 * d_setup.ewald_force[ind + 1];
+  return f1 * settings.ewald_force[ind] + f2 * settings.ewald_force[ind + 1];
 #else
-  return f1 * __ldg(&d_setup.ewald_force[ind]) +
-         f2 * __ldg(&d_setup.ewald_force[ind + 1]);
+  return f1 * __ldg(&settings.ewald_force[ind]) +
+         f2 * __ldg(&settings.ewald_force[ind + 1]);
 #endif
   // return f1*tex1Dfetch(ewald_force_texref, ind) +
   // f2*tex1Dfetch(ewald_force_texref, ind+1);
@@ -462,8 +464,9 @@ __forceinline__ __device__ float dsw(const float x, const float xon,
  */
 template <int elec_model, bool calc_energy, bool use_e14fac>
 __forceinline__ __device__ float
-pair_elec_force(const float r2, const float r, const float rinv, float qq,
-                const float e14fac, float &pot_elec) {
+pair_elec_force(const DirectSettings_t &settings, const float r2, const float r,
+                const float rinv, float qq, const float e14fac,
+                float &pot_elec) {
   float fij_elec;
 
   if (use_e14fac && elec_model != EWALD_LOOKUP && elec_model != EWALD) {
@@ -472,10 +475,10 @@ pair_elec_force(const float r2, const float r, const float rinv, float qq,
   }
 
   if (elec_model == EWALD_LOOKUP) {
-    fij_elec = qq * lookup_force(r, d_setup.hinv);
+    fij_elec = qq * lookup_force(settings, r);
   } else if (elec_model == EWALD) {
-    float erfc_val = fasterfc(d_setup.kappa * r);
-    float exp_val = expf(-d_setup.kappa2 * r2);
+    float erfc_val = fasterfc(settings.kappa * r);
+    float exp_val = expf(-settings.kappa2 * r2);
     float qq_efac_rinv;
     if (use_e14fac) {
       qq_efac_rinv = qq * (erfc_val + e14fac - 1.0f) * rinv;
@@ -486,96 +489,99 @@ pair_elec_force(const float r2, const float r, const float rinv, float qq,
       pot_elec = qq_efac_rinv;
     }
     const float two_sqrtpi = 1.12837916709551f; // 2/sqrt(pi)
-    fij_elec = -qq * two_sqrtpi * d_setup.kappa * exp_val - qq_efac_rinv;
+    fij_elec = -qq * two_sqrtpi * settings.kappa * exp_val - qq_efac_rinv;
 
     /*
-    float erfc_val = fasterfc(d_setup.kappa*r);
-    float exp_val = expf(-d_setup.kappa2*r2);
+    float erfc_val = fasterfc(settings.kappa*r);
+    float exp_val = expf(-settings.kappa2*r2);
     if (calc_energy) {
       pot_elec = qq*erfc_val*rinv;
     }
     const float two_sqrtpi = 1.12837916709551f;    // 2/sqrt(pi)
-    fij_elec = qq*(two_sqrtpi*d_setup.kappa*exp_val + erfc_val*rinv);
+    fij_elec = qq*(two_sqrtpi*settings.kappa*exp_val + erfc_val*rinv);
     */
 
   } else if (elec_model == CSHIFT) {
-    fij_elec = -qq * (rinv - r * d_setup.roffinv2);
+    fij_elec = -qq * (rinv - r * settings.roffinv2);
     if (calc_energy) {
       pot_elec = qq * rinv *
-                 (1.0f - 2.0f * r * d_setup.roffinv + r2 * d_setup.roffinv2);
+                 (1.0f - 2.0f * r * settings.roffinv + r2 * settings.roffinv2);
     }
   } else if (elec_model == CFSWIT) {
     float r3 = r2 * r;
     float r5 = r3 * r2;
     fij_elec =
-        (r <= d_setup.ron)
+        (r <= settings.ron)
             ? -qq * rinv
-            : -qq * (d_setup.Aconst * rinv + d_setup.Bconst * r +
-                     3.0f * d_setup.Cconst * r3 + 5.0f * d_setup.Dconst * r5);
+            : -qq * (settings.Aconst * rinv + settings.Bconst * r +
+                     3.0f * settings.Cconst * r3 + 5.0f * settings.Dconst * r5);
     if (calc_energy) {
-      pot_elec = (r <= d_setup.ron)
-                     ? qq * (rinv + d_setup.dvc)
-                     : qq * (d_setup.Aconst * (rinv - d_setup.roffinv) +
-                             d_setup.Bconst * (d_setup.roff - r) +
-                             d_setup.Cconst * (d_setup.roff3 - r3) +
-                             d_setup.Dconst * (d_setup.roff5 - r5));
+      pot_elec = (r <= settings.ron)
+                     ? qq * (rinv + settings.dvc)
+                     : qq * (settings.Aconst * (rinv - settings.roffinv) +
+                             settings.Bconst * (settings.roff - r) +
+                             settings.Cconst * (settings.roff3 - r3) +
+                             settings.Dconst * (settings.roff5 - r5));
     }
   } else if (elec_model == CSHFT) {
     // Shift 1/r energy
-    float tmp = (1.0f - r2 * d_setup.roffinv2);
-    fij_elec = -qq * (rinv * tmp * tmp + 4.0f * r * d_setup.roffinv2 * tmp);
+    float tmp = (1.0f - r2 * settings.roffinv2);
+    fij_elec = -qq * (rinv * tmp * tmp + 4.0f * r * settings.roffinv2 * tmp);
     if (calc_energy) {
       pot_elec = qq * rinv * tmp * tmp;
     }
   } else if (elec_model == CSWIT) {
     // Switch 1/r energy
-    float tmp = sw(r2, d_setup.ron2, d_setup.roff2, d_setup.inv_roff2_ron2_3);
+    float tmp =
+        sw(r2, settings.ron2, settings.roff2, settings.inv_roff2_ron2_3);
     fij_elec = -qq * (rinv * tmp - 2.0f * r *
-                                       dsw(r2, d_setup.ron2, d_setup.roff2,
-                                           d_setup.inv_roff2_ron2_3));
+                                       dsw(r2, settings.ron2, settings.roff2,
+                                           settings.inv_roff2_ron2_3));
     if (calc_energy) {
       pot_elec = qq * rinv * tmp;
     }
   } else if (elec_model == RSWIT) {
     // Switch 1/r^2 energy
     float rinv2 = rinv * rinv;
-    float tmp = sw(r2, d_setup.ron2, d_setup.roff2, d_setup.inv_roff2_ron2_3);
+    float tmp =
+        sw(r2, settings.ron2, settings.roff2, settings.inv_roff2_ron2_3);
     fij_elec = -2.0f * qq *
-               (rinv2 * tmp -
-                dsw(r2, d_setup.ron2, d_setup.roff2, d_setup.inv_roff2_ron2_3));
+               (rinv2 * tmp - dsw(r2, settings.ron2, settings.roff2,
+                                  settings.inv_roff2_ron2_3));
     if (calc_energy) {
       pot_elec = qq * rinv2 * tmp;
     }
   } else if (elec_model == RSHFT) {
     // Shift 1/r^2 energy
     float rinv2 = rinv * rinv;
-    float tmp = (1.0f - r2 * d_setup.roffinv2);
-    fij_elec = -qq * (2.0f * rinv2 * tmp * tmp + 4.0f * d_setup.roffinv2 * tmp);
+    float tmp = (1.0f - r2 * settings.roffinv2);
+    fij_elec =
+        -qq * (2.0f * rinv2 * tmp * tmp + 4.0f * settings.roffinv2 * tmp);
     if (calc_energy) {
       pot_elec = qq * rinv2 * tmp * tmp;
     }
   } else if (elec_model == RSHIFT) {
     // Shift 1/r^2 force with (r/rc -1)
-    fij_elec = -qq * rinv * 2.0f * (rinv - d_setup.roffinv);
+    fij_elec = -qq * rinv * 2.0f * (rinv - settings.roffinv);
     if (calc_energy) {
       pot_elec = qq * rinv * rinv *
-                 (1.0f - 2.0f * r * d_setup.roffinv + r2 * d_setup.roffinv2);
+                 (1.0f - 2.0f * r * settings.roffinv + r2 * settings.roffinv2);
     }
   } else if (elec_model == RFSWIT) {
     // Switch 1/r^2 force
     float rinv2 = rinv * rinv;
-    fij_elec = (r <= d_setup.ron)
-                   ? -2.0f * qq * rinv2
-                   : -2.0f * qq *
-                         (d_setup.Acoef * rinv2 + d_setup.Bcoef +
-                          d_setup.Ccoef * r2 + 2.0f * d_setup.Denom * r2 * r2);
+    fij_elec = (r <= settings.ron) ? -2.0f * qq * rinv2
+                                   : -2.0f * qq *
+                                         (settings.Acoef * rinv2 +
+                                          settings.Bcoef + settings.Ccoef * r2 +
+                                          2.0f * settings.Denom * r2 * r2);
     if (calc_energy) {
       pot_elec =
-          (r <= d_setup.ron)
-              ? qq * (rinv2 + d_setup.Eaddr)
-              : qq * (d_setup.Acoef * rinv2 - 2.0f * d_setup.Bcoef * logf(r) -
-                      r2 * (d_setup.Ccoef + r2 * d_setup.Denom) +
-                      d_setup.Constr);
+          (r <= settings.ron)
+              ? qq * (rinv2 + settings.Eaddr)
+              : qq * (settings.Acoef * rinv2 - 2.0f * settings.Bcoef * logf(r) -
+                      r2 * (settings.Ccoef + r2 * settings.Denom) +
+                      settings.Constr);
     }
   } else if (elec_model == GSHFT) {
     // GROMACS style shift 1/r^2 force
@@ -586,10 +592,10 @@ pair_elec_force(const float r2, const float r, const float rinv, float qq,
     fij_elec =
         -qq *
         (rinv -
-         (5.0f * d_setup.roffinv4 * r - 4.0f * d_setup.roffinv5 * r2) * r2);
+         (5.0f * settings.roffinv4 * r - 4.0f * settings.roffinv5 * r2) * r2);
     if (calc_energy) {
-      pot_elec = qq * (rinv - d_setup.GAconst +
-                       (d_setup.GBcoef * r - d_setup.roffinv5 * r2) * r2);
+      pot_elec = qq * (rinv - settings.GAconst +
+                       (settings.GBcoef * r - settings.roffinv5 * r2) * r2);
     }
     // d = -qscale*(one/r2 - 5.0*r2/ctofnb4 +4*r2*r/ctofnb5)
     // e = qscale*(one/r - GAconst + r*r2*GBcoef - r2*r2/ctofnb5)
@@ -615,14 +621,14 @@ float pair_elec_force_14(const float r2, const float r, const float rinv,
   float fij_elec;
 
   if (elec_model == EWALD) {
-    float erfc_val = fasterfc(d_setup.kappa*r);
-    float exp_val = expf(-d_setup.kappa2*r2);
+    float erfc_val = fasterfc(settings.kappa*r);
+    float exp_val = expf(-settings.kappa2*r2);
     float qq_efac_rinv = qq*(erfc_val + e14fac - 1.0f)*rinv;
     if (calc_energy) {
       pot_elec = qq_efac_rinv;
     }
     const float two_sqrtpi = 1.12837916709551f;    // 2/sqrt(pi)
-    fij_elec = -qq*two_sqrtpi*d_setup.kappa*exp_val - qq_efac_rinv;
+    fij_elec = -qq*two_sqrtpi*settings.kappa*exp_val - qq_efac_rinv;
   } else if (elec_model == NONE) {
     fij_elec = 0.0f;
     if (calc_energy) {
@@ -640,16 +646,16 @@ float pair_elec_force_14(const float r2, const float r, const float rinv,
 template <typename AT, typename CT, int elec_model, bool calc_energy,
           bool calc_virial>
 __device__ void
-calc_ex14_force_device(const int pos, const xx14list_t *ex14list,
-                       const Float4 *xyzq, const float fscale, const int stride,
-                       AT *force, double &elec_pot,
-                       Virial_t *__restrict__ virial) {
+calc_ex14_force_device(const DirectSettings_t &settings, const int pos,
+                       const xx14list_t *ex14list, const Float4 *xyzq,
+                       const float fscale, const int stride, AT *force,
+                       double &elec_pot, Virial_t *__restrict__ virial) {
   int i = ex14list[pos].i;
   int j = ex14list[pos].j;
   int ish = ex14list[pos].ishift;
   float shx, shy, shz;
-  calc_box_shift<float>(ish, d_setup.boxx, d_setup.boxy, d_setup.boxz, shx, shy,
-                        shz);
+  calc_box_shift<float>(ish, settings.boxx, settings.boxy, settings.boxz, shx,
+                        shy, shz);
   // Load atom coordinates
   Float4 xyzqi = xyzq[i];
   Float4 xyzqj = xyzq[j];
@@ -665,8 +671,8 @@ calc_ex14_force_device(const int pos, const xx14list_t *ex14list,
   CT rinv2 = rinv * rinv;
   float dpot_elec;
 
-  CT fij_elec = pair_elec_force<elec_model, calc_energy, true>(r2, r, rinv, qq,
-                                                               0.0f, dpot_elec);
+  CT fij_elec = pair_elec_force<elec_model, calc_energy, true>(
+      settings, r2, r, rinv, qq, 0.0f, dpot_elec);
 
   if (calc_energy)
     elec_pot += (double)dpot_elec;
@@ -715,17 +721,17 @@ __device__ void calc_in14_force_device(
 #ifdef USE_TEXTURE_OBJECTS
     const cudaTextureObject_t vdwParam14TexObj,
 #endif
-    const int pos, const xx14list_t *in14list, const int *vdwtype,
-    const float *vdwparam14, const Float4 *xyzq, const float fscale,
-    const int stride, AT *force, double &vdw_pot, double &elec_pot,
-    double &soft_f, Virial_t *__restrict__ virial) {
+    const DirectSettings_t &settings, const int pos, const xx14list_t *in14list,
+    const int *vdwtype, const float *vdwparam14, const Float4 *xyzq,
+    const float fscale, const int stride, AT *force, double &vdw_pot,
+    double &elec_pot, double &soft_f, Virial_t *__restrict__ virial) {
 
   int i = in14list[pos].i;
   int j = in14list[pos].j;
   int ish = in14list[pos].ishift;
   float shx, shy, shz;
-  calc_box_shift<float>(ish, d_setup.boxx, d_setup.boxy, d_setup.boxz, shx, shy,
-                        shz);
+  calc_box_shift<float>(ish, settings.boxx, settings.boxy, settings.boxz, shx,
+                        shy, shz);
   // Load atom coordinates
   Float4 xyzqi = xyzq[i];
   Float4 xyzqj = xyzq[j];
@@ -786,14 +792,14 @@ __device__ void calc_in14_force_device(
     } // else: Use default values above for rp, drpdr, drpds, rp2, rpinv
 
     float dpot_vdw;
-    CT fij_vdw = pair_vdw_force<vdw_model, calc_energy>(rp2, rp, rpinv, c6, c12,
-                                                        dpot_vdw);
+    CT fij_vdw = pair_vdw_force<vdw_model, calc_energy>(
+        settings, rp2, rp, rpinv, c6, c12, dpot_vdw);
     if (calc_energy)
       vdw_pot += (double)dpot_vdw;
 
     float dpot_elec;
     CT fij_elec = pair_elec_force<elec_model, calc_energy, true>(
-        rp2, rp, rpinv, qq, d_setup.e14fac, dpot_elec);
+        settings, rp2, rp, rpinv, qq, settings.e14fac, dpot_elec);
     if (calc_energy)
       elec_pot += (double)dpot_elec;
 
@@ -806,8 +812,8 @@ __device__ void calc_in14_force_device(
 
   } else {
     float dpot_vdw;
-    CT fij_vdw =
-        pair_vdw_force<vdw_model, calc_energy>(r2, r, rinv, c6, c12, dpot_vdw);
+    CT fij_vdw = pair_vdw_force<vdw_model, calc_energy>(settings, r2, r, rinv,
+                                                        c6, c12, dpot_vdw);
     // if (std::abs(xyzqi.x +3.709) < 0.01) printf("%f\t%f\t%f\t%f\n", xyzqi.x,
     // xyzqj.x, c6, dpot_vdw); printf("%f\t%f\t%f\t%f\n", xyzqi.x, xyzqj.x, c6,
     // dpot_vdw);
@@ -816,7 +822,7 @@ __device__ void calc_in14_force_device(
 
     float dpot_elec;
     CT fij_elec = pair_elec_force<elec_model, calc_energy, true>(
-        r2, r, rinv, qq, d_setup.e14fac, dpot_elec);
+        settings, r2, r, rinv, qq, settings.e14fac, dpot_elec);
     if (calc_energy)
       elec_pot += (double)dpot_elec;
 
@@ -993,9 +999,9 @@ __device__ void calc_in14_force_device(
                                   NONE, __VA_ARGS__);                          \
     } */                                                                       \
     else {                                                                     \
-      std::cout << __func__ << " Invalid EWALD model " << elec_model           \
-                << std::endl;                                                  \
-      exit(1);                                                                 \
+      APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,                     \
+                      "Invalid electrostatics model code; observed " +         \
+                          std::to_string(elec_model));                         \
     }                                                                          \
   }
 
@@ -1032,9 +1038,9 @@ __device__ void calc_in14_force_device(
       EXPAND_ELEC(EXPAND_ENERGY_VIRIAL_NAME, KERNEL_CREATOR, KERNEL_NAME,      \
                   VDW_DBEXP, __VA_ARGS__);                                     \
     } else {                                                                   \
-      std::cout << __func__ << " Invalid VDW model " << vdw_model              \
-                << std::endl;                                                  \
-      exit(1);                                                                 \
+      APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,                     \
+                      "Invalid van der Waals model code; observed " +          \
+                          std::to_string(vdw_model));                          \
     }                                                                          \
   }
 
@@ -1082,25 +1088,23 @@ template <typename AT, typename CT>
  *
  * Using CREATE_KERNELS, generates a Kernel.
  */
-void calcForceKernelChoice(const int nblock_tot_in, const int nthread,
-                           const int shmem_size, cudaStream_t stream,
-                           const int vdw_model, const int elec_model,
-                           const bool calc_energy, const bool calc_virial,
-                           const CudaNeighborListBuild<32> &nlist,
-                           // const CudaP21NeighborListBuild &nlist,
-                           const float *vdwparam, const int nvdwparam,
-                           const int *vdwtype,
+void calcForceKernelChoice(
+    const int nblock_tot_in, const int nthread, const int shmem_size,
+    cudaStream_t stream, const int vdw_model, const int elec_model,
+    const bool calc_energy, const bool calc_virial,
+    const DirectSettings_t &settings, const CudaNeighborListBuild<32> &nlist,
+    // const CudaP21NeighborListBuild &nlist,
+    const float *vdwparam, const int nvdwparam, const int *vdwtype,
 #ifdef USE_TEXTURE_OBJECTS
-                           cudaTextureObject_t &vdwParamTexObj,
+    cudaTextureObject_t &vdwParamTexObj,
 #endif
-                           const Float4 *xyzq, const int stride, AT *force,
-                           Virial_t *virial, double *energy_vdw,
-                           double *energy_elec, CudaBlock *cudaBlock,
-                           AT *biflam, AT *biflam2) {
-  if ((biflam != NULL) || (biflam2 != NULL)) {
-    throw std::invalid_argument(
-        "calcForceKernelChoice, biflam != NULL || biflam2 != NULL");
-  }
+    const Float4 *xyzq, const int stride, AT *force, Virial_t *virial,
+    double *energy_vdw, double *energy_elec, CudaBlock *cudaBlock, AT *biflam,
+    AT *biflam2) {
+  APOCHARMM_REQUIRE(biflam == NULL && biflam2 == NULL,
+                    ApoCharmmErrorCode::NotImplemented,
+                    "Block lambda force arrays are not implemented; observed "
+                    "non-null biflam or biflam2");
 
   unsigned int nblock_tot = static_cast<unsigned int>(nblock_tot_in);
   Int3 max_nblock3 = get_max_nblock();
@@ -1114,13 +1118,13 @@ void calcForceKernelChoice(const int nblock_tot_in, const int nthread,
     if (cudaBlock == NULL) {
 #ifdef USE_TEXTURE_OBJECTS
       CREATE_KERNELS(EXPAND_ENERGY_VIRIAL, CREATE_KERNEL, calcForceKernel,
-                     vdwParamTexObj, base, nlist.get_n_ientry(),
+                     vdwParamTexObj, settings, base, nlist.get_n_ientry(),
                      nlist.get_ientry(), nlist.get_tile_indj(),
                      nlist.get_tile_excl(), stride, vdwparam, nvdwparam, xyzq,
                      vdwtype, force, virial, energy_vdw, energy_elec);
 #else
-      CREATE_KERNELS(EXPAND_ENERGY_VIRIAL, CREATE_KERNEL, calcForceKernel, base,
-                     nlist.get_n_ientry(), nlist.get_ientry(),
+      CREATE_KERNELS(EXPAND_ENERGY_VIRIAL, CREATE_KERNEL, calcForceKernel,
+                     settings, base, nlist.get_n_ientry(), nlist.get_ientry(),
                      nlist.get_tile_indj(), nlist.get_tile_excl(), stride,
                      vdwparam, nvdwparam, xyzq, vdwtype, force, virial,
                      energy_vdw, energy_elec);
@@ -1175,7 +1179,8 @@ template <typename AT, typename CT>
 void calcForce14KernelChoice(
     const int nblock, const int nthread, const int shmem_size,
     cudaStream_t stream, const int vdw_model, const int elec_model,
-    const bool calc_energy, const bool calc_virial, const int nin14list,
+    const bool calc_energy, const bool calc_virial,
+    const DirectSettings_t &settings, const int nin14list,
     const xx14list_t *in14list, const int nex14list, const xx14list_t *ex14list,
     const int nin14block, const int *in14TblBlockPos,
     const int *ex14TblBlockPos, const int *in14BlockToBlock,
@@ -1192,33 +1197,33 @@ void calcForce14KernelChoice(
     if (cudaBlock == NULL) {
 #ifdef USE_TEXTURE_OBJECTS
       CREATE_KERNELS(EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14,
-                     calc_14_force_kernel, vdwParam14TexObj, nin14list,
-                     nex14list, nin14block, in14list, ex14list, vdwtype,
-                     vdwparam14, xyzq, fscale, stride, force, virial,
+                     calc_14_force_kernel, vdwParam14TexObj, settings,
+                     nin14list, nex14list, nin14block, in14list, ex14list,
+                     vdwtype, vdwparam14, xyzq, fscale, stride, force, virial,
                      energy_vdw, energy_elec, energy_excl);
 #else
       CREATE_KERNELS(EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14,
-                     calc_14_force_kernel, nin14list, nex14list, nin14block,
-                     in14list, ex14list, vdwtype, vdwparam14, xyzq, fscale,
-                     stride, force, virial, energy_vdw, energy_elec,
+                     calc_14_force_kernel, settings, nin14list, nex14list,
+                     nin14block, in14list, ex14list, vdwtype, vdwparam14, xyzq,
+                     fscale, stride, force, virial, energy_vdw, energy_elec,
                      energy_excl);
 #endif
     } else if (cudaBlock->getUseSoftcore() == 2) {
 #ifdef USE_TEXTURE_OBJECTS
-      CREATE_KERNELS(EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14,
-                     calc_14_force_block_sc_kernel, vdwParam14TexObj, nin14list,
-                     nex14list, nin14block, in14list, ex14list, in14TblBlockPos,
-                     ex14TblBlockPos, in14BlockToBlock, ex14BlockToBlock,
-                     in14BlockToTblPos, ex14BlockToTblPos, vdwtype, vdwparam14,
-                     xyzq, *(cudaBlock->getBlockParamTexObj()),
-                     cudaBlock->getUsePMEL(), cudaBlock->getBlockParamEx(),
-                     cudaBlock->getDSoftDFscale(), stride, force, virial,
-                     energy_vdw, energy_elec, energy_excl);
+      CREATE_KERNELS(
+          EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14, calc_14_force_block_sc_kernel,
+          vdwParam14TexObj, settings, nin14list, nex14list, nin14block,
+          in14list, ex14list, in14TblBlockPos, ex14TblBlockPos,
+          in14BlockToBlock, ex14BlockToBlock, in14BlockToTblPos,
+          ex14BlockToTblPos, vdwtype, vdwparam14, xyzq,
+          *(cudaBlock->getBlockParamTexObj()), cudaBlock->getUsePMEL(),
+          cudaBlock->getBlockParamEx(), cudaBlock->getDSoftDFscale(), stride,
+          force, virial, energy_vdw, energy_elec, energy_excl);
 #else
       CREATE_KERNELS(
           EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14, calc_14_force_block_sc_kernel,
-          nin14list, nex14list, nin14block, in14list, ex14list, in14TblBlockPos,
-          ex14TblBlockPos, in14BlockToBlock, ex14BlockToBlock,
+          settings, nin14list, nex14list, nin14block, in14list, ex14list,
+          in14TblBlockPos, ex14TblBlockPos, in14BlockToBlock, ex14BlockToBlock,
           in14BlockToTblPos, ex14BlockToTblPos, vdwtype, vdwparam14, xyzq,
           // Use blockParamTexRef instead
           cudaBlock->getUsePMEL(), cudaBlock->getBlockParamEx(),
@@ -1229,17 +1234,18 @@ void calcForce14KernelChoice(
 #ifdef USE_TEXTURE_OBJECTS
       CREATE_KERNELS(
           EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14, calc_14_force_block_kernel,
-          vdwParam14TexObj, nin14list, nex14list, nin14block, in14list,
-          ex14list, in14TblBlockPos, ex14TblBlockPos, in14BlockToBlock,
-          ex14BlockToBlock, in14BlockToTblPos, ex14BlockToTblPos, vdwtype,
-          vdwparam14, xyzq, *(cudaBlock->getBlockParamTexObj()),
-          cudaBlock->getUsePMEL(), cudaBlock->getBlockParamEx(), stride, force,
-          virial, energy_vdw, energy_elec, energy_excl);
+          vdwParam14TexObj, settings, nin14list, nex14list, nin14block,
+          in14list, ex14list, in14TblBlockPos, ex14TblBlockPos,
+          in14BlockToBlock, ex14BlockToBlock, in14BlockToTblPos,
+          ex14BlockToTblPos, vdwtype, vdwparam14, xyzq,
+          *(cudaBlock->getBlockParamTexObj()), cudaBlock->getUsePMEL(),
+          cudaBlock->getBlockParamEx(), stride, force, virial, energy_vdw,
+          energy_elec, energy_excl);
 #else
       CREATE_KERNELS(
           EXPAND_ENERGY_VIRIAL, CREATE_KERNEL14, calc_14_force_block_kernel,
-          nin14list, nex14list, nin14block, in14list, ex14list, in14TblBlockPos,
-          ex14TblBlockPos, in14BlockToBlock, ex14BlockToBlock,
+          settings, nin14list, nex14list, nin14block, in14list, ex14list,
+          in14TblBlockPos, ex14TblBlockPos, in14BlockToBlock, ex14BlockToBlock,
           in14BlockToTblPos, ex14BlockToTblPos, vdwtype, vdwparam14, xyzq,
           // Use blockParamTexRef instead
           cudaBlock->getUsePMEL(), cudaBlock->getBlockParamEx(), stride, force,
@@ -1269,16 +1275,12 @@ void calcVirial(const int ncoord, const Float4 *xyzq,
 }
 */
 
-void updateDirectForceSetup(const DirectSettings_t *h_setup) {
-  cudaCheck(cudaMemcpyToSymbol(d_setup, h_setup, sizeof(DirectSettings_t)));
-}
-
 // Explicit instances of templates:
 template void calcForceKernelChoice<long long int, float>(
     const int nblock_tot_in, const int nthread, const int shmem_size,
     cudaStream_t stream, const int vdw_model, const int elec_model,
     const bool calc_energy, const bool calc_virial,
-    const CudaNeighborListBuild<32> &nlist,
+    const DirectSettings_t &settings, const CudaNeighborListBuild<32> &nlist,
     // const CudaP21NeighborListBuild &nlist,
 
     const float *vdwparam, const int nvdwparam, const int *vdwtype,
@@ -1292,7 +1294,8 @@ template void calcForceKernelChoice<long long int, float>(
 template void calcForce14KernelChoice<long long int, float>(
     const int nblock, const int nthread, const int shmem_size,
     cudaStream_t stream, const int vdw_model, const int elec_model,
-    const bool calc_energy, const bool calc_virial, const int nin14list,
+    const bool calc_energy, const bool calc_virial,
+    const DirectSettings_t &settings, const int nin14list,
     const xx14list_t *in14list, const int nex14list, const xx14list_t *ex14list,
     const int nin14block, const int *in14TblBlockPos,
     const int *ex14TblBlockPos, const int *in14BlockToBlock,

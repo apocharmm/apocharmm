@@ -30,14 +30,14 @@ const char *CudaLeapFrogIntegrator::getIntegratorName(void) const {
 const CudaContainer<Double4> &
 CudaLeapFrogIntegrator::getCoordsDelta(void) const {
   this->requireCurrentState();
-  m_CoordsDelta.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CoordsDelta);
   return m_CoordsDelta;
 }
 
 const CudaContainer<Double4> &
 CudaLeapFrogIntegrator::getCoordsDeltaOld(void) const {
   this->requireCurrentState();
-  m_CoordsDeltaOld.transferToHost(*m_Stream);
+  this->downloadIfAttached(m_CoordsDeltaOld);
   return m_CoordsDeltaOld;
 }
 
@@ -274,7 +274,9 @@ void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
   this->resetAverages();
   if (snapshot.heatingSteps > 0) {
     m_AverageTemperatureWindowSize = snapshot.heatingSteps;
-    m_AverageTemperatureEstimators.setToValue(snapshot.averageTemperature);
+    m_AverageTemperatureEstimators.getHostArray().assign(
+        2, snapshot.averageTemperature);
+    m_AverageTemperatureEstimators.transferToDeviceAsync(*m_Stream);
   }
 
   m_TotNumSteps = snapshot.completedSteps;
@@ -385,6 +387,13 @@ void CudaLeapFrogIntegrator::resizeAtomArrays(const int numAtoms) {
   return;
 }
 
+void CudaLeapFrogIntegrator::releaseDevice(void) noexcept {
+  m_CoordsDelta.releaseDevice();
+  m_CoordsDeltaOld.releaseDevice();
+  CudaIntegrator::releaseDevice();
+  return;
+}
+
 __global__ static void ZeroFixedAtomMotionKernel(
     Double4 *__restrict__ velMass, Double4 *__restrict__ coordsDelta,
     Double4 *__restrict__ coordsDeltaOld,
@@ -464,8 +473,7 @@ __global__ static void InvertAsymmetricDisplacementKernel(
 void CudaLeapFrogIntegrator::resetNeighborList(void) {
   if (m_Context->getForceManager()->getPeriodicBoundaryCondition() ==
       PBC::P21) {
-    const CudaContainer<Int2> &groups =
-        m_Context->getForceManager()->getPsf()->getGroups();
+    const CudaContainer<Int2> &groups = m_Context->getGroups();
     const int numGroups = static_cast<int>(groups.size());
 
     if (numGroups > 0) {

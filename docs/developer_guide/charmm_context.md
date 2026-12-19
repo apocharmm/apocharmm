@@ -81,6 +81,46 @@ The remaining construction rules (crystal types, configuration order,
 coordinates, and the degree-of-freedom count) are on the
 [CharmmContext](@ref charmm_context) page.
 
+## GPU
+
+Every constructor, the copy constructor included, starts by taking a GPU for the
+context in `acquireDevice()`. The [DeviceRegistry](@ref device_registry) chooses
+the visible GPU with the fewest live contexts, preferring the calling thread's
+current GPU and then the lowest index on a tie, and counts the context there.
+The context records the index, turns on `cudaDeviceScheduleBlockingSync` on
+every GPU with a live context once two or more GPUs have contexts, makes its GPU
+current, and writes the two-line report that the
+[CharmmContext](@ref charmm_context) page shows to `std::cout` in one write. A
+failure after the registry counted the context gives the slot back, and so does
+the destructor. The default constructor, to which the others delegate, takes the
+GPU inside a `ContextSetup` timer scope, so the first CUDA initialization of a
+process counts there.
+
+`makeDeviceCurrent()` makes the recorded GPU current again. Every context method
+that does CUDA work calls it first, and so do the integrators, the minimizers,
+and the two C ABI functions that copy context arrays themselves. The force
+manager records the GPU it was initialized on and makes it current with its own
+`ForceManager::makeDeviceCurrent()`. Nothing restores the previous GPU
+afterwards.
+
+A copy takes a GPU like any new context, so it usually runs on another GPU, and
+its arrays are copied there. Copy assignment is deleted, because a context owns
+its GPU slot and the arrays on that GPU.
+
+A force manager serves one context. `setForceManager()` rejects a manager whose
+backlink names another live context. A manager initialized on another GPU frees
+its GPU state and that of its subscribed forces
+(`ForceManager::adoptCurrentDevice()`), and the context then initializes it
+again on its own GPU (see
+[ForceManager Internals](@ref force_manager_internals)). A constructor cannot
+store the manager's backlink, because `weak_from_this()` is empty during
+construction. The next call of a setter that reconciles the context with its
+manager (`setPrm()`, `setPsf()`, `setForceManager()`, `setBoxDimensions()`,
+`setPeriodicBoundaryCondition()`, `setCoordinates()`, or
+`setCoordinatesCharges()`) stores it, as does `linkBackForceManager()`, which
+the C ABI create functions call right after construction. The manager that
+`setForceManager()` replaces loses its backlink.
+
 ## Ownership and Lifetime
 
 Native `CharmmContext` stores shared owners of its PSF, parameter set, and force
@@ -96,11 +136,11 @@ CharmmContext
                          `-- weak_ptr --> CharmmContext
 ```
 
-Native copy construction retains the selected crystal type and copies the
-context-owned arrays, without copying the force-manager association. Native
-copy assignment retains the existing memberwise behavior, including copying
-the crystal type and shared force-manager association. Use the validated
-crystal setter to change symmetry on a live context between phases.
+Native copy construction takes a GPU like any new context (see the GPU section),
+retains the selected crystal type, and copies the context-owned arrays to the
+new GPU, without copying the force-manager association. Copy assignment is
+deleted. Use the validated crystal setter to change symmetry on a live context
+between phases.
 
 The legacy native mutable box getter remains available, but editing that alias
 bypasses validation, force-manager synchronization, and neighbor-list updates.
@@ -239,7 +279,9 @@ their host arrays.
 The image-centering kernel treats each PSF group as one inclusive contiguous
 atom-index range and images the group based on the arithmetic center of its
 coordinates. `PBC::P21` X-boundary crossings additionally reflect Y and Z
-coordinates, velocities, and forces.
+coordinates, velocities, and forces. The kernel reads the context's device
+copy of the groups, `getGroups()`, which the context makes whenever it takes a
+PSF; the leapfrog integrators' P21 displacement flip reads the same copy.
 
 `calculatePotentialEnergy()` also calculates forces and virial; read them, and
 the aggregate energy, through the attached `ForceManager`. In the Python
@@ -256,9 +298,7 @@ velocities through them, as the minimizers do, calls
 `markCoordinatesVelocitiesChanged()`.
 
 Copy construction preserves the crystal type but does not copy the force-manager
-association. Copy assignment is defaulted and performs
-memberwise assignment, including the force-manager association. It does not
-perform the validation and synchronization of the context setters.
+association. Copy assignment is deleted.
 
 The subsystem has no internal locking. External synchronization is required for
 concurrent use, including concurrent access through returned collaborators or
@@ -349,9 +389,8 @@ Relevant tests are:
 
 `examples/energy.py` is the current user-facing energy-evaluation example.
 
-Visible architectural constraints include nontransactional state transitions,
-different copy-construction and copy-assignment behavior, and mutable invariant
-escape hatches.
+Visible architectural constraints include nontransactional state transitions
+and mutable invariant escape hatches.
 
 ## Reference
 
@@ -363,6 +402,7 @@ escape hatches.
   `apo_charmm_context_*` functions in
   `capi/include/apocharmm_c/CharmmContext.h`.
 - Related subsystems: [ForceManager Internals](@ref force_manager_internals),
+  [DeviceRegistry](@ref device_registry) for the GPU choice,
   [CharmmPSF Internals](@ref charmm_psf_internals) for the topology, charges,
   masses, groups, bonds, water records, and exclusions,
   [CharmmParameters Internals](@ref charmm_parameters_internals),

@@ -334,7 +334,7 @@ int SymmetricEigensystem(std::vector<double> &values,
 CudaABNRMinimizer::CudaABNRMinimizer(void)
     : CudaMinimizer(), m_Coordinates(), m_Gradients(),
       m_CoordinateDifferences(), m_GradientDifferences(), m_Residual(),
-      m_Step(), m_Move(MINDIM), m_PartialSums(), m_Sums(NUM_SUBSPACE_SUMS) {}
+      m_Step(), m_Move(), m_PartialSums(), m_Sums() {}
 
 //
 // out = a - b.
@@ -540,6 +540,10 @@ CudaABNRMinimizer::minimizeImpl(std::ostream &output, const int numSteps,
     m_Residual.resize(numRecords);
     m_Step.resize(numRecords);
   }
+
+  // The subspace move and sums live on the context's GPU, like the stream.
+  m_Move.resize(MINDIM);
+  m_Sums.resize(NUM_SUBSPACE_SUMS);
 
   Double4 *coords =
       m_Context->getCoordinatesChargesDP().getDeviceArray().data();

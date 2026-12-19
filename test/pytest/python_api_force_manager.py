@@ -263,7 +263,12 @@ def check_validation() -> None:
     apo_test.expect_invalid_argument(
         "ForceManager.setPmeSplineOrder rejects zero",
         lambda: fm.setPmeSplineOrder(0),
-        "apoCHARMM error [InvalidArgument]: PME spline order must be positive; observed 0",
+        "apoCHARMM error [InvalidArgument]: PME spline order must be 4, 6, or 8; observed 0",
+    )
+    apo_test.expect_invalid_argument(
+        "ForceManager.setPmeSplineOrder rejects an unimplemented order",
+        lambda: fm.setPmeSplineOrder(5),
+        "apoCHARMM error [InvalidArgument]: PME spline order must be 4, 6, or 8; observed 5",
     )
 
     apo_test.expect_invalid_argument(

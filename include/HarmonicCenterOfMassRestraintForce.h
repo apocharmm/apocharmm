@@ -58,9 +58,17 @@
  *
  * Configuration is split between host scalar state and host/device arrays.
  * Selection or weight changes rebuild the host selected-index and
- * selected-weight arrays; `initialize()` and `calcForce()` transfer them and
+ * selected-weight arrays. `initialize()` and `calcForce()` transfer them and
  * resize device storage before use. `calcForce()` enqueues a three-kernel
  * pipeline on a private CUDA stream and does not synchronize before returning.
+ *
+ * Construction does no CUDA work. The first `initialize()`, `clear()`, or
+ * `calcForce()` that does work creates the private CUDA stream, the
+ * fixed-point force array, and the device arrays on the GPU that is current
+ * then (the force manager's GPU when the restraint is subscribed) and records
+ * that GPU. A later call on another GPU throws, because a restraint serves one
+ * force manager. `releaseDevice()` frees the GPU state, which a manager that
+ * moves to another GPU calls.
  *
  * @tparam AT Device force-accumulator representation. The library explicitly
  * instantiates `long long int`, using apoCHARMM's fixed-point force scale.
@@ -128,12 +136,13 @@ public:
    * CHARMM's WEIG or MASS keyword, enabling mass weighting then uses the PSF
    * masses.
    *
-   * Construction copies the masses into host storage, builds the host
+   * Construction copies the masses into host storage and builds the host
    * selected-index and selected-weight arrays, which the first `initialize()`
-   * or `calcForce()` transfers, and allocates partial-sum and restraint-state
-   * storage. It also creates the `hmcm` energy term, a `Force<AT>` sized for
-   * the atom count, and a private CUDA stream. Output force and energy storage
-   * must be cleared before use.
+   * or `calcForce()` transfers. It also creates the `hmcm` energy term, an
+   * empty `Force<AT>`, and an empty stream holder. The first use creates the
+   * stream, the force array sized for the atom count, and the device arrays
+   * (see the class description). Output force and energy storage must be
+   * cleared before use.
    *
    * @param[in] psf Non-null PSF with an initialized positive atom count and
    * exactly one finite mass, in atomic mass units, per atom. As in CHARMM, a
@@ -145,15 +154,12 @@ public:
    * `psf` is null, its atom count is zero, or a mass is NaN or infinite.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if the PSF
    * mass-vector length differs from its atom count.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if CUDA
-   * allocation, transfer, synchronization, force allocation, or stream
-   * creation fails.
    * @throws std::bad_alloc If host storage, shared ownership state, or an error
    * diagnostic cannot be allocated.
    * @throws std::length_error If requested storage or an error diagnostic
    * exceeds an implementation-defined limit.
    *
-   * @post `getForce()->size() == psf->getNumAtoms()`.
+   * @post `getForce()->size() == 0` until the first use.
    * @post Every atom is selected with uniform weight one, and later changes to
    * the PSF masses do not affect the restraint.
    * @see setMassWeighting
@@ -407,7 +413,8 @@ public:
    * CUDA stream and resets the scalar during destruction.
    *
    * @return A copied shared owner of the stream holder. The CUDA stream remains
-   * valid only while the restraint remains alive.
+   * valid only while the restraint remains alive. The holder contains null
+   * until the first use (see the class description).
    * @warning Do not destroy the CUDA stream through the returned holder.
    */
   std::shared_ptr<cudaStream_t> getStream(void);
@@ -418,17 +425,18 @@ public:
    *
    * This is the `ForceManager` initialization hook. It verifies that the
    * manager atom count matches construction, delegates to `setBoxDimensions()`,
-   * and transfers changed selected arrays to the device. It does not allocate a
-   * new force array, rebuild the selection, clear outputs, or set a separate
-   * initialized flag.
+   * and transfers changed selected arrays to the device. The first call, or the
+   * first `clear()` or `calcForce()` that does work, creates the GPU state (see
+   * the class description). It does not rebuild the selection, clear outputs,
+   * or set a separate initialized flag.
    *
    * @param[in] numAtoms Dimensionless atom count supplied by the manager. It
    * must equal the fixed construction count.
    * @param[in] boxDimensions Exactly three finite positive orthorhombic box
    * lengths in `[x, y, z]` order and angstrom units.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::InvalidArgument` if the atom count differs or the box
-   * contract is violated.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the atom count differs, the box contract is violated, or the GPU state is
+   * on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if transferring
    * the selected arrays or resizing reduction storage fails.
    * @throws std::bad_alloc If an error diagnostic cannot be allocated.
@@ -444,8 +452,11 @@ public:
    * @brief Enqueues clearing of force, energy, and virial outputs.
    *
    * Both clears are issued on the private CUDA stream. The method checks
-   * immediate CUDA failures but does not synchronize before returning.
+   * immediate CUDA failures but does not synchronize before returning. A first
+   * use creates the GPU state first (see the class description).
    *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if output
    * clearing or an immediate CUDA operation fails.
    *
@@ -457,7 +468,8 @@ public:
   /**
    * @brief Enqueues center calculation, state calculation, and force updates.
    *
-   * Changed selected arrays are first copied to the device on the private
+   * A first use creates the GPU state first (see the class description).
+   * Changed selected arrays are then copied to the device on the private
    * stream, which is then synchronized. The method then reads `m_NumAtoms`
    * device `Float4` coordinate-charge records, computes the selected center
    * from raw coordinates, computes the energy and the CHARMM gradient factors,
@@ -477,6 +489,8 @@ public:
    * device `hmcm` term.
    * @param[in] calcVirial Accepted for the force-manager interface but ignored
    * because this restraint contributes no virial.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if transferring
    * changed selected arrays fails or any kernel launch reports an immediate
    * CUDA failure.
@@ -497,7 +511,26 @@ public:
   void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial);
 
+  /**
+   * @brief Frees the GPU state. The next use creates it again.
+   *
+   * The stream is destroyed, and the force array, the energy-virial buffers,
+   * and the device mirrors are freed. The host mirrors keep their values and
+   * are uploaded again at the next use, on the GPU current then. A force
+   * manager that moves to another GPU calls this for every subscribed force.
+   * Errors from CUDA are discarded.
+   */
+  void releaseDevice(void) noexcept;
+
 private:
+  /**
+   * @brief Creates the GPU state on the current GPU at the first use.
+   *
+   * Later calls check that the current GPU is the one the GPU state was created
+   * on.
+   */
+  void allocateDevice(void);
+
   /**
    * @brief Rebuilds the selected indices and weights in host memory.
    *
@@ -580,4 +613,6 @@ private:
   std::shared_ptr<Force<AT>> m_Forces;
   /** Shared host holder for the privately owned CUDA stream handle. */
   std::shared_ptr<cudaStream_t> m_Stream;
+  /** GPU the GPU state was created on, or -1 before the first use. */
+  int m_Device;
 };

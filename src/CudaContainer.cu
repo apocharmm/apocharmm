@@ -175,6 +175,11 @@ template <typename T> void CudaContainer<T>::clear(void) {
   return;
 }
 
+template <typename T> void CudaContainer<T>::releaseDevice(void) noexcept {
+  m_DeviceArray = DeviceVector<T>();
+  return;
+}
+
 template <typename T> void CudaContainer<T>::push_back(const T &value) {
   // JEG260420: I imagine this is super slow, since there is the potential to
   // have to reallocate memory both on the host and device. This should really

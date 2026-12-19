@@ -23,10 +23,10 @@ template <typename AT, typename CT>
 HarmonicRestraintForce<AT, CT>::HarmonicRestraintForce(
     const std::shared_ptr<const CharmmPSF> &psf)
     : m_NumAtoms(0), m_ForceConstants(), m_ReferenceCoordinates(), m_Masses(),
-      m_BoxDimensions{0.0, 0.0, 0.0}, m_DeviceDataDirty(false), m_Exponent(2),
+      m_BoxDimensions{0.0, 0.0, 0.0}, m_DeviceDataDirty(true), m_Exponent(2),
       m_ScaleFactors{1.0, 1.0, 1.0},
       m_Selection(0, AtomSelection::InitialValue::ALL), m_EnergyVirial(nullptr),
-      m_Forces(nullptr), m_Stream(nullptr) {
+      m_Forces(nullptr), m_Stream(nullptr), m_Device(-1) {
   APOCHARMM_REQUIRE(psf != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmPSF must not be null");
 
@@ -39,25 +39,22 @@ HarmonicRestraintForce<AT, CT>::HarmonicRestraintForce(
                         std::to_string(numAtoms));
 
   m_NumAtoms = numAtoms;
-  m_ForceConstants.resize(static_cast<std::size_t>(numAtoms));
-  m_ReferenceCoordinates.resize(static_cast<std::size_t>(numAtoms));
-  m_Masses.resize(static_cast<std::size_t>(numAtoms));
   m_Selection.setNumAtoms(numAtoms, AtomSelection::InitialValue::ALL);
 
-  m_ForceConstants.set(0.0);
-
-  m_ReferenceCoordinates.set(MakeDouble3(0.0, 0.0, 0.0));
-
-  m_Masses.set(1.0);
+  // Only the host mirrors are filled. The first use creates the device mirrors,
+  // the force array, and the stream.
+  const std::size_t numValues = static_cast<std::size_t>(numAtoms);
+  m_ForceConstants.getHostArray().assign(numValues, 0.0);
+  m_ReferenceCoordinates.getHostArray().assign(numValues,
+                                               MakeDouble3(0.0, 0.0, 0.0));
+  m_Masses.getHostArray().assign(numValues, 1.0);
 
   m_EnergyVirial = std::make_shared<CudaEnergyVirial>();
   m_EnergyVirial->insert("harm");
 
   m_Forces = std::make_shared<Force<AT>>();
-  m_Forces->realloc(numAtoms, 1.5f);
 
   m_Stream = std::make_shared<cudaStream_t>();
-  cudaCheck(cudaStreamCreate(m_Stream.get()));
 }
 
 template <typename AT, typename CT>
@@ -286,6 +283,7 @@ void HarmonicRestraintForce<AT, CT>::initialize(
                         std::to_string(numAtoms));
 
   this->setBoxDimensions(boxDimensions);
+  this->allocateDevice();
   this->syncDeviceData();
 
   return;
@@ -293,6 +291,7 @@ void HarmonicRestraintForce<AT, CT>::initialize(
 
 template <typename AT, typename CT>
 void HarmonicRestraintForce<AT, CT>::clear(void) {
+  this->allocateDevice();
   m_EnergyVirial->clear(*m_Stream);
   m_Forces->clear(*m_Stream);
   return;
@@ -415,6 +414,7 @@ void HarmonicRestraintForce<AT, CT>::calcForce(const Float4 *xyzq,
   // restraints only contribute to the external virial.
   static_cast<void>(calcVirial);
 
+  this->allocateDevice();
   this->syncDeviceData();
 
   constexpr int numThreads = 256;
@@ -510,10 +510,55 @@ HarmonicRestraintForce<AT, CT>::getEnergyVirial(void) {
 }
 
 template <typename AT, typename CT>
+void HarmonicRestraintForce<AT, CT>::releaseDevice(void) noexcept {
+  destroy_cuda_stream_noexcept(m_Stream.get());
+  m_Forces->release();
+  m_EnergyVirial->deallocateBuffer();
+  m_ForceConstants.releaseDevice();
+  m_ReferenceCoordinates.releaseDevice();
+  m_Masses.releaseDevice();
+  m_DeviceDataDirty = true;
+  m_Device = -1;
+  return;
+}
+
+template <typename AT, typename CT>
+void HarmonicRestraintForce<AT, CT>::allocateDevice(void) {
+  int device = 0;
+  cudaCheck(cudaGetDevice(&device));
+
+  if (*m_Stream != nullptr) {
+    APOCHARMM_REQUIRE(
+        device == m_Device, ApoCharmmErrorCode::InvalidArgument,
+        "HarmonicRestraintForce has GPU state on CUDA device " +
+            std::to_string(m_Device) + " and cannot run on device " +
+            std::to_string(device) + "; a restraint serves one ForceManager");
+    return;
+  }
+
+  // A restraint with a stream has all of its GPU state: the stream comes last,
+  // and a failure frees whatever was made, so a later use starts over.
+  try {
+    m_Forces->realloc(m_NumAtoms, 1.5f);
+    m_DeviceDataDirty = true;
+    cudaCheck(cudaStreamCreate(m_Stream.get()));
+  } catch (...) {
+    this->releaseDevice();
+    throw;
+  }
+  m_Device = device;
+
+  return;
+}
+
+template <typename AT, typename CT>
 void HarmonicRestraintForce<AT, CT>::syncDeviceData(void) {
   if (!m_DeviceDataDirty)
     return;
 
+  m_ForceConstants.resize(m_ForceConstants.size());
+  m_ReferenceCoordinates.resize(m_ReferenceCoordinates.size());
+  m_Masses.resize(m_Masses.size());
   m_ForceConstants.transferToDeviceAsync(*m_Stream);
   m_ReferenceCoordinates.transferToDeviceAsync(*m_Stream);
   m_Masses.transferToDeviceAsync(*m_Stream);

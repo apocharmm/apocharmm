@@ -115,25 +115,7 @@ private:
   int *bucketIndex;
   // ------------------------------------
 
-  // Flag for testing neighborlist build
-  bool test;
-
   void calc_tile_ientry_est(const ZoneParam_t *h_ZoneParam, const float rcut);
-
-  template <typename T>
-  int calc_gpu_pairlist(const int n_ientry, const ientry_t *ientry,
-                        const int *tile_indj,
-                        const tile_excl_t<tilesize> *tile_excl,
-                        const Float4 *xyzq, const double boxx,
-                        const double boxy, const double boxz,
-                        const double rcut);
-
-  template <typename T>
-  int calc_cpu_pairlist(const int *zone_patom, const Float4 *xyzq,
-                        const int *loc2glo, const int *atom_excl_pos,
-                        const int *atom_excl, const double boxx,
-                        const double boxy, const double boxz,
-                        const double rcut);
 
   // void set_NlistParam(cudaStream_t stream);
   // void get_NlistParam();
@@ -159,15 +141,6 @@ public:
              const int *col_cell, const float *cell_bz, const int *cell_patom,
              const bb_t *bb, NlistParam_t *h_NlistParam,
              NlistParam_t *d_NlistParam, cudaStream_t stream);
-
-  void test_build(const int *zone_patom, const int ncol_tot,
-                  const int ncell_tot, const ZoneParam_t *h_ZoneParam,
-                  const int atomExclPosLen, const int *atomExclPos,
-                  const int atomExclLen, const int *atomExcl, const double boxx,
-                  const double boxy, const double boxz, const double rcut,
-                  const Float4 *xyzq, const int *loc2glo, const int *glo2loc,
-                  const int ncoord_glo, const int *cell_patom,
-                  const int *col_cell, const float *cell_bz, const bb_t *bb);
   // void reset();
 
   void build_excl(const float boxx, const float boxy, const float boxz,
@@ -185,9 +158,6 @@ public:
   void split_dense_sparse(int npair_cutoff);
 #endif
   void remove_empty_tiles();
-  void analyze();
-
-  void set_test(bool test_in) { this->test = test_in; }
 
   int get_n_ientry() { return n_ientry; }
   int get_n_ientry_est() { return n_ientry_est; }

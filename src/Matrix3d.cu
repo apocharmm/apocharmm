@@ -9,6 +9,7 @@
 // ENDLICENSE
 
 #ifndef NOCUDAC
+#include "ApoCharmmError.h"
 #include "Matrix3d.h"
 #include "cuda_utils.h"
 #include "gpu_utils.h"
@@ -16,7 +17,6 @@
 #include <cuda.h>
 #include <fstream>
 #include <iostream>
-#include <sstream>
 #include <type_traits>
 
 const int TILEDIM = 32;
@@ -595,11 +595,10 @@ void Matrix3d<T>::load(const int x0, const int x1, const int nx, const int y0,
 
     // Close file
     file.close();
-  } catch (const std::ifstream::failure &e) {
-    std::stringstream tmpexc;
-    tmpexc << "Error opening/reading/closing file " << filename << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
+  } catch (const std::ifstream::failure &) {
+    APOCHARMM_THROW(ApoCharmmErrorCode::Runtime,
+                    "Failed to open, read, or close matrix file \"" +
+                        std::string(filename) + "\"");
   }
 }
 

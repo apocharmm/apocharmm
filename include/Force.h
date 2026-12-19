@@ -135,6 +135,14 @@ public:
    */
   void realloc(int size, float fac = 1.0f);
 
+  /**
+   * @brief Frees the array. Size, stride, and capacity become zero.
+   *
+   * Errors from `cudaFree` are discarded. A later `realloc()` allocates the
+   * array again on the GPU that is current then.
+   */
+  void release(void) noexcept;
+
 private:
   // Stride of the force data:
   // x data is in data[0...size-1];

@@ -62,10 +62,15 @@
  * current coordinates are compared directly without minimum-image wrapping.
  * As in CHARMM, per-atom force constants and masses may have either sign.
  *
- * Construction copies the atom count of a CharmmPSF and allocates per-atom
- * host/device parameter mirrors, one CUDA stream, one fixed-point force array,
- * and one energy-virial object. Parameter setters copy caller data into the
- * host mirrors only; `initialize()` and `calcForce()` transfer changed mirrors
+ * Construction copies the atom count of a CharmmPSF and fills the per-atom
+ * host parameter mirrors. It does no CUDA work. The first `initialize()`,
+ * `clear()`, or `calcForce()` creates the private CUDA stream, the fixed-point
+ * force array, and the device parameter mirrors on the GPU that is current
+ * then (the force manager's GPU when the restraint is subscribed) and records
+ * that GPU. A later call on another GPU throws, because a restraint serves one
+ * force manager. `releaseDevice()` frees the GPU state, which a manager that
+ * moves to another GPU calls. Parameter setters copy caller data into the
+ * host mirrors only. `initialize()` and `calcForce()` transfer changed mirrors
  * to the device before they are used. Force calculation and output clearing
  * enqueue work on the private stream without synchronizing it before return.
  *
@@ -119,19 +124,20 @@ public:
   /**
    * @brief Constructs a harmonic restraint from a PSF atom count.
    *
-   * Only the positive atom count is copied; PSF masses are not read. The PSF
+   * Only the positive atom count is copied. PSF masses are not read. The PSF
    * and its shared owner are borrowed only for this call and are not retained.
    * All atoms are initially selected. Force constants and reference coordinates
    * are initialized to zero, per-atom weights are initialized to one, the
    * exponent is two, every scale factor is one, and the stored box dimensions
    * are initialized to zero. The unit weights match CHARMM CONS HARM without
-   * the MASS keyword; `setMasses()` supplies masses. Host and device parameter
-   * mirrors are coherent when construction succeeds.
+   * the MASS keyword. `setMasses()` supplies masses. Only the host parameter
+   * mirrors are filled. The constructor does no CUDA work.
    *
-   * The constructor also creates a private CUDA stream, allocates a
-   * `Force<AT>` with one active vector per atom, and creates a
-   * `CudaEnergyVirial` containing the named energy term `harm`. Output force
-   * and energy storage must be cleared before its first use.
+   * The constructor also creates an empty stream holder, an empty
+   * `Force<AT>`, and a `CudaEnergyVirial` containing the named energy term
+   * `harm`. The first use creates the stream, the force array with one
+   * vector per atom, and the device mirrors (see the class description).
+   * Output force and energy storage must be cleared before its first use.
    *
    * @param[in] psf Non-null PSF with an initialized positive atom count. The
    * count remains fixed for the lifetime of the restraint.
@@ -139,15 +145,12 @@ public:
    * the PSF atom count is negative.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `psf` is null or its atom count is zero.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if CUDA
-   * allocation, parameter initialization, force allocation, transfer,
-   * synchronization, or stream creation fails.
    * @throws std::bad_alloc If host storage, shared ownership state, or an
    * error diagnostic cannot be allocated.
    * @throws std::length_error If requested host storage or an error diagnostic
    * exceeds an implementation-defined limit.
    *
-   * @post `getForce()->size() == psf->getNumAtoms()`.
+   * @post `getForce()->size() == 0` until the first use.
    * @post Every atom is selected, every force constant is zero, every
    * reference position is `(0, 0, 0)`, every weight is one, the exponent is
    * two, and every scale factor is one.
@@ -400,8 +403,9 @@ public:
    * stream. Its destructor writes `nullptr` into the shared scalar before
    * releasing its own shared owner.
    *
-   * @return A copied shared owner of the stream holder. The pointer is
-   * non-null for a successfully constructed live restraint.
+   * @return A copied shared owner of the stream holder. The pointer is non-null
+   * for a successfully constructed live restraint. The stream it holds is null
+   * until the first use (see the class description).
    * @warning Retaining the returned `std::shared_ptr` does not extend the
    * lifetime of the underlying CUDA stream beyond restraint destruction.
    */
@@ -428,8 +432,9 @@ public:
    * delegates to `setBoxDimensions()`, and transfers changed parameter mirrors
    * to the device.
    *
-   * The call does not allocate new per-atom storage, clear outputs, mark a
-   * separate initialized state, or alter reference coordinates. Direct native
+   * The first call, or the first `clear()` or `calcForce()`, creates the GPU
+   * state (see the class description). The call does not clear outputs, mark
+   * a separate initialized state, or alter reference coordinates. Direct native
    * force calculation is not gated by a successful prior call, although
    * manager-driven use calls this hook as part of subscription initialization.
    *
@@ -438,8 +443,8 @@ public:
    * @param[in] boxDimensions Three finite, positive box lengths in
    * `[x, y, z]` order and angstrom units.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * `numAtoms` differs from the fixed atom count or `boxDimensions` violates
-   * the box contract.
+   * `numAtoms` differs from the fixed atom count, `boxDimensions` violates the
+   * box contract, or the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if transferring
    * changed parameter mirrors fails.
    * @throws std::bad_alloc If an error diagnostic cannot be allocated.
@@ -456,12 +461,15 @@ public:
    *
    * Device clearing is enqueued on the restraint's private CUDA stream. The
    * method does not synchronize that stream before return. The host buffer
-   * owned by `CudaEnergyVirial` is zeroed during the call.
+   * owned by `CudaEnergyVirial` is zeroed during the call. A first use creates
+   * the GPU state first (see the class description).
    *
    * Call this method before the first calculation and before every calculation
    * that requires fresh output, because `calcForce()` atomically adds rather
    * than replaces force and energy contributions.
    *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if output
    * allocation, clearing, or immediate CUDA launch checking fails.
    * @throws std::bad_alloc If output or diagnostic storage cannot be
@@ -486,7 +494,8 @@ public:
    * scale factors. The `harm` energy is accumulated only when `calcEnergy` is
    * `true`.
    *
-   * Changed parameter mirrors are first copied to the device on the private
+   * A first use creates the GPU state first (see the class description).
+   * Changed parameter mirrors are then copied to the device on the private
    * stream, which is then synchronized. The method then launches one of two
    * compile-time kernel variants on the private stream and performs only the
    * immediate kernel-launch check. It does not synchronize the stream after the
@@ -497,9 +506,11 @@ public:
    * count of contiguous `Float4` records. The pointer may not be null and must
    * remain valid until the enqueued kernel completes.
    * @param[in] calcEnergy `true` to atomically add the harmonic energy to the
-   * named `harm` device term; `false` to leave that energy term unchanged.
+   * named `harm` device term, or `false` to leave that energy term unchanged.
    * @param[in] calcVirial Accepted for the force-manager interface but ignored
    * because this restraint does not currently calculate a virial contribution.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the GPU state is on another GPU.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if transferring
    * changed parameter mirrors fails or CUDA reports an immediate kernel-launch
    * failure.
@@ -589,7 +600,26 @@ public:
    */
   std::shared_ptr<CudaEnergyVirial> getEnergyVirial(void);
 
+  /**
+   * @brief Frees the GPU state. The next use creates it again.
+   *
+   * The stream is destroyed, and the force array, the energy-virial buffers,
+   * and the device mirrors are freed. The host mirrors keep their values and
+   * are uploaded again at the next use, on the GPU current then. A force
+   * manager that moves to another GPU calls this for every subscribed force.
+   * Errors from CUDA are discarded.
+   */
+  void releaseDevice(void) noexcept;
+
 private:
+  /**
+   * @brief Creates the GPU state on the current GPU at the first use.
+   *
+   * Later calls check that the current GPU is the one the GPU state was created
+   * on.
+   */
+  void allocateDevice(void);
+
   /**
    * @brief Synchronizes dirty host parameter mirrors to device storage.
    */
@@ -619,4 +649,6 @@ private:
   std::shared_ptr<Force<AT>> m_Forces;
 
   std::shared_ptr<cudaStream_t> m_Stream;
+
+  int m_Device;
 };

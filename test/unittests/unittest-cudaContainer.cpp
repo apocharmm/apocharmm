@@ -338,6 +338,23 @@ TEST_CASE("CudaContainerModifiers") {
     CHECK(c.getDeviceArray().data() == nullptr);
   }
 
+  SECTION("ReleaseDeviceKeepsHostValues") {
+    const std::vector<int> expected = {1, 2, 3};
+    CudaContainer<int> c(expected);
+
+    c.releaseDevice();
+
+    CHECK(c.getHostArray() == expected);
+    CHECK(c.getDeviceArray().empty() == true);
+    CHECK(c.getDeviceArray().capacity() == 0);
+    CHECK(c.getDeviceArray().data() == nullptr);
+
+    // Resizing to the host length allocates the device mirror again.
+    c.resize(c.size());
+    c.transferToDevice();
+    apo_test::CheckHostAndDeviceEqual(c, expected);
+  }
+
   SECTION("ResizeFromEmpty") {
     constexpr std::size_t n = 5;
     CudaContainer<int> c;

@@ -634,7 +634,14 @@ TEST_CASE("CapiForceManagerMapsNativeValidationErrors") {
       (status = apo_force_manager_set_pme_spline_order(forceManager.get(), 0)));
   CheckNativeError(status, APO_STATUS_INVALID_ARGUMENT,
                    "apo_force_manager_set_pme_spline_order", "InvalidArgument",
-                   "PME spline order must be positive; observed 0",
+                   "PME spline order must be 4, 6, or 8; observed 0",
+                   "setPmeSplineOrder");
+
+  CHECK_NOTHROW(
+      (status = apo_force_manager_set_pme_spline_order(forceManager.get(), 5)));
+  CheckNativeError(status, APO_STATUS_INVALID_ARGUMENT,
+                   "apo_force_manager_set_pme_spline_order", "InvalidArgument",
+                   "PME spline order must be 4, 6, or 8; observed 5",
                    "setPmeSplineOrder");
 
   CHECK_NOTHROW((status = apo_force_manager_set_periodic_boundary_condition(
@@ -708,14 +715,6 @@ TEST_CASE("CapiForceManagerCopiesAggregateOutputs") {
   const double boxDimensions[3] = {50.0, 50.0, 50.0};
   REQUIRE(apo_force_manager_set_box_dimensions(
               forceManager.get(), boxDimensions, 3) == APO_STATUS_OK);
-
-  // CharmmContext caches the launch limits of the current device in its
-  // constructor. This test drives the ForceManager directly, so it does the
-  // same first.
-  int device = 0;
-  cudaCheck(cudaGetDevice(&device));
-  std::vector<int> devices = {device};
-  start_gpu(1, 1, 0, devices);
 
   ForceManager &manager = *forceManager->object;
   manager.initialize();

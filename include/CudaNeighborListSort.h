@@ -109,13 +109,6 @@ private:
   cudaEvent_t ncell_copy_event;
   cudaEvent_t zoneMaxZColNatom_copy_event;
 
-  // Flag for testing neighborlist build
-  bool test;
-
-  bool test_z_columns(const int *zone_patom, const ZoneParam_t *h_ZoneParam,
-                      const Float4 *xyzq, const Float4 *xyzq_sorted,
-                      const int *col_patom, const int *ind_sorted);
-
   void setZoneParam(ZoneParam_t *h_ZoneParam, ZoneParam_t *d_ZoneParam,
                     cudaStream_t stream);
 
@@ -152,14 +145,7 @@ public:
                           int *glo2loc, int *ind_sorted, bb_t *bb,
                           float *cell_bz, cudaStream_t stream);
 
-  bool test_sort(const int *zone_patom, const int cellStart,
-                 const ZoneParam_t *h_ZoneParam, const Float4 *xyzq,
-                 const Float4 *xyzq_sorted, const int *ind_sorted,
-                 const int *cell_patom);
-
   // void reset();
-
-  void set_test(bool test_in) { this->test = test_in; }
 
   // int getIzoneStart() {return izoneStart;}
   // int getIzoneEnd() {return izoneEnd;}

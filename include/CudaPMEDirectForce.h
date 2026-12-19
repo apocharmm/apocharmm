@@ -170,13 +170,12 @@ protected:
   CT *ewald_force;
   int n_ewald_force;
 
-  /** @brief Host version of setup */
-  DirectSettings_t *h_setup;
+  /** @brief Nonbonded settings, passed to the kernels as an argument */
+  DirectSettings_t settings;
 
   void setup_ewald_force(CT h);
   /** @brief Sets method for calculating electrostatic force and energy */
   void set_elec_model(int elec_model, CT h = 0.01);
-  void update_setup();
 
   void setup_vdwparam(const int type, const int nvdwparam,
                       const CT *h_vdwparam);

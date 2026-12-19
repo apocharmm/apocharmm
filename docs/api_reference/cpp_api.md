@@ -11,8 +11,9 @@ links to the internals page of its subsystem in the Developer Guide.
   [GetApoCharmmErrorCodeName()](@ref GetApoCharmmErrorCodeName()) names a code,
   and [APOCHARMM_THROW](@ref APOCHARMM_THROW) and
   [APOCHARMM_REQUIRE](@ref APOCHARMM_REQUIRE) throw an error, the second only
-  when its condition is false. See
-  [ApoCharmmError Internals](@ref apocharmm_error_internals).
+  when its condition is false, and [APOCHARMM_WARN](@ref APOCHARMM_WARN) and
+  [WriteApoCharmmWarning()](@ref WriteApoCharmmWarning()) print a warning
+  banner. See [ApoCharmmError Internals](@ref apocharmm_error_internals).
 - [PBC](@ref PBC) selects the periodic boundary condition, and
   [CRYSTAL](@ref CRYSTAL) the crystal symmetry. See
   [CharmmContext Internals](@ref charmm_context_internals).
@@ -47,6 +48,9 @@ links to the internals page of its subsystem in the Developer Guide.
 - [CharmmContext](@ref CharmmContext) owns the molecular state and drives the
   force evaluation. See
   [CharmmContext Internals](@ref charmm_context_internals).
+- [DeviceRegistry](@ref DeviceRegistry) records the visible GPUs and the live
+  contexts on each. A new context takes its GPU from it. See
+  [DeviceRegistry](@ref device_registry).
 - [ForceManager](@ref ForceManager) owns the force terms and adds up their
   energies, forces, and virials. It reaches each subscribed force through a
   [ForceView](@ref ForceView). See

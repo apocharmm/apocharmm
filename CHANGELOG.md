@@ -22,6 +22,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   (#10)
 - A Formatting check in the CI workflow, which fails when clang-format 21.1.8
   or Black 26.3.1 would change a C, C++, CUDA, or Python file. (#10)
+- `APOCHARMM_WARN`, which prints a warning banner and lets the run continue.
+  (#11)
 
 ### Changed
 
@@ -54,6 +56,21 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   deprecation warnings. (#10)
 - Every C, C++, CUDA, and Python file is formatted with clang-format 21.1.8
   and Black 26.3.1, except the vendored `test/unittests/catch.hpp`. (#10)
+- The launch helpers read each GPU's properties from a table of every visible
+  GPU, and `start_gpu()` and its unused helpers are gone. (#11)
+- `CharmmPSF` holds no GPU memory, and each `CharmmContext` keeps its own GPU
+  copy of the groups. (#11)
+- Every new `CharmmContext` takes the GPU with the fewest live contexts and
+  prints a report of it, and the objects attached to it run on that GPU. (#11)
+- The force, neighbor-list, PME, topology, PDB, and matrix code throws
+  `ApoCharmmError` where it used to print a message and call `exit()`, and
+  `cufftCheck` does the same for cuFFT failures. (#11)
+- `setPmeSplineOrder()` accepts only the spline orders 4, 6, and 8 that the
+  PME kernels implement. (#11)
+
+### Removed
+
+- The neighbor list's self-test routines, which could not be enabled. (#11)
 
 ### Fixed
 
@@ -68,5 +85,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 - The leapfrog integrators run in CHARMM's step order: DYNA block N shows step
   N, and a restart exchanged with CHARMM no longer gains or loses a force step.
   (#9)
+- Each force manager passes its own direct-space settings to the kernels, so
+  two systems in one process no longer compute with each other's box and
+  cutoffs, and the clear graph is captured in thread-local mode. (#11)
+- Debug builds no longer fail to launch the z-column kernel for systems with
+  more than 896 neighbor-list columns. (#11)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

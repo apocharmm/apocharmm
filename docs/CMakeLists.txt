@@ -75,6 +75,7 @@ set(APOCHARMM_DOCUMENTATION_PAGES
   "${CMAKE_CURRENT_SOURCE_DIR}/developer_guide/apocharmm_error.md"
   "${CMAKE_CURRENT_SOURCE_DIR}/developer_guide/cuda_container.md"
   "${CMAKE_CURRENT_SOURCE_DIR}/developer_guide/device_vector.md"
+  "${CMAKE_CURRENT_SOURCE_DIR}/developer_guide/device_registry.md"
 )
 
 set(APOCHARMM_DOCUMENTATION_CPP_API
@@ -101,6 +102,7 @@ set(APOCHARMM_DOCUMENTATION_CPP_API
   "${apoCHARMM_SOURCE_DIR}/include/CudaPressureCalculator.h"
   "${apoCHARMM_SOURCE_DIR}/include/CudaSteepestDescentMinimizer.h"
   "${apoCHARMM_SOURCE_DIR}/include/CudaVelocityVerletIntegrator.h"
+  "${apoCHARMM_SOURCE_DIR}/include/DeviceRegistry.h"
   "${apoCHARMM_SOURCE_DIR}/include/DeviceVector.h"
   "${apoCHARMM_SOURCE_DIR}/include/DistanceRestraintForce.h"
   "${apoCHARMM_SOURCE_DIR}/include/ForceManager.h"

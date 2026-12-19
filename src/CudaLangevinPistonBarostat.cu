@@ -35,23 +35,17 @@ CudaLangevinPistonBarostat::CudaLangevinPistonBarostat(void)
       m_RngSequencePos(0), m_RngStates(nullptr),
       m_UsingConstantSurfaceTension(false), m_SurfaceTension(0.0),
       m_NumSurfaces(2), m_NumAtoms(0), m_Stream(nullptr) {
-  m_ReferencePressureTensor.resize(9);
-  m_PressureDifferenceTensor.resize(9);
-  m_KineticPressureTensorPredicted.resize(9);
-  m_PressureDifferenceTensorStatic.resize(9);
-  m_CrystalFactor.resize(3);
-  m_CrystalFactorHalfStep.resize(3);
-  m_BoxDimensions.resize(3);
-  m_BoxDimensionsPredicted.resize(3);
-
-  m_ReferencePressureTensor.set({1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0});
-  m_PressureDifferenceTensor.setToValue(0.0);
-  m_KineticPressureTensorPredicted.setToValue(0.0);
-  m_PressureDifferenceTensorStatic.setToValue(0.0);
-  m_CrystalFactor.setToValue(0.0);
-  m_CrystalFactorHalfStep.setToValue(0.0);
-  m_BoxDimensions.setToValue(0.0);
-  m_BoxDimensionsPredicted.setToValue(0.0);
+  // Only the host copies are filled. allocateDevice() creates the device
+  // copies.
+  m_ReferencePressureTensor.getHostArray() = {1.0, 0.0, 0.0, 0.0, 1.0,
+                                              0.0, 0.0, 0.0, 1.0};
+  m_PressureDifferenceTensor.getHostArray().assign(9, 0.0);
+  m_KineticPressureTensorPredicted.getHostArray().assign(9, 0.0);
+  m_PressureDifferenceTensorStatic.getHostArray().assign(9, 0.0);
+  m_CrystalFactor.getHostArray().assign(3, 0.0);
+  m_CrystalFactorHalfStep.getHostArray().assign(3, 0.0);
+  m_BoxDimensions.getHostArray().assign(3, 0.0);
+  m_BoxDimensionsPredicted.getHostArray().assign(3, 0.0);
 
   std::random_device rd{};
   m_RngSeed = rd();
@@ -128,8 +122,8 @@ void CudaLangevinPistonBarostat::setMass(const std::vector<double> &mass) {
     m_Mass[i] = mass[i];
     m_InverseMass[i] = (mass[i] == 0.0) ? 0.0 : (1.0 / (numAxes * mass[i]));
   }
-  m_Mass.transferToDevice();
-  m_InverseMass.transferToDevice();
+  m_Mass.transferToDeviceAsync(*m_Stream);
+  m_InverseMass.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -156,7 +150,7 @@ void CudaLangevinPistonBarostat::setFriction(const double friction,
     m_RandomForceWidths[i] =
         std::sqrt(2.0 * m_InverseMass[i] * pgam * kbt) / timeStep;
   }
-  m_RandomForceWidths.transferToDevice();
+  m_RandomForceWidths.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -176,7 +170,12 @@ void CudaLangevinPistonBarostat::setReferencePressureTensor(
                           std::to_string(i));
   }
 
-  m_ReferencePressureTensor = referencePressureTensor;
+  m_ReferencePressureTensor.getHostArray() = referencePressureTensor;
+
+  // Without a stream, the integrator has not attached a context, and only the
+  // host copies exist.
+  if (*m_Stream != nullptr)
+    m_ReferencePressureTensor.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -226,10 +225,8 @@ void CudaLangevinPistonBarostat::setRngStateData(
   m_RngSequencePos = position;
   this->allocateRngStates(m_DegreesOfFreedom);
 
-  cudaCheck(cudaMemcpy(static_cast<void *>(m_RngStates),
-                       static_cast<const void *>(states.data()),
-                       states.size() * sizeof(curandStatePhilox4_32_10_t),
-                       cudaMemcpyHostToDevice));
+  copy_HtoD<curandStatePhilox4_32_10_t>(states.data(), m_RngStates,
+                                        states.size(), *m_Stream);
 
   return;
 }
@@ -258,7 +255,7 @@ void CudaLangevinPistonBarostat::setDelta(const std::vector<double> &delta) {
 
   for (int i = 0; i < m_DegreesOfFreedom; i++)
     m_Delta[i] = delta[i];
-  m_Delta.transferToDevice();
+  m_Delta.transferToDeviceAsync(*m_Stream);
 
   return;
 }
@@ -372,6 +369,43 @@ CudaLangevinPistonBarostat::getBoxDimensions(void) const {
 
 double CudaLangevinPistonBarostat::estimateMass(const double totalMass) {
   return 0.02 * totalMass;
+}
+
+void CudaLangevinPistonBarostat::allocateDevice(void) {
+  for (CudaContainer<double> *values :
+       {&m_ReferencePressureTensor, &m_PressureDifferenceTensor,
+        &m_KineticPressureTensorPredicted, &m_PressureDifferenceTensorStatic,
+        &m_CrystalFactor, &m_CrystalFactorHalfStep, &m_BoxDimensions,
+        &m_BoxDimensionsPredicted}) {
+    values->resize(values->size());
+    values->transferToDeviceAsync(*m_Stream);
+  }
+
+  return;
+}
+
+void CudaLangevinPistonBarostat::releaseDevice(void) noexcept {
+  m_KineticPressurePartialSums.releaseDevice();
+  m_ReferencePressureTensor.releaseDevice();
+  m_PressureDifferenceTensor.releaseDevice();
+  m_KineticPressureTensorPredicted.releaseDevice();
+  m_PressureDifferenceTensorStatic.releaseDevice();
+  m_Mass.releaseDevice();
+  m_InverseMass.releaseDevice();
+  m_Position.releaseDevice();
+  m_PositionHalfStep.releaseDevice();
+  m_Velocity.releaseDevice();
+  m_Delta.releaseDevice();
+  m_DeltaOld.releaseDevice();
+  m_DeltaPredicted.releaseDevice();
+  m_PressureDifference.releaseDevice();
+  m_RandomForceWidths.releaseDevice();
+  m_CrystalFactor.releaseDevice();
+  m_CrystalFactorHalfStep.releaseDevice();
+  m_BoxDimensions.releaseDevice();
+  m_BoxDimensionsPredicted.releaseDevice();
+  ::deallocate_noexcept(&m_RngStates);
+  return;
 }
 
 __global__ static void
@@ -750,29 +784,15 @@ void CudaLangevinPistonBarostat::acceptPrediction(void) {
 }
 
 void CudaLangevinPistonBarostat::resizeArrays(void) {
-  // Allocate memory for Langevin piston variables
-  m_Mass.resize(m_DegreesOfFreedom);
-  m_InverseMass.resize(m_DegreesOfFreedom);
-  m_Position.resize(m_DegreesOfFreedom);
-  m_PositionHalfStep.resize(m_DegreesOfFreedom);
-  m_Velocity.resize(m_DegreesOfFreedom);
-  m_Delta.resize(m_DegreesOfFreedom);
-  m_DeltaOld.resize(m_DegreesOfFreedom);
-  m_DeltaPredicted.resize(m_DegreesOfFreedom);
-  m_PressureDifference.resize(m_DegreesOfFreedom);
-  m_RandomForceWidths.resize(m_DegreesOfFreedom);
-
   // Zero masses leave the box at its starting size
-  m_Mass.setToValue(0.0);
-  m_InverseMass.setToValue(0.0);
-  m_Position.setToValue(0.0);
-  m_PositionHalfStep.setToValue(0.0);
-  m_Velocity.setToValue(0.0);
-  m_Delta.setToValue(0.0);
-  m_DeltaOld.setToValue(0.0);
-  m_DeltaPredicted.setToValue(0.0);
-  m_PressureDifference.setToValue(0.0);
-  m_RandomForceWidths.setToValue(0.0);
+  for (CudaContainer<double> *values :
+       {&m_Mass, &m_InverseMass, &m_Position, &m_PositionHalfStep, &m_Velocity,
+        &m_Delta, &m_DeltaOld, &m_DeltaPredicted, &m_PressureDifference,
+        &m_RandomForceWidths}) {
+    values->resize(m_DegreesOfFreedom);
+    values->getHostArray().assign(m_DegreesOfFreedom, 0.0);
+    values->transferToDeviceAsync(*m_Stream);
+  }
 
   return;
 }

@@ -9,11 +9,10 @@
 // ENDLICENSE
 
 #ifndef NOCUDAC
+#include "ApoCharmmError.h"
 #include "cuda_utils.h"
 #include "gpu_utils.h"
 #include <cassert>
-#include <iostream>
-#include <sstream>
 #include <stdio.h>
 // #define BUCKET_SORT_IN_USE
 #include "CudaNeighborListSort.h"
@@ -73,9 +72,14 @@ __global__ void calc_z_column_index_kernel(
 //
 // Thread block per zone
 //
-__global__ void calcZoneMaxZColNatomKernel(
-    const int izoneStart, const ZoneParam_t *__restrict__ ZoneParam,
-    const int *__restrict__ col_natom, int *__restrict__ zoneMaxZColNatom) {
+// The block may have up to 1024 threads (get_max_nthread()), so the launch
+// bounds make the kernel fit such a block in every build.
+//
+__global__ void __launch_bounds__(1024)
+    calcZoneMaxZColNatomKernel(const int izoneStart,
+                               const ZoneParam_t *__restrict__ ZoneParam,
+                               const int *__restrict__ col_natom,
+                               int *__restrict__ zoneMaxZColNatom) {
   // Shared memory
   // Requires: blockDim.x*sizeof(int)
   extern __shared__ int shZoneMaxZColNatom[];
@@ -122,7 +126,11 @@ __global__ void calcZoneMaxZColNatomKernel(
 // NOTE: Must have nblock = 1, we loop over buckets to avoid multiple kernel
 // calls
 //
-__global__ void calc_z_column_pos_kernel(
+// The block may have up to 1024 threads (get_max_nthread()). A Debug build
+// needs 65 registers per thread here, more than such a block can have, so the
+// launch bounds make the compiler fit the kernel in every build.
+//
+__global__ void __launch_bounds__(1024) calc_z_column_pos_kernel(
     const int tilesize, const int ncol_tot, const int atomStart,
     const int cellStart, const Int3 *__restrict__ col_xy_zone,
     int *__restrict__ col_natom, int *__restrict__ col_patom,
@@ -472,12 +480,16 @@ __global__ void build_atom_pcell_kernel(const int* __restrict__ cell_patom,
 // max_n = maximum number of atoms across all z-columns
 // glo_keyvalBase = buffer of size max_n*blockDim.x
 //
+// The block may have up to 1024 threads (get_max_nthread()), so the launch
+// bounds make the kernel fit such a block in every build.
+//
 template <bool use_shmem>
-__global__ void
-bitonicSortZColKernel(const int max_n, const int *__restrict__ col_patom,
-                      Float4 *__restrict__ xyzq, Float4 *__restrict__ xyzqTmp,
-                      int *__restrict__ indSorted,
-                      keyval_t *__restrict__ glo_keyvalBase) {
+__global__ void __launch_bounds__(1024)
+    bitonicSortZColKernel(const int max_n, const int *__restrict__ col_patom,
+                          Float4 *__restrict__ xyzq,
+                          Float4 *__restrict__ xyzqTmp,
+                          int *__restrict__ indSorted,
+                          keyval_t *__restrict__ glo_keyvalBase) {
   // Shared memory:
   // Requires max_n*sizeof(keyval_t) for the shared memory version
   extern __shared__ keyval_t sh_keyval[];
@@ -803,8 +815,6 @@ CudaNeighborListSort::CudaNeighborListSort(const int tilesize,
   ncell_copy_event = nullptr;
   zoneMaxZColNatom_copy_event = nullptr;
 
-  test = false;
-
   try {
     // Allocate pinned host memory
     allocate_host<int>(&h_ncell, 1);
@@ -937,12 +947,6 @@ void CudaNeighborListSort::sort_setup(const int *zone_patom,
       h_ZoneParam[izone].celldy = ysize / (float)(h_ZoneParam[izone].ncelly);
       h_ZoneParam[izone].celldz_min =
           zsize / (float)(h_ZoneParam[izone].ncellz_max);
-      if (test) {
-        std::stringstream tmpexc;
-        tmpexc << izone << ": " << h_ZoneParam[izone].min_xyz.z << " ... "
-               << h_ZoneParam[izone].max_xyz.z << std::endl;
-        throw std::invalid_argument(tmpexc.str());
-      }
     } else {
       h_ZoneParam[izone].ncellx = 0;
       h_ZoneParam[izone].ncelly = 0;
@@ -1043,14 +1047,12 @@ void CudaNeighborListSort::sort_core(
   //
   nthread = min(((ncol_tot - 1) / tilesize + 1) * tilesize, get_max_nthread());
   shmem_size = nthread * sizeof(Int2);
-  if (shmem_size > get_max_shmem_size()) {
-    std::stringstream tmpexc;
-    tmpexc << "CudaNeighborListSort::sort_core, Device maximum reached: "
-              "shmem_size="
-           << shmem_size << std::endl;
-    throw std::invalid_argument(tmpexc.str());
-    exit(1);
-  }
+  APOCHARMM_REQUIRE(shmem_size <= get_max_shmem_size(),
+                    ApoCharmmErrorCode::Runtime,
+                    "Z-column position kernel needs more shared memory than "
+                    "the device offers; needed " +
+                        std::to_string(shmem_size) + " bytes, available " +
+                        std::to_string(get_max_shmem_size()) + " bytes");
   calc_z_column_pos_kernel<<<1, nthread, shmem_size, stream>>>(
       tilesize, ncol_tot, atomStart, cellStart, col_xy_zone, col_natom,
       col_patom, cell_patom + cellStart, col_ncellz + colStart,
@@ -1071,13 +1073,6 @@ void CudaNeighborListSort::sort_core(
       ncoord_tot, atom_icol, col_natom, col_patom, xyzq + atomStart,
       xyzq_sorted + atomStart, ind_sorted + atomStart);
   cudaCheck(cudaGetLastError());
-
-  // Test z columns
-  if (test) {
-    cudaCheck(cudaDeviceSynchronize());
-    test_z_columns(zone_patom, h_ZoneParam, xyzq + atomStart,
-                   xyzq_sorted + atomStart, col_patom, ind_sorted + atomStart);
-  }
 
   // Wait until zoneMaxZColNatom is received on host
   cudaCheck(cudaEventSynchronize(zoneMaxZColNatom_copy_event));
@@ -1214,223 +1209,6 @@ void CudaNeighborListSort::sort_build_indices(
   calc_ncellz_max_kernel<<< nblock, nthread, shmem_size, stream
   >>>(col_ncellz);
   */
-}
-
-//
-// Tests for z columns
-//
-bool CudaNeighborListSort::test_z_columns(
-    const int *zone_patom, const ZoneParam_t *h_ZoneParam, const Float4 *xyzq,
-    const Float4 *xyzq_sorted, const int *col_patom, const int *ind_sorted) {
-  int atomStart = zone_patom[izoneStart];
-
-  Float4 *h_xyzq = new Float4[ncoord_tot];
-  copy_DtoH_sync<Float4>(xyzq, h_xyzq, ncoord_tot);
-
-  Float4 *h_xyzq_sorted = new Float4[ncoord_tot];
-  copy_DtoH_sync<Float4>(xyzq_sorted, h_xyzq_sorted, ncoord_tot);
-
-  int *h_col_patom = new int[ncol_tot + 1];
-  copy_DtoH_sync<int>(col_patom, h_col_patom, ncol_tot + 1);
-
-  int *h_ind_sorted = new int[ncoord_tot];
-  copy_DtoH_sync<int>(ind_sorted, h_ind_sorted, ncoord_tot);
-
-  bool ok = true;
-
-  int ind0 = 0;
-  int prev_ind = 0;
-  for (int izone = izoneStart; izone <= izoneEnd; izone++) {
-    int istart = zone_patom[izone] - atomStart;
-    int iend = zone_patom[izone + 1] - 1 - atomStart;
-    if (iend >= istart) {
-      float x0 = h_ZoneParam[izone].min_xyz.x;
-      float y0 = h_ZoneParam[izone].min_xyz.y;
-      for (int i = istart; i <= iend; i++) {
-        float x = h_xyzq_sorted[i].x;
-        float y = h_xyzq_sorted[i].y;
-        int ix = (int)((x - x0) * h_ZoneParam[izone].inv_celldx);
-        int iy = (int)((y - y0) * h_ZoneParam[izone].inv_celldy);
-        int ind = ind0 + ix + iy * h_ZoneParam[izone].ncellx;
-        // Check that the column indices are in increasing order
-        if (ind < prev_ind) {
-          std::cout << "test_z_columns FAILED at i=" << i + atomStart
-                    << " prev_ind=" << prev_ind << " ind=" << ind << std::endl;
-          exit(1);
-        }
-        prev_ind = ind;
-        int lo_ind = h_col_patom[ind];
-        int hi_ind = h_col_patom[ind + 1] - 1;
-        if (i < lo_ind || i > hi_ind) {
-          std::cout << "test_z_columns FAILED at i=" << i + atomStart
-                    << " izone = " << izone << std::endl;
-          std::cout << "ind, lo_ind, hi_ind = " << ind << " " << lo_ind << " "
-                    << hi_ind << std::endl;
-          std::cout << "x,y = " << x << " " << y << " x0,y0 = " << x0 << " "
-                    << y0 << std::endl;
-          std::cout << "inv_celldx/y = " << h_ZoneParam[izone].inv_celldx << " "
-                    << h_ZoneParam[izone].inv_celldy << std::endl;
-          std::cout << "ix,iy =" << ix << " " << iy << " ind0 = " << ind0
-                    << " ncellx = " << h_ZoneParam[izone].ncellx
-                    << " ncelly = " << h_ZoneParam[izone].ncelly << std::endl;
-          exit(1);
-        }
-      }
-      for (int i = istart; i <= iend; i++) {
-        int j = h_ind_sorted[i];
-        float x = h_xyzq_sorted[i].x;
-        float y = h_xyzq_sorted[i].y;
-        float xj = h_xyzq[j].x;
-        float yj = h_xyzq[j].y;
-        if (x != xj || y != yj) {
-          std::cout << "test_z_columns FAILED at i=" << i + atomStart
-                    << std::endl;
-          std::cout << "x,y   =" << x << " " << y << std::endl;
-          std::cout << "xj,yj =" << xj << " " << yj << std::endl;
-          exit(1);
-        }
-      }
-      ind0 += h_ZoneParam[izone].ncellx * h_ZoneParam[izone].ncelly;
-    }
-  }
-
-  if (ok)
-    std::cout << "test_z_columns OK" << std::endl;
-
-  delete[] h_xyzq;
-  delete[] h_xyzq_sorted;
-  delete[] h_col_patom;
-  delete[] h_ind_sorted;
-
-  return ok;
-}
-
-//
-// Tests sort
-//
-bool CudaNeighborListSort::test_sort(const int *zone_patom, const int cellStart,
-                                     const ZoneParam_t *h_ZoneParam,
-                                     const Float4 *xyzq,
-                                     const Float4 *xyzq_sorted,
-                                     const int *ind_sorted,
-                                     const int *cell_patom) {
-  cudaCheck(cudaDeviceSynchronize());
-
-  int atomStart = zone_patom[izoneStart];
-
-  Float4 *h_xyzq = new Float4[ncoord_tot];
-  copy_DtoH_sync<Float4>(xyzq + atomStart, h_xyzq, ncoord_tot);
-
-  Float4 *h_xyzq_sorted = new Float4[ncoord_tot];
-  copy_DtoH_sync<Float4>(xyzq_sorted + atomStart, h_xyzq_sorted, ncoord_tot);
-
-  int *h_col_patom = new int[ncol_tot + 1];
-  copy_DtoH_sync<int>(col_patom, h_col_patom, ncol_tot + 1);
-
-  int *h_ind_sorted = new int[ncoord_tot];
-  copy_DtoH_sync<int>(ind_sorted + atomStart, h_ind_sorted, ncoord_tot);
-
-  int *h_cell_patom = new int[ncell];
-  copy_DtoH_sync<int>(cell_patom + cellStart, h_cell_patom, ncell);
-
-  bool ok = true;
-
-  int izone, i, j, k, prev_ind;
-  float x, y, z, prev_z;
-  float xj, yj, zj;
-  int ix, iy, ind, lo_ind, hi_ind;
-
-  k = 0;
-  // Loop through columns
-  for (i = 1; i < ncol_tot + 1; i++) {
-    // Loop through cells
-    for (j = h_col_patom[i - 1]; j < h_col_patom[i]; j += tilesize) {
-      if (j + atomStart != h_cell_patom[k]) {
-        std::cout << "test_sort FAILED at i=" << i << " k=" << k
-                  << " atomStart=" << atomStart << " cellStart=" << cellStart
-                  << " ncell=" << ncell << std::endl;
-        std::cout << "j+atomStart=" << j + atomStart
-                  << " cell_patom[k]=" << h_cell_patom[k] << std::endl;
-        exit(1);
-      }
-      k++;
-    }
-  }
-  int ind0 = 0;
-  for (izone = izoneStart; izone <= izoneEnd; izone++) {
-    int istart = zone_patom[izone] - atomStart;
-    int iend = zone_patom[izone + 1] - 1 - atomStart;
-    if (iend >= istart) {
-      float x0 = h_ZoneParam[izone].min_xyz.x;
-      float y0 = h_ZoneParam[izone].min_xyz.y;
-      prev_z = h_ZoneParam[izone].min_xyz.z;
-      prev_ind = ind0;
-      for (i = istart; i <= iend; i++) {
-        x = h_xyzq_sorted[i].x;
-        y = h_xyzq_sorted[i].y;
-        z = h_xyzq_sorted[i].z;
-
-        ix = (int)((x - x0) * h_ZoneParam[izone].inv_celldx);
-        iy = (int)((y - y0) * h_ZoneParam[izone].inv_celldy);
-        ind = ind0 + ix + iy * h_ZoneParam[izone].ncellx;
-
-        if (prev_ind != ind) {
-          prev_z = h_ZoneParam[izone].min_xyz.z;
-        }
-
-        lo_ind = h_col_patom[ind];
-        hi_ind = h_col_patom[ind + 1] - 1;
-        if (i < lo_ind || i > hi_ind) {
-          std::cout << "test_sort FAILED at i=" << i << " ind=" << ind
-                    << " istart=" << istart << " iend=" << iend
-                    << " lo_ind= " << lo_ind << " hi_ind=" << hi_ind
-                    << std::endl;
-          std::cout << "x=" << x << " x0=" << x0 << " y=" << x << " y0=" << y0
-                    << " z=" << z << " ix=" << ix << " iy=" << iy << std::endl;
-          std::cout << "celldx=" << h_ZoneParam[izone].celldx
-                    << " celldy=" << h_ZoneParam[izone].celldy
-                    << " atomStart=" << atomStart
-                    << " ncoord_tot=" << ncoord_tot << std::endl;
-          exit(1);
-        }
-        if (z < prev_z) {
-          std::cout << "test_sort FAILED at i=" << i << std::endl;
-          std::cout << "prev_z, z = " << prev_z << " " << z << std::endl;
-          exit(1);
-        }
-        prev_z = z;
-        prev_ind = ind;
-      }
-
-      for (i = istart; i <= iend; i++) {
-        j = h_ind_sorted[i] - atomStart;
-        x = h_xyzq_sorted[i].x;
-        y = h_xyzq_sorted[i].y;
-        z = h_xyzq_sorted[i].z;
-        xj = h_xyzq[j].x;
-        yj = h_xyzq[j].y;
-        zj = h_xyzq[j].z;
-        if (x != xj || y != yj || z != zj) {
-          std::cout << "test_sort FAILED at i=" << i + atomStart << std::endl;
-          std::cout << "x,y,z   =" << x << " " << y << " " << z << std::endl;
-          std::cout << "xj,yj,zj=" << xj << " " << yj << " " << zj << std::endl;
-          exit(1);
-        }
-      }
-      ind0 += h_ZoneParam[izone].ncellx * h_ZoneParam[izone].ncelly;
-    }
-  }
-
-  if (ok)
-    std::cout << "test_sort OK" << std::endl;
-
-  delete[] h_xyzq;
-  delete[] h_xyzq_sorted;
-  delete[] h_col_patom;
-  delete[] h_cell_patom;
-  delete[] h_ind_sorted;
-
-  return ok;
 }
 
 /*

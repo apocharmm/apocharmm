@@ -211,7 +211,9 @@ class CudaMinimizer(_ApoObject):
         @throws TypeError If `context` is not a `CharmmContext`.
         @throws RuntimeError If this minimizer or `context` has been closed.
         @throws ApoCharmmError With native status
-        `APO_STATUS_INVALID_ARGUMENT` if a context is already attached.
+        `APO_STATUS_INVALID_ARGUMENT` if a context is already attached, or
+        `APO_STATUS_CUDA_ERROR` if the context's GPU cannot be made current or
+        the minimizer's stream cannot be created there.
         @post On success, `_context` retains `context`.
         """
         _initialize_prototypes()

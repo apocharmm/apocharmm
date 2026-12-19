@@ -33,10 +33,12 @@ repository's
 - @subpage timer_internals
 - @subpage apocharmm_error_internals
 
-**Native Containers**
+**Native Classes**
 
 The GPU code works on arrays that `CudaContainer` pairs as a host copy and a
-device copy, with the device memory held by a `DeviceVector`.
+device copy, with the device memory held by a `DeviceVector`, and
+`DeviceRegistry` assigns each context its GPU.
 
 - @subpage cuda_container
 - @subpage device_vector
+- @subpage device_registry

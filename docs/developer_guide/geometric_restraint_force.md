@@ -68,9 +68,13 @@ restraint-energy report.
 
 Construction requires a non-null PSF with a positive atom count and a complete
 finite mass vector. The atom count is fixed for the object's lifetime. The
-constructor copies masses, creates the `mmfp` energy term and private CUDA
-resources, and clears force, energy, and virial output. Initially there are no
-terms, and stored box lengths are zero.
+constructor copies masses and creates the `mmfp` energy term. It does no CUDA
+work. The first `initialize()` or `clear()`, or the first `calcForce()` that
+does work, creates the private CUDA resources on the GPU that is current then,
+which is the force manager's GPU once the force is subscribed, records that GPU,
+and clears force, energy, and virial output. A later call on another GPU raises
+`InvalidArgument`, and `releaseDevice()` frees the CUDA resources. Initially
+there are no terms, and stored box lengths are zero.
 
 Native term defaults are offset zero, `Activation::INSIDE`, and
 `SelectionMode::ATOMWISE`; specify other behavior explicitly.
@@ -138,9 +142,10 @@ Getters perform no implicit device-to-host transfer or synchronization.
 
 Native failures use [ApoCharmmError](@ref ApoCharmmError). `InvalidArgument`
 covers invalid shapes, indices, enums, finite-value requirements, box lengths,
-unsupported PBC, and invalid nonempty RCM mass totals or fractions.
+unsupported PBC, invalid nonempty RCM mass totals or fractions, and a use on
+another GPU than the one the CUDA resources were created on.
 Construction also rejects atom counts beyond the existing force-storage
-representation limit. An uninitialized PSF is `NotInitialized`; an inconsistent
+representation limit. An uninitialized PSF is `NotInitialized`. An inconsistent
 PSF mass count is `Runtime`.
 
 Evaluation raises `Runtime` for nonfinite arithmetic, unsupported internal term

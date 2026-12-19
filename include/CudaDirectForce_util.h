@@ -19,8 +19,8 @@ __global__ void CUDA_KERNEL_NAME(
 #ifdef USE_TEXTURE_OBJECTS
     const cudaTextureObject_t vdwParamTexObj,
 #endif
-    const int base, const int n_ientry, const ientry_t *__restrict__ ientry,
-    const int *__restrict__ tile_indj,
+    const DirectSettings_t settings, const int base, const int n_ientry,
+    const ientry_t *__restrict__ ientry, const int *__restrict__ tile_indj,
     const tile_excl_t<tilesize> *__restrict__ tile_excl, const int stride,
     const float *__restrict__ vdwparam, const int nvdwparam,
     const Float4 *__restrict__ xyzq, const int *__restrict__ vdwtype,
@@ -96,14 +96,14 @@ __global__ void CUDA_KERNEL_NAME(
   // Calculate shift for i-atom
   // ish = 1...26*3+1
   float shx, shy, shz;
-  calc_box_shift<float>(ish, d_setup.boxx, d_setup.boxy, d_setup.boxz, shx, shy,
-                        shz);
+  calc_box_shift<float>(ish, settings.boxx, settings.boxy, settings.boxz, shx,
+                        shy, shz);
 
   // Load i-atom data to shared memory (and shift coordinates)
   Float4 xyzq_tmp = xyzq[indi + lid];
   float xi = xyzq_tmp.x + shx;
   float yi, zi;
-  if (shx != 0 && d_setup.q_p21) {
+  if (shx != 0 && settings.q_p21) {
     yi = -xyzq_tmp.y + shy;
     zi = -xyzq_tmp.z + shz;
   } else {
@@ -174,14 +174,14 @@ __global__ void CUDA_KERNEL_NAME(
 
       int ia = SHFL(vdwtypei, ii);
 
-      if (!(excl & 1) && r2 < d_setup.roff2) {
+      if (!(excl & 1) && r2 < settings.roff2) {
         float rinv = rsqrtf(r2);
         float r = r2 * rinv;
 
         float dpot_elec;
         float fij_elec;
         fij_elec = pair_elec_force<elec_model, calc_energy, false>(
-            r2, r, rinv, qq, 0.0f, dpot_elec);
+            settings, r2, r, rinv, qq, 0.0f, dpot_elec);
 
         if (calc_energy)
           coulpotl += (double)dpot_elec;
@@ -208,8 +208,8 @@ __global__ void CUDA_KERNEL_NAME(
         float dpot_vdw;
         float fij_vdw;
 
-        fij_vdw = pair_vdw_force<vdw_model, calc_energy>(r2, r, rinv, c6, c12,
-                                                         dpot_vdw);
+        fij_vdw = pair_vdw_force<vdw_model, calc_energy>(settings, r2, r, rinv,
+                                                         c6, c12, dpot_vdw);
         if (calc_energy)
           vdwpotl += (double)dpot_vdw;
 
@@ -237,7 +237,7 @@ __global__ void CUDA_KERNEL_NAME(
         sh_fix[ii] = sh_fix[ii] + fxij;
         sh_fiy[ii] = sh_fiy[ii] + fyij;
         sh_fiz[ii] = sh_fiz[ii] + fzij;
-      } // if (!(excl & 1) && r2 < d_setup.roff2)
+      } // if (!(excl & 1) && r2 < settings.roff2)
 
       // Advance exclusion mask
       excl >>= 1;
@@ -247,7 +247,7 @@ __global__ void CUDA_KERNEL_NAME(
     write_force<AT>(fjx, fjy, fjz, indj + lid, stride, force);
   }
 
-  if (shx != 0 && d_setup.q_p21) {
+  if (shx != 0 && settings.q_p21) {
     sh_fiy[wid] = -sh_fiy[wid];
     sh_fiz[wid] = -sh_fiz[wid];
   }
@@ -268,7 +268,7 @@ __global__ void CUDA_KERNEL_NAME(
       volatile double *sh_sfiy = (double *)sh_fiy;
       volatile double *sh_sfiz = (double *)sh_fiz;
 
-      if (shx != 0 && d_setup.q_p21) {
+      if (shx != 0 && settings.q_p21) {
         sh_fiy[wid] = -sh_fiy[wid];
         sh_fiz[wid] = -sh_fiz[wid];
       }

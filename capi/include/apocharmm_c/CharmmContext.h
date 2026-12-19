@@ -65,6 +65,11 @@ typedef struct apo_charmm_context apo_charmm_context;
  * The input handle is borrowed. The new context and its C handle retain shared
  * native ownership of the force manager and any imported collaborators.
  *
+ * The new context takes the visible GPU with the fewest live contexts (on a
+ * tie, the calling thread's current GPU, else the lowest index), makes it
+ * current, and prints a two-line report of it to standard output. A force
+ * manager initialized on another GPU moves to the context's GPU.
+ *
  * @param[out] out Non-NULL pointer to the caller's handle slot. The slot is set
  * to `NULL` before input validation and receives a newly owned handle on
  * success.
@@ -73,7 +78,8 @@ typedef struct apo_charmm_context apo_charmm_context;
  *
  * @retval APO_STATUS_OK The context was created and `*out` owns it.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` is NULL, `force_manager` is NULL,
- * its native object is NULL, or imported native configuration is invalid.
+ * its native object is NULL, the manager serves another live context, or
+ * imported native configuration is invalid.
  * @retval APO_STATUS_CUDA_ERROR GPU setup or triggered native initialization
  * failed in CUDA.
  * @retval APO_STATUS_RUNTIME_ERROR Handle allocation or another uncategorized
@@ -90,6 +96,10 @@ APOCHARMM_C_API apo_status apo_charmm_context_create(
  *
  * The input handles are borrowed. Their native objects are retained through
  * shared ownership by the returned context handle.
+ *
+ * The new context takes the visible GPU with the fewest live contexts (on a
+ * tie, the calling thread's current GPU, else the lowest index), makes it
+ * current, and prints a two-line report of it to standard output.
  *
  * @param[out] out Non-NULL pointer to the caller's handle slot. The slot is set
  * to `NULL` before input validation and receives a newly owned handle on
@@ -173,13 +183,18 @@ apo_charmm_context_set_psf(apo_charmm_context *context, apo_charmm_psf *psf);
  * The input handle is borrowed. On success, the context handle retains shared
  * native ownership of the manager and any PSF or parameters imported from it.
  *
+ * A manager initialized on another GPU moves to the context's GPU. A manager
+ * serves one context, so one that is still attached to another live context is
+ * rejected.
+ *
  * @param[in,out] context Borrowed non-NULL context handle to modify.
  * @param[in] force_manager Borrowed non-NULL force-manager handle containing a
  * live native object.
  *
  * @retval APO_STATUS_OK The manager was retained and state was reconciled.
- * @retval APO_STATUS_INVALID_ARGUMENT A handle or native object is NULL, or
- * reconciled force configuration is invalid.
+ * @retval APO_STATUS_INVALID_ARGUMENT A handle or native object is NULL, the
+ * manager serves another live context, or reconciled force configuration is
+ * invalid.
  * @retval APO_STATUS_CUDA_ERROR State synchronization or initialization failed
  * in CUDA.
  * @retval APO_STATUS_RUNTIME_ERROR Force initialization failed for another
@@ -577,12 +592,14 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_fft_grid(
 /**
  * @brief Sets the PME interpolation spline order.
  *
+ * The PME kernels implement the spline orders 4, 6, and 8.
+ *
  * @param[in,out] context Borrowed non-NULL context handle.
- * @param[in] order Positive dimensionless spline order.
+ * @param[in] order Dimensionless spline order, 4, 6, or 8.
  *
  * @retval APO_STATUS_OK The order was stored.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or `order` is not
- * positive.
+ * 4, 6, or 8.
  * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
  * @warning Configure the order before force-manager initialization.

@@ -182,9 +182,11 @@ and `getTotalMinimizationWallTime()` the same for `minimize()`, in seconds.
 ## Data and Units
 
 Times are in seconds. The throughput lines give simulated times in nanoseconds
-and rates in nanoseconds per day. The processor time counts every thread of
-the process. While the host waits for the GPU, the CUDA runtime usually spins,
-so the processor time of GPU work is close to its elapsed time.
+and rates in nanoseconds per day. The processor time counts every thread of the
+process. While the host waits for the GPU, the CUDA runtime usually spins, so
+the processor time of GPU work is close to its elapsed time. Once contexts run
+on two or more GPUs, they wait with blocking synchronization instead, and the
+processor time of GPU work falls well below its elapsed time.
 
 ## Behavior and Limitations
 

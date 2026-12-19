@@ -167,10 +167,9 @@ class HarmonicCenterOfMassRestraintForce(_ApoObject):
         reports success but returns a NULL handle.
         @throws ApoCharmmError With native status
         `APO_STATUS_INVALID_ARGUMENT` if the atom count is zero or a mass is NaN
-        or infinite; `APO_STATUS_NOT_INITIALIZED` if the atom count is negative;
-        `APO_STATUS_CUDA_ERROR` if CUDA setup fails; or
-        `APO_STATUS_RUNTIME_ERROR` if the PSF mass count differs from its atom
-        count or native allocation fails.
+        or infinite, `APO_STATUS_NOT_INITIALIZED` if the atom count is negative,
+        or `APO_STATUS_RUNTIME_ERROR` if the PSF mass count differs from its
+        atom count or native allocation fails.
         @throws MemoryError If Python or `ctypes` bookkeeping cannot allocate
         storage.
 

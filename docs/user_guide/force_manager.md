@@ -22,11 +22,13 @@ context, for example with `calculatePotentialEnergy()` or by an integrator.
 - The pair-list cutoff must be positive and no greater than half the X box
   length.
 - Switching starts at `ctonnb` and ends at `ctofnb`. Initialization and every
-  rebuild after a change require `ctonnb < ctofnb < cutoff`; the setters do
+  rebuild after a change require `ctonnb < ctofnb < cutoff`. The setters do
   not check the order, so the three values can be changed in any order before
   the next force calculation.
-- The aggregate energy is updated only by a calculation that requests energy;
-  otherwise the previous value remains and is stale.
+- The aggregate energy is updated only by a calculation that requests energy.
+  Otherwise the previous value remains and is stale.
+- A force manager serves one context. A context refuses a manager that another
+  live context uses.
 
 ## Quick Start
 
@@ -71,7 +73,7 @@ uninitialized. The defaults are:
 | `ctonnb` | `10.0` | switching onset (CHARMM CTONNB), angstroms |
 | `ctofnb` | `12.0` | switching cutoff (CHARMM CTOFNB), angstroms |
 | FFT grid | `(-1, -1, -1)` | automatic selection |
-| PME spline order | `4` | dimensionless |
+| PME spline order | `4` | dimensionless, 4, 6, or 8 |
 | PBC | `PeriodicBoundaryCondition.P1` | translational periodicity |
 | VDW model | `VdwType.VFSW` | native model code `3` |
 | Energy printing | disabled | standard output side effect |
@@ -84,7 +86,8 @@ Before initialization, provide:
 4. a positive pair-list cutoff no greater than half the X box length.
 
 When any FFT dimension remains non-positive, initialization selects an even
-dimension based on the corresponding box length, with a minimum of two.
+dimension based on the corresponding box length, with a minimum of two. A box
+length below 2 angstroms gets that minimum together with a warning banner.
 
 The settings can be changed at any time. On an initialized manager, a change of
 the parameters (through `CharmmContext.setPrm()`), the periodic boundary

@@ -522,7 +522,7 @@ TEST_CASE("SelectionParserRejectsInvalidInputs") {
 TEST_CASE("AtomSelectorRejectsMalformedPsfState") {
   SECTION("ResidueRangeOutOfBounds") {
     auto psf = MakePsfWithAtomCount(2);
-    psf->getResidues().getHostArray().push_back(Int2{0, 2});
+    psf->getResidues().push_back(Int2{0, 2});
 
     AtomSelector selector(psf);
 
@@ -533,7 +533,7 @@ TEST_CASE("AtomSelectorRejectsMalformedPsfState") {
 
   SECTION("GroupRangeOutOfBounds") {
     auto psf = MakePsfWithAtomCount(2);
-    psf->getGroups().getHostArray().push_back(Int2{0, 2});
+    psf->getGroups().push_back(Int2{0, 2});
 
     AtomSelector selector(psf);
 
@@ -544,7 +544,7 @@ TEST_CASE("AtomSelectorRejectsMalformedPsfState") {
 
   SECTION("MissingResidueMapping") {
     auto psf = MakePsfWithAtomCount(2);
-    psf->getResidues().getHostArray().push_back(Int2{0, 0});
+    psf->getResidues().push_back(Int2{0, 0});
 
     AtomSelector selector(psf);
 
@@ -556,7 +556,7 @@ TEST_CASE("AtomSelectorRejectsMalformedPsfState") {
 
   SECTION("MissingGroupMapping") {
     auto psf = MakePsfWithAtomCount(2);
-    psf->getGroups().getHostArray().push_back(Int2{0, 0});
+    psf->getGroups().push_back(Int2{0, 0});
 
     AtomSelector selector(psf);
 
