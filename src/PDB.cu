@@ -9,10 +9,10 @@
 // ENDLICENSE
 
 #include <fstream>
-#include <iostream>
 #include <sstream>
 #include <vector>
 
+#include "ApoCharmmError.h"
 #include "PDB.h"
 #include "TimerProfile.h"
 
@@ -64,13 +64,8 @@ void PDB::readPDBFile(const std::string &fileName) {
   std::string line;
   std::ifstream pdbFile(fileName);
 
-  if (!pdbFile.is_open()) {
-    // std::exception ; //<< "ERROR: Cannot open the file " << fileName << "\n.
-    // Exiting\n"; std::bad_exception ; //<< "ERROR: Cannot open the file " <<
-    // fileName << "\n. Exiting\n";
-    std::cout << "ERROR: Cannot open the file " << fileName << "\nExiting\n";
-    exit(0);
-  }
+  APOCHARMM_REQUIRE(pdbFile.is_open(), ApoCharmmErrorCode::Runtime,
+                    "Failed to open PDB file \"" + fileName + "\"");
 
   std::getline(pdbFile, line);
   std::vector<Float3> tmp;

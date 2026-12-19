@@ -1263,11 +1263,11 @@ TEST_CASE("CapiCharmmContextMapsStateAndNativeValidation") {
 
     CHECK_NOTHROW(
         (status = apo_charmm_context_set_pme_spline_order(context.get(), 0)));
-    apo_test::CheckNativeError(status, APO_STATUS_INVALID_ARGUMENT,
-                               "InvalidArgument",
-                               "apo_charmm_context_set_pme_spline_order",
-                               "PME spline order must be positive; observed 0",
-                               "src/ForceManager.cu", "setPmeSplineOrder");
+    apo_test::CheckNativeError(
+        status, APO_STATUS_INVALID_ARGUMENT, "InvalidArgument",
+        "apo_charmm_context_set_pme_spline_order",
+        "PME spline order must be 4, 6, or 8; observed 0",
+        "src/ForceManager.cu", "setPmeSplineOrder");
 
     CHECK_NOTHROW((status = apo_charmm_context_set_vdw_type(context.get(), 0)));
     apo_test::CheckNativeError(

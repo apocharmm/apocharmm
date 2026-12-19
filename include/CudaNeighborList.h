@@ -104,8 +104,6 @@ private:
   int bb_len;
   bb_t *bb;
 
-  // Flag for testing neighborlist build
-  bool test;
   PBC pbc;
 
   void set_NlistParam(cudaStream_t stream);
@@ -132,9 +130,9 @@ public:
   void sort(const int indList, const int *zone_patom, const Float4 *xyzq,
             Float4 *xyzq_sorted, int *loc2glo, cudaStream_t stream = 0);
 
-  void build(const int indList, const int *zone_patom, const float boxx,
-             const float boxy, const float boxz, const float rcut,
-             const Float4 *xyzq, const int *loc2glo, cudaStream_t stream = 0);
+  void build(const int indList, const float boxx, const float boxy,
+             const float boxz, const float rcut, const Float4 *xyzq,
+             const int *loc2glo, cudaStream_t stream = 0);
 
   // void reset();
 
@@ -143,14 +141,6 @@ public:
   int *get_ind_sorted() { return ind_sorted; }
 
   int getNumList() { return numList; }
-
-  void set_test(bool test_in) {
-    this->test = test_in;
-    for (int indList = 0; indList < numList; indList++) {
-      sorter.at(indList)->set_test(test_in);
-      builder.at(indList)->set_test(test_in);
-    }
-  }
 
   CudaNeighborListBuild<tilesize> &getBuilder(const int indList) {
     assert(indList >= 0 && indList < numList);
@@ -164,12 +154,6 @@ public:
     return *p21builder;
   }
   */
-
-  void analyze() {
-    for (int indList = 0; indList < numList; indList++) {
-      builder.at(indList)->analyze();
-    }
-  }
 };
 
 #endif // CUDANEIGHBORLIST_H

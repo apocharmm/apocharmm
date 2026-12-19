@@ -756,12 +756,13 @@ public:
   /**
    * @brief Sets the PME interpolation spline order.
    *
-   * @param[in] pmeSplineOrder Positive dimensionless spline order.
+   * The PME kernels implement the spline orders 4, 6, and 8.
+   *
+   * @param[in] pmeSplineOrder Dimensionless spline order, 4, 6, or 8.
    *
    * @post `getPmeSplineOrder()` returns `pmeSplineOrder`.
-   * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::InvalidArgument if `pmeSplineOrder` is not
-   * positive.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if `pmeSplineOrder` is not 4, 6, or 8.
    *
    * @warning This setter does not rebuild an already constructed reciprocal
    * backend.
@@ -1192,7 +1193,7 @@ public:
   /**
    * @brief Returns the PME interpolation spline order.
    *
-   * @return Positive dimensionless spline order; the default is `4`.
+   * @return Dimensionless spline order, 4, 6, or 8. The default is `4`.
    */
   int getPmeSplineOrder(void) const;
 
@@ -2026,7 +2027,7 @@ protected:
   int m_NfftY;
   int m_NfftZ;
 
-  /** Positive dimensionless PME interpolation spline order; default `4`. */
+  /** Dimensionless PME interpolation spline order, 4, 6, or 8. */
   int m_PmeSplineOrder;
 
   /** Periodic-boundary mode; default @ref PBC::P1. */

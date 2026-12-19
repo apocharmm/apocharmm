@@ -189,18 +189,22 @@ convention itself is described on the [ForceManager](@ref force_manager) page.
 Validated native failures use [ApoCharmmError](@ref ApoCharmmError).
 
 - `InvalidArgument` covers null collaborators, invalid box length or values,
-  invalid scalar ranges, invalid FFT dimensions, invalid VDW codes, invalid
-  subscription resources, duplicates, unknown subscriptions, and a cutoff
-  larger than half the X box length.
+  invalid scalar ranges, invalid FFT dimensions, a spline order other than 4,
+  6, or 8, invalid VDW codes, invalid subscription resources, duplicates,
+  unknown subscriptions, and a cutoff larger than half the X box length.
 - `NotInitialized` covers operations requiring a PSF or successful manager
   initialization and initialization attempted without required collaborators
   or box state.
 - `Runtime` covers a non-positive PSF atom count, unsupported child-manager
-  operations in the base class, and propagated topology or parameter failures.
+  operations in the base class, propagated topology or parameter failures, a
+  neighbor list whose tile or entry count exceeds its estimate, a z-column
+  sort that needs more shared memory than the device offers, and an atom with
+  more exclusions than its count.
 - `Cuda` covers stream creation, CUDA allocation, backend setup, transfer,
   graph, kernel, and synchronization failures.
 - `NotImplemented` is raised when the force-calculation `reset` argument is
-  true.
+  true, and by the PME code for a spline order or a box it has no kernel for
+  (orders other than 4, 6, and 8, and non-orthorhombic boxes).
 
 File parsing through `CharmmPSF` and `CharmmParameters` can raise categorized
 runtime or invalid-argument errors. Host allocation can also raise standard

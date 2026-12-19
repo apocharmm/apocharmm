@@ -9,6 +9,7 @@
 // ENDLICENSE
 
 #ifndef NOCUDAC
+#include "ApoCharmmError.h"
 #include "CudaDirectForceKernels.h"
 #include "CudaPMEDirectForce.h"
 #include "cuda_utils.h"
@@ -921,12 +922,10 @@ void CudaPMEDirectForce<AT, CT>::set_14_list(std::string sizeFile,
     file >> nin14list;
     file >> nex14list;
     file.close();
-  } catch (const std::ifstream::failure &e) {
-    // std::cerr << "Error opening/reading/closing file " << sizeFile <<
-    // std::endl;
-    throw std::invalid_argument("Error opening/reading/closing file " +
-                                sizeFile + "\n");
-    exit(1);
+  } catch (const std::ifstream::failure &) {
+    APOCHARMM_THROW(ApoCharmmErrorCode::Runtime,
+                    "Failed to open, read, or close 1-4 list file \"" +
+                        sizeFile + "\"");
   }
   std::vector<xx14list_t> h_in14list(nin14list), h_ex14list(nex14list);
 
@@ -944,12 +943,10 @@ void CudaPMEDirectForce<AT, CT>::set_14_list(std::string sizeFile,
       // <<  "\n";
     }
     file.close();
-  } catch (const std::ifstream::failure &e) {
-    // std::cerr << "Error opening/reading/closing file " << valFile <<
-    // std::endl;
-    throw std::invalid_argument("Error opening/reading/closing file " +
-                                valFile + "\n");
-    exit(1);
+  } catch (const std::ifstream::failure &) {
+    APOCHARMM_THROW(ApoCharmmErrorCode::Runtime,
+                    "Failed to open, read, or close 1-4 list file \"" +
+                        valFile + "\"");
   }
 
   if (nin14list > 0) {
@@ -1083,16 +1080,9 @@ void CudaPMEDirectForce<AT, CT>::calc_14_force(const Float4 *xyzq,
                                                cudaStream_t stream) {
   if (use_tex_vdwparam14) {
 #ifdef USE_TEXTURE_OBJECTS
-    if (!vdwParam14TexObjActive) {
-      // std::cerr << "CudaPMEDirectForce<AT, CT>::calc_14_force, "
-      //              "vdwParam14TexObj must be created"
-      //           << std::endl;
-      std::string invalar;
-      invalar = "CudaPMEDirectForce<AT, CT>::calc_14_force, vdwParam14TexObj "
-                "must be created\n";
-      throw std::invalid_argument(invalar);
-      exit(1);
-    }
+    APOCHARMM_REQUIRE(
+        vdwParam14TexObjActive, ApoCharmmErrorCode::NotInitialized,
+        "The 1-4 van der Waals parameter texture object has not been created");
 #else
     if (!get_vdwparam14_texref_bound()) {
       // std::cerr << "CudaPMEDirectForce<AT, CT>::calc_14_force, "
@@ -1234,23 +1224,17 @@ void CudaPMEDirectForce<AT, CT>::calc_force(
     const int whichlist, const Float4 *xyzq,
     const CudaNeighborListBuild<32> &nlist, const bool calc_energy,
     const bool calc_virial, const int stride, AT *force, cudaStream_t stream) {
-  if (whichlist != 0) {
-    throw std::invalid_argument(
-        "CudaPMEDirectForce<AT, CT>::calc_force, whichlist != 0");
-  }
+  APOCHARMM_REQUIRE(whichlist == 0, ApoCharmmErrorCode::InvalidArgument,
+                    "Only neighbor list 0 is supported; observed whichlist " +
+                        std::to_string(whichlist));
 
   // test_vdwparams<<<1,1>>>(vdwtype, vdwparam);
   // calc_vdw_cpu(nlist, nvdwparam, vdwtype, vdwparam, xyzq);
   if (use_tex_vdwparam) {
 #ifdef USE_TEXTURE_OBJECTS
-    if (!vdwParamTexObjActive) {
-      // std::cerr << "CudaPMEDirectForce<AT, CT>::calc_force, "
-      //              "vdwParamTexObj must be created"
-      //           << std::endl;
-      throw std::invalid_argument("CudaPMEDirectForce<AT, CT>::calc_force, "
-                                  "vdwParamTexObj must be created\n");
-      exit(1);
-    }
+    APOCHARMM_REQUIRE(
+        vdwParamTexObjActive, ApoCharmmErrorCode::NotInitialized,
+        "The van der Waals parameter texture object has not been created");
 #else
     if (!get_vdwparam_texref_bound()) {
       // std::cerr << "CudaPMEDirectForce<AT, CT>::calc_force, "
@@ -1365,9 +1349,9 @@ void CudaPMEDirectForce<AT, CT>::resetNeighborList(const Float4 *xyzq,
               *directStream);
   // cudaCheck(cudaStreamSynchronize(*directStream));
 
-  neighborList->build(
-      0, zone_patom, boxDimensions[0], boxDimensions[1], boxDimensions[2],
-      cutoff, xyzq_sorted.getDeviceArray().data(), loc2glo, *directStream);
+  neighborList->build(0, boxDimensions[0], boxDimensions[1], boxDimensions[2],
+                      cutoff, xyzq_sorted.getDeviceArray().data(), loc2glo,
+                      *directStream);
   cudaStreamSynchronize(*directStream);
   // std::cout << "Prepared nlist.\n";
 }

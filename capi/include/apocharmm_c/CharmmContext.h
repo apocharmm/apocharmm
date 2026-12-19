@@ -592,12 +592,14 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_fft_grid(
 /**
  * @brief Sets the PME interpolation spline order.
  *
+ * The PME kernels implement the spline orders 4, 6, and 8.
+ *
  * @param[in,out] context Borrowed non-NULL context handle.
- * @param[in] order Positive dimensionless spline order.
+ * @param[in] order Dimensionless spline order, 4, 6, or 8.
  *
  * @retval APO_STATUS_OK The order was stored.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or `order` is not
- * positive.
+ * 4, 6, or 8.
  * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
  * @warning Configure the order before force-manager initialization.

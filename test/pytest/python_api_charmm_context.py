@@ -1151,7 +1151,14 @@ def check_validation(
             "CharmmContext.setPmeSplineOrder rejects zero",
             lambda: context.setPmeSplineOrder(0),
             apo.APO_STATUS_INVALID_ARGUMENT,
-            "PME spline order must be positive; observed 0",
+            "PME spline order must be 4, 6, or 8; observed 0",
+            "CharmmContext.setPmeSplineOrder(order)",
+        )
+        apo_test.expect_apo_error(
+            "CharmmContext.setPmeSplineOrder rejects an unimplemented order",
+            lambda: context.setPmeSplineOrder(5),
+            apo.APO_STATUS_INVALID_ARGUMENT,
+            "PME spline order must be 4, 6, or 8; observed 5",
             "CharmmContext.setPmeSplineOrder(order)",
         )
 

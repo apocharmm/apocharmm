@@ -62,6 +62,15 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   copy of the groups. (#PR)
 - Every new `CharmmContext` takes the GPU with the fewest live contexts and
   prints a report of it, and the objects attached to it run on that GPU. (#PR)
+- The force, neighbor-list, PME, topology, PDB, and matrix code throws
+  `ApoCharmmError` where it used to print a message and call `exit()`, and
+  `cufftCheck` does the same for cuFFT failures. (#PR)
+- `setPmeSplineOrder()` accepts only the spline orders 4, 6, and 8 that the
+  PME kernels implement. (#PR)
+
+### Removed
+
+- The neighbor list's self-test routines, which could not be enabled. (#PR)
 
 ### Fixed
 
@@ -79,5 +88,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 - Each force manager passes its own direct-space settings to the kernels, so
   two systems in one process no longer compute with each other's box and
   cutoffs, and the clear graph is captured in thread-local mode. (#PR)
+- Debug builds no longer fail to launch the z-column kernel for systems with
+  more than 896 neighbor-list columns. (#PR)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

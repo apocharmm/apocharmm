@@ -10,6 +10,7 @@
 
 #ifndef NOCUDAC
 
+#include "ApoCharmmError.h"
 #include "CudaTopExcl.h"
 #include "cuda_utils.h"
 #include <cuda.h>
@@ -178,20 +179,22 @@ void CudaTopExcl::setup(const int *iblo14, const int *inb14) {
       // Add i-j exclusion to atom j
       int pos_startj = h_atomExclPos[j];
       int nj = nexcl[j];
-      if (pos_startj + nj >= h_atomExclPos[j + 1]) {
-        // std::cerr << "CudaTopExcl::setup, overflow in j" << std::endl;
-        throw std::invalid_argument("CudaTopExcl::setup, overflow in j\n");
-        exit(1);
-      }
+      APOCHARMM_REQUIRE(
+          pos_startj + nj < h_atomExclPos[j + 1], ApoCharmmErrorCode::Runtime,
+          "Atom " + std::to_string(j) +
+              " has more exclusions than counted; expected at most " +
+              std::to_string(h_atomExclPos[j + 1] - pos_startj) +
+              ", observed " + std::to_string(nj + 1));
       h_atomExcl[pos_startj + nj] = i;
       nj++;
       nexcl[j] = nj;
       // Add i-j exclusion to atom i
-      if (pos_starti + ni >= h_atomExclPos[i + 1]) {
-        // std::cerr << "CudaTopExcl::setup, overflow in i" << std::endl;
-        throw std::invalid_argument("CudaTopExcl::setup, overflow in i\n");
-        exit(1);
-      }
+      APOCHARMM_REQUIRE(
+          pos_starti + ni < h_atomExclPos[i + 1], ApoCharmmErrorCode::Runtime,
+          "Atom " + std::to_string(i) +
+              " has more exclusions than counted; expected at most " +
+              std::to_string(h_atomExclPos[i + 1] - pos_starti) +
+              ", observed " + std::to_string(ni + 1));
       h_atomExcl[pos_starti + ni] = j;
       ni++;
     }

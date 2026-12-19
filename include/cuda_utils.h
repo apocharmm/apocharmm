@@ -29,6 +29,7 @@
 
 #include <cuda.h>
 #include <cuda_runtime.h>
+#include <cufft.h>
 #include <stdio.h>
 #include <string_view>
 
@@ -67,6 +68,21 @@ void ThrowCudaError(const cudaError_t error, const std::string_view failureKind,
     if (apoCudaError != cudaSuccess) {                                         \
       ThrowCudaError(apoCudaError, "CUDA runtime expression failed",           \
                      #expression, __FILE__, __func__, __LINE__);               \
+    }                                                                          \
+  } while (false)
+
+[[noreturn]] void ThrowCufftError(const cufftResult result,
+                                  const std::string_view expression,
+                                  const std::string_view sourceFile,
+                                  const std::string_view sourceFunction,
+                                  const int sourceLine);
+
+#define cufftCheck(expression)                                                 \
+  do {                                                                         \
+    const cufftResult apoCufftResult = (expression);                           \
+    if (apoCufftResult != CUFFT_SUCCESS) {                                     \
+      ThrowCufftError(apoCufftResult, #expression, __FILE__, __func__,         \
+                      __LINE__);                                               \
     }                                                                          \
   } while (false)
 

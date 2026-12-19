@@ -12,7 +12,6 @@
 #ifndef CUDANEIGHBORLISTSTRUCT_H
 #define CUDANEIGHBORLISTSTRUCT_H
 #include "cuda_utils.h"
-#include <iostream>
 
 // Constants
 const int n_jlist_max = 128;
@@ -101,7 +100,6 @@ struct NlistParam_t {
 struct bb_t {
   float x, y, z;    // Center
   float wx, wy, wz; // Half-width
-  friend std::ostream &operator<<(std::ostream &o, const bb_t &b);
 };
 
 #endif // CUDANEIGHBORLISTSTRUCT_H

@@ -298,8 +298,10 @@ void ForceManager::setFFTGrid(const int nfftx, const int nffty,
 }
 
 void ForceManager::setPmeSplineOrder(const int pmeSplineOrder) {
-  APOCHARMM_REQUIRE(pmeSplineOrder > 0, ApoCharmmErrorCode::InvalidArgument,
-                    "PME spline order must be positive; observed " +
+  APOCHARMM_REQUIRE(pmeSplineOrder == 4 || pmeSplineOrder == 6 ||
+                        pmeSplineOrder == 8,
+                    ApoCharmmErrorCode::InvalidArgument,
+                    "PME spline order must be 4, 6, or 8; observed " +
                         std::to_string(pmeSplineOrder));
 
   if (m_PmeSplineOrder == pmeSplineOrder)
@@ -1254,18 +1256,18 @@ std::vector<int> ForceManager::computeFFTGridSize(void) {
   int fz = 2 * (static_cast<int>(m_BoxZ) / 2);
   if (fx < 2) {
     fx = 2;
-    std::cout << "Warning: boxx seems very small (" << m_BoxX
-              << "), setting associated fft grid size to2\n";
+    APOCHARMM_WARN("The X box dimension " + std::to_string(m_BoxX) +
+                   " A is very small, so the FFT grid has 2 points along X");
   }
   if (fy < 2) {
     fy = 2;
-    std::cout << "Warning: boxy seems very small (" << m_BoxY
-              << "), setting associated fft grid size to2\n";
+    APOCHARMM_WARN("The Y box dimension " + std::to_string(m_BoxY) +
+                   " A is very small, so the FFT grid has 2 points along Y");
   }
   if (fz < 2) {
     fz = 2;
-    std::cout << "Warning: boxz seems very small (" << m_BoxZ
-              << "), setting associated fft grid size to2\n";
+    APOCHARMM_WARN("The Z box dimension " + std::to_string(m_BoxZ) +
+                   " A is very small, so the FFT grid has 2 points along Z");
   }
   return {fx, fy, fz};
 }

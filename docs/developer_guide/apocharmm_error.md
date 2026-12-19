@@ -174,10 +174,13 @@ status or diagnostic changes.
 The native layer consists of `ApoCharmmErrorCode`, `ApoCharmmError`,
 `GetApoCharmmErrorCodeName()`, `APOCHARMM_THROW`, `APOCHARMM_REQUIRE`,
 `WriteApoCharmmWarning()`, and `APOCHARMM_WARN`. `src/ApoCharmmError.cpp` owns
-the error and warning banners and source-path normalization. The native library
-receives its configured source root through the `APOCHARMM_SOURCE_ROOT` compile
-definition, allowing macro-captured paths to avoid exposing an absolute
-developer-machine prefix.
+the error and warning banners and source-path normalization. The CUDA checks
+`cudaCheck`, `cudaCheckLaunch`, and `cufftCheck` in `include/cuda_utils.h`
+call `ThrowCudaError()` and `ThrowCufftError()` in `src/cuda_utils.cu`, which
+throw the Cuda category with the failed expression and the CUDA or cuFFT
+error name. The native library receives its configured source root through
+the `APOCHARMM_SOURCE_ROOT` compile definition, allowing macro-captured paths
+to avoid exposing an absolute developer-machine prefix.
 
 The C ABI layer has three roles. `apo_status` is the stable C-visible category.
 The private `status_from_error_code()` switch performs the explicit native-to-C

@@ -35,6 +35,47 @@ void ThrowCudaError(const cudaError_t error, const std::string_view failureKind,
                        sourceFunction, sourceLine);
 }
 
+[[noreturn]]
+void ThrowCufftError(const cufftResult result,
+                     const std::string_view expression,
+                     const std::string_view sourceFile,
+                     const std::string_view sourceFunction,
+                     const int sourceLine) {
+  // cuFFT has no function that names a result, so the names from from this
+  // table, in the order of the cufftResult enumerators.
+  static constexpr std::string_view resultNames[] = {
+      "CUFFT_SUCCESS",
+      "CUFFT_INVALID_PLAN",
+      "CUFFT_ALLOC_FAILED",
+      "CUFFT_INVALID_TYPE",
+      "CUFFT_INVALID_VALUE",
+      "CUFFT_INTERNAL_ERROR",
+      "CUFFT_EXEC_FAILED",
+      "CUFFT_SETUP_FAILED",
+      "CUFFT_INVALID_SIZE",
+      "CUFFT_UNALIGNED_DATA",
+      "CUFFT_INCOMPLETE_PARAMETER_LIST",
+      "CUFFT_INVALID_DEVICE",
+      "CUFFT_PARSE_ERROR",
+      "CUFFT_NO_WORKSPACE",
+      "CUFFT_NOT_IMPLEMENTED",
+      "CUFFT_LICENSE_ERROR",
+      "CUFFT_NOT_SUPPORTED"};
+  const std::size_t numNames = sizeof(resultNames) / sizeof(resultNames[0]);
+  const std::size_t index = static_cast<std::size_t>(result);
+  const std::string_view resultName =
+      (index < numNames) ? resultNames[index] : "Unknown";
+
+  std::ostringstream diagnostic;
+  diagnostic << "cuFFT call failed" << '\n'
+             << "  expression: " << expression << '\n'
+             << "  cuFFT result name: " << resultName << '\n'
+             << "  cuFFT result code: " << static_cast<int>(result);
+
+  throw ApoCharmmError(ApoCharmmErrorCode::Cuda, diagnostic.str(), sourceFile,
+                       sourceFunction, sourceLine);
+}
+
 //----------------------------------------------------------------------------------------
 //
 // Deallocate page-locked host memory

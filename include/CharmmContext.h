@@ -908,12 +908,14 @@ public: // Setters
   /**
    * @brief Sets the PME interpolation spline order.
    *
-   * @param[in] pmeSplineOrder Positive dimensionless spline order.
+   * The PME kernels implement the spline orders 4, 6, and 8.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::InvalidArgument` if `pmeSplineOrder` is not positive.
+   * @param[in] pmeSplineOrder Dimensionless spline order, 4, 6, or 8.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * `pmeSplineOrder` is not 4, 6, or 8.
    *
    * @warning Configure the order before force-manager initialization. The
    * current setter does not rebuild an initialized PME object.
@@ -1093,9 +1095,8 @@ public: // Getters
    *
    * @return Product of the three box lengths in cubic angstroms.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if valid positive box dimensions have
-   * not been set.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
+   * valid positive box dimensions have not been set.
    */
   double getVolume(void) const;
 
@@ -1106,8 +1107,8 @@ public: // Getters
    * reference is valid while the retained PSF remains alive and is not
    * structurally modified.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no PSF is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * PSF is attached.
    */
   const std::vector<Bond> &getBonds(void) const;
 
@@ -1117,8 +1118,8 @@ public: // Getters
    * @return Borrowed const alias to the attached PSF's `Int4` host vector. The
    * component interpretation is defined by the PSF representation.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no PSF is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * PSF is attached.
    */
   const std::vector<Int4> &getWaterMolecules(void) const;
 
@@ -1141,9 +1142,8 @@ public: // Getters
    * @return Borrowed const alias to the force manager's `Int4` SHAKE atom
    * container. No transfer or synchronization is performed.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
-   * initialized.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
+   * the force manager is missing or not initialized.
    */
   const CudaContainer<Int4> &getShakeAtoms(void) const;
 
@@ -1153,9 +1153,8 @@ public: // Getters
    * @return Borrowed const alias to the force manager's `Float4` SHAKE
    * parameter container. No transfer or synchronization is performed.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
-   * initialized.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
+   * the force manager is missing or not initialized.
    */
   const CudaContainer<Float4> &getShakeParams(void) const;
 
@@ -1163,8 +1162,8 @@ public: // Getters
    * @brief Returns the stored Ewald splitting parameter.
    *
    * @return Kappa in inverse angstroms.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   float getKappa(void) const;
 
@@ -1172,8 +1171,8 @@ public: // Getters
    * @brief Returns the stored direct-space cutoff.
    *
    * @return Cutoff distance in angstroms.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   float getCutoff(void) const;
 
@@ -1181,8 +1180,8 @@ public: // Getters
    * @brief Returns the switching onset, CHARMM CTONNB.
    *
    * @return Stored `ctonnb` value in angstroms.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   float getCtonnb(void) const;
 
@@ -1190,8 +1189,8 @@ public: // Getters
    * @brief Returns the switching cutoff, CHARMM CTOFNB.
    *
    * @return Stored `ctofnb` value in angstroms.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   float getCtofnb(void) const;
 
@@ -1202,17 +1201,17 @@ public: // Getters
    * dimensionless grid-point counts and can be non-positive before automatic
    * or explicit grid selection.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   std::vector<int> getFFTGrid(void) const;
 
   /**
    * @brief Returns the stored PME interpolation spline order.
    *
-   * @return Positive dimensionless spline order for a configured manager.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @return Dimensionless spline order, 4, 6, or 8, of a configured manager.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   int getPmeSplineOrder(void) const;
 
@@ -1220,8 +1219,8 @@ public: // Getters
    * @brief Returns the stored van der Waals model identifier.
    *
    * @return Native model code in the `VDW_VSH` through `VDW_DBEXP` range.
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
+   * force manager is attached.
    */
   int getVdwType(void) const;
 
@@ -1231,9 +1230,8 @@ public: // Getters
    * @return Number of scalar elements between the X, Y, and Z component
    * segments in the force manager's structure-of-arrays representation.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
-   * initialized.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
+   * the force manager is missing or not initialized.
    */
   int getForceStride(void) const;
 

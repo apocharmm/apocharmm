@@ -15,8 +15,6 @@
 
 #include "cuda_utils.h"
 
-#include <stdio.h>
-
 static constexpr int warpsize = 32;
 
 static __constant__ const float FORCE_SCALE = (float)(1ll << 40);
@@ -35,16 +33,6 @@ static __constant__ const long long int CONVERT_TO_VIR = (1ll << 10);
 // CPU code version
 static const double INV_FORCE_SCALE_CPU = (double)1.0 / (double)(1ll << 40);
 static const double INV_FORCE_SCALE_VIR_CPU = (double)1.0 / (double)(1ll << 30);
-
-#define cufftCheck(stmt)                                                       \
-  do {                                                                         \
-    cufftResult err = stmt;                                                    \
-    if (err != CUFFT_SUCCESS) {                                                \
-      printf("Error running %s in file %s, function %s\n", #stmt, __FILE__,    \
-             __FUNCTION__);                                                    \
-      exit(1);                                                                 \
-    }                                                                          \
-  } while (0)
 
 #if defined(__CUDACC_VER_MAJOR__) && __CUDACC_VER_MAJOR__ >= 9
 #define ALL(...) __all_sync(0xFFFFFFFF, __VA_ARGS__)

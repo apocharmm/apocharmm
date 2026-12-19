@@ -634,7 +634,14 @@ TEST_CASE("CapiForceManagerMapsNativeValidationErrors") {
       (status = apo_force_manager_set_pme_spline_order(forceManager.get(), 0)));
   CheckNativeError(status, APO_STATUS_INVALID_ARGUMENT,
                    "apo_force_manager_set_pme_spline_order", "InvalidArgument",
-                   "PME spline order must be positive; observed 0",
+                   "PME spline order must be 4, 6, or 8; observed 0",
+                   "setPmeSplineOrder");
+
+  CHECK_NOTHROW(
+      (status = apo_force_manager_set_pme_spline_order(forceManager.get(), 5)));
+  CheckNativeError(status, APO_STATUS_INVALID_ARGUMENT,
+                   "apo_force_manager_set_pme_spline_order", "InvalidArgument",
+                   "PME spline order must be 4, 6, or 8; observed 5",
                    "setPmeSplineOrder");
 
   CHECK_NOTHROW((status = apo_force_manager_set_periodic_boundary_condition(

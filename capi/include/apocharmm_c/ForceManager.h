@@ -229,12 +229,14 @@ APOCHARMM_C_API apo_status apo_force_manager_set_fft_grid(
 /**
  * @brief Sets the PME interpolation spline order.
  *
+ * The PME kernels implement the spline orders 4, 6, and 8.
+ *
  * @param[in] force_manager Borrowed non-null live manager handle.
- * @param[in] order Positive dimensionless spline order.
+ * @param[in] order Dimensionless spline order, 4, 6, or 8.
  *
  * @return `APO_STATUS_OK` on success.
  * @return `APO_STATUS_INVALID_ARGUMENT` if the handle is invalid or `order` is
- * not positive.
+ * not 4, 6, or 8.
  * @return `APO_STATUS_RUNTIME_ERROR` if native diagnostic construction or
  * another uncategorized standard operation fails.
  *

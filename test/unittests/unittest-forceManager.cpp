@@ -289,7 +289,11 @@ TEST_CASE("ForceManagerRejectsInvalidNonbondedParameters") {
   apo_test::CheckApoCharmmError(
       [&fm](void) { fm.setPmeSplineOrder(0); },
       ApoCharmmErrorCode::InvalidArgument,
-      "PME spline order must be positive; observed 0");
+      "PME spline order must be 4, 6, or 8; observed 0");
+  apo_test::CheckApoCharmmError(
+      [&fm](void) { fm.setPmeSplineOrder(5); },
+      ApoCharmmErrorCode::InvalidArgument,
+      "PME spline order must be 4, 6, or 8; observed 5");
   apo_test::CheckApoCharmmError(
       [&fm](void) { fm.setVdwType(0); }, ApoCharmmErrorCode::InvalidArgument,
       "Van der Waals type must be in [1, 6]; observed 0");
@@ -453,7 +457,7 @@ TEST_CASE("ForceManagerCopyConstructorCopiesConfigurationOnly") {
   original.setCtonnb(8.0f);
   original.setCtofnb(9.0f);
   original.setFFTGrid(30, 32, 34);
-  original.setPmeSplineOrder(5);
+  original.setPmeSplineOrder(6);
   original.setPeriodicBoundaryCondition(PBC::P21);
   original.setVdwType(VDW_DBEXP);
 
@@ -482,14 +486,14 @@ TEST_CASE("ForceManagerCopyConstructorCopiesConfigurationOnly") {
   original.setBoxDimensions({40.0, 41.0, 42.0});
   original.setKappa(0.11f);
   original.setVdwType(VDW_CUT);
-  original.setPmeSplineOrder(7);
+  original.setPmeSplineOrder(8);
 
   apo_test::CheckVectorsClose<double>(
       "copied box dimensions remain independet", copy.getBoxDimensions(),
       std::vector<double>{30.0, 31.0, 32.0}, TOLERANCE);
   CHECK(copy.getKappa() == Approx(0.41f).margin(TOLERANCE));
   CHECK(copy.getVdwType() == VDW_DBEXP);
-  CHECK(copy.getPmeSplineOrder() == 5);
+  CHECK(copy.getPmeSplineOrder() == 6);
 }
 
 TEST_CASE("ForceManagerRejectsOperationsBeforeInitialization") {

@@ -9,6 +9,7 @@
 // ENDLICENSE
 
 #ifndef NOCUDAC
+#include "ApoCharmmError.h"
 #include "Bonded_struct.h"
 #include "CudaBlock.h"
 #include "CudaDirectForceTypes.h"
@@ -998,9 +999,9 @@ __device__ void calc_in14_force_device(
                                   NONE, __VA_ARGS__);                          \
     } */                                                                       \
     else {                                                                     \
-      std::cout << __func__ << " Invalid EWALD model " << elec_model           \
-                << std::endl;                                                  \
-      exit(1);                                                                 \
+      APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,                     \
+                      "Invalid electrostatics model code; observed " +         \
+                          std::to_string(elec_model));                         \
     }                                                                          \
   }
 
@@ -1037,9 +1038,9 @@ __device__ void calc_in14_force_device(
       EXPAND_ELEC(EXPAND_ENERGY_VIRIAL_NAME, KERNEL_CREATOR, KERNEL_NAME,      \
                   VDW_DBEXP, __VA_ARGS__);                                     \
     } else {                                                                   \
-      std::cout << __func__ << " Invalid VDW model " << vdw_model              \
-                << std::endl;                                                  \
-      exit(1);                                                                 \
+      APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,                     \
+                      "Invalid van der Waals model code; observed " +          \
+                          std::to_string(vdw_model));                          \
     }                                                                          \
   }
 
@@ -1100,10 +1101,10 @@ void calcForceKernelChoice(
     const Float4 *xyzq, const int stride, AT *force, Virial_t *virial,
     double *energy_vdw, double *energy_elec, CudaBlock *cudaBlock, AT *biflam,
     AT *biflam2) {
-  if ((biflam != NULL) || (biflam2 != NULL)) {
-    throw std::invalid_argument(
-        "calcForceKernelChoice, biflam != NULL || biflam2 != NULL");
-  }
+  APOCHARMM_REQUIRE(biflam == NULL && biflam2 == NULL,
+                    ApoCharmmErrorCode::NotImplemented,
+                    "Block lambda force arrays are not implemented; observed "
+                    "non-null biflam or biflam2");
 
   unsigned int nblock_tot = static_cast<unsigned int>(nblock_tot_in);
   Int3 max_nblock3 = get_max_nblock();

@@ -9,15 +9,14 @@
 // ENDLICENSE
 
 #ifndef NOCUDAC
+#include "ApoCharmmError.h"
 #include "CudaNeighborList.h"
 #include "cuda_utils.h"
 #include "gpu_utils.h"
 #include <algorithm>
 #include <cassert>
 #include <fstream>
-#include <iostream>
 #include <stdio.h>
-#include <vector>
 
 // IF defined, uses strict (Factor = 1.0f) memory reallocation. Used for
 // debuggin memory problems.
@@ -102,7 +101,6 @@ CudaNeighborList<tilesize>::CudaNeighborList(const CudaTopExcl &topExcl,
 
   cudaCheck(cudaEventCreate(&glo2loc_reset_event));
 
-  test = false;
   neighborListSorter = std::make_unique<NeighborListSort>();
   // Won't have registerList in the new version
   // so setting up the cellParam here
@@ -178,7 +176,9 @@ void CudaNeighborList<tilesize>::registerList(
       p21builder = std::make_shared<CudaP21NeighborListBuild>();
 
     } else {
-      std::cerr << "[NeighborList] Only P1 and P21 PBC are supported.\n";
+      APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,
+                      "Invalid periodic boundary condition code; observed " +
+                          std::to_string(static_cast<int>(pbc)));
     }
   }
 
@@ -264,12 +264,6 @@ void CudaNeighborList<tilesize>::sort(const int indList, const int *zone_patom,
       zone_patom, cellStart, cell_patom, xyzq_sorted, loc2glo,
       topExcl.get_glo2loc(), ind_sorted, bb, cell_bz, stream);
   // --------------------------------------------------------------
-
-  // Test sort
-  if (test) {
-    sorter.at(indList)->test_sort(zone_patom, cellStart, h_ZoneParam, xyzq,
-                                  xyzq_sorted, ind_sorted, cell_patom);
-  }
 }
 
 template <int tilesize>
@@ -381,10 +375,10 @@ void CudaNeighborList<tilesize>::sort_realloc(const int indList) {
 // Build
 //
 template <int tilesize>
-void CudaNeighborList<tilesize>::build(const int indList, const int *zone_patom,
-                                       const float boxx, const float boxy,
-                                       const float boxz, const float rcut,
-                                       const Float4 *xyzq, const int *loc2glo,
+void CudaNeighborList<tilesize>::build(const int indList, const float boxx,
+                                       const float boxy, const float boxz,
+                                       const float rcut, const Float4 *xyzq,
+                                       const int *loc2glo,
                                        cudaStream_t stream) {
   assert(indList >= 0 && indList < numList);
 
@@ -429,22 +423,6 @@ void CudaNeighborList<tilesize>::build(const int indList, const int *zone_patom,
   n_ientry_est"<< std::endl; exit(1);
   }
   */
-
-  if (test) {
-    int ncol_tot = 0;
-    int ncell_tot = 0;
-    for (int i = 0; i <= indList; i++) {
-      ncol_tot += sorter.at(i)->get_ncol_tot();
-      ncell_tot += sorter.at(i)->get_ncell();
-    }
-    builder.at(indList)->test_build(
-        zone_patom, ncol_tot, ncell_tot, h_ZoneParam,
-        topExcl.getAtomExclPosLen(), topExcl.getAtomExclPos(),
-        topExcl.getAtomExclLen(), topExcl.getAtomExcl(), boxx, boxy, boxz, rcut,
-        xyzq, loc2glo, topExcl.get_glo2loc(), topExcl.get_ncoord(), cell_patom,
-        col_cell, cell_bz, bb);
-    builder.at(indList)->analyze();
-  }
 }
 
 /*

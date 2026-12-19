@@ -608,12 +608,15 @@ class ForceManager(_ApoObject):
         """
         @brief Sets the PME interpolation spline order.
 
-        @param[in] order Positive dimensionless value accepted by
-        `ctypes.c_int`.
+        The PME kernels implement the spline orders 4, 6, and 8.
+
+        @param[in] order Dimensionless value accepted by `ctypes.c_int`,
+        4, 6, or 8.
 
         @throws TypeError If `order` cannot initialize `ctypes.c_int`.
         @throws RuntimeError If this wrapper is closed.
-        @throws ApoCharmmError If the resulting native order is not positive.
+        @throws ApoCharmmError If the resulting native order is not 4, 6,
+        or 8.
         """
         _initialize_prototypes()
 
