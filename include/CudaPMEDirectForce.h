@@ -16,7 +16,6 @@
 #include "CudaEnergyVirial.h"
 #include "CudaNeighborList.h"
 #include "CudaNeighborListBuild.h"
-#include "CudaP21NeighborListBuild.h"
 #include "CudaTopExcl.h"
 #include "Force.h"
 #include "PBC.h"
@@ -95,12 +94,6 @@ public:
                           const bool calc_energy, const bool calc_virial,
                           const int stride, AT *force,
                           cudaStream_t stream = 0) = 0;
-  /*virtual void calc_force(const int whichlist, const Float4 *xyzq,
-                          const CudaP21NeighborListBuild &nlist,
-                          const bool calc_energy, const bool calc_virial,
-                          const int stride, AT *force,
-                          cudaStream_t stream = 0) = 0;
-  */
 };
 
 //

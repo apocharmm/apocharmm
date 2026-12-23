@@ -22,7 +22,7 @@
 class CudaPMEReciprocalForce {
 private:
   CudaPMERecip<int, float, Float2> PMErecip; // PMErecip2;
-  PBC pbc;
+  PBC pbc = PBC::P1;
   int nfftx, nffty, nfftz;
   int order;
   double kappa;
@@ -60,14 +60,6 @@ private:
   }
 
 public:
-  // move constructor
-  CudaPMEReciprocalForce(CudaPMEReciprocalForce &&other)
-      : PMErecip(std::move(other.PMErecip)),
-        // PMErecip2(std::move(other.PMErecip2)),
-        nfftx(other.nfftx), nffty(other.nffty), nfftz(other.nfftz),
-        order(other.order), kappa(other.kappa), forceVal(other.forceVal),
-        recipStream(other.recipStream), energyVirial(other.energyVirial) {}
-
   CudaPMEReciprocalForce(CudaEnergyVirial &energyVirial)
       : PMErecip(energyVirial),
         energyVirial(energyVirial) // ,PMErecip2(energyVirial)

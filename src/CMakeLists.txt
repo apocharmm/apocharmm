@@ -59,7 +59,6 @@ add_library(apoCHARMMlib
   ${apoCHARMM_SOURCE_DIR}/src/CudaNeighborList.cu
   ${apoCHARMM_SOURCE_DIR}/src/CudaNeighborListBuild.cu
   ${apoCHARMM_SOURCE_DIR}/src/CudaNeighborListSort.cu
-  ${apoCHARMM_SOURCE_DIR}/src/CudaP21NeighborListBuild.cu
   ${apoCHARMM_SOURCE_DIR}/src/CudaTopExcl.cu
   ${apoCHARMM_SOURCE_DIR}/src/NeighborListSort.cu
 

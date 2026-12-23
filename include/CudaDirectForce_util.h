@@ -131,6 +131,11 @@ __global__ void CUDA_KERNEL_NAME(
     coulpotl = 0.0;
   }
 
+  // Sums over this lane's j atoms of x times the y and z gradient components,
+  // in fixed-point force units. The screw-pair virial below uses them.
+  double sumXjGy = 0.0;
+  double sumXjGz = 0.0;
+
   for (int jtile = startj; jtile <= endj; jtile++) {
     // Load j-atom starting index and exclusion mask
     unsigned int excl;
@@ -243,6 +248,16 @@ __global__ void CUDA_KERNEL_NAME(
       excl >>= 1;
     }
 
+    // Only entries whose i atoms are screw images at x + boxx need the j-atom
+    // sums. A lane without a j atom has zero gradients, and its coordinates can
+    // be anything, so the gradient is tested first.
+    if (calc_virial && settings.q_p21 && shx > 0) {
+      if (fjy != 0)
+        sumXjGy += (double)(xyzq_j.x * (float)fjy);
+      if (fjz != 0)
+        sumXjGz += (double)(xyzq_j.x * (float)fjz);
+    }
+
     // Dump register forces (fjx, fjy, fjz)
     write_force<AT>(fjx, fjy, fjz, indj + lid, stride, force);
   }
@@ -268,9 +283,39 @@ __global__ void CUDA_KERNEL_NAME(
       volatile double *sh_sfiy = (double *)sh_fiy;
       volatile double *sh_sfiz = (double *)sh_fiz;
 
+      // Screw-pair virial. Under P21 an entry whose shift crosses an x face
+      // pairs its j atoms with screw images of its i atoms, at
+      // (x + shx, -y + shy, -z + shz). The forces and the shift forces treat
+      // each image as a translated copy, which gives the diagonal, yz, and zy
+      // components of the virial but not xy, xz, yx, and zx. Those four also
+      // depend on which atom of a screw pair is written as the image, because
+      // the two forms give contributions of opposite sign. Every pair is
+      // counted with its image at x - boxx, the form CHARMM's image list keeps,
+      // so the virial does not depend on the form the neighbor list wrote.
+      //
+      // screwSums holds, in fixed-point force units, x * Gy, x * Gz, y * Gx,
+      // and z * Gx of this lane's i atom, then the two j-atom sums. Here
+      // (x, y, z) is the i atom itself and G its gradient at the image.
+      double screwSums[6] = {0.0, 0.0, 0.0, 0.0, sumXjGy, sumXjGz};
+
       if (shx != 0 && settings.q_p21) {
         sh_fiy[wid] = -sh_fiy[wid];
         sh_fiz[wid] = -sh_fiz[wid];
+
+        // A lane without an i atom has zero gradients, and its coordinates can
+        // be anything, so the gradient is tested first.
+        const AT gix = sh_fix[wid];
+        const AT giy = sh_fiy[wid];
+        const AT giz = sh_fiz[wid];
+        if (giy != 0)
+          screwSums[0] = (double)(xyzq_tmp.x * (float)giy);
+        if (giz != 0)
+          screwSums[1] = (double)(xyzq_tmp.x * (float)giz);
+        if (gix != 0) {
+          screwSums[2] = (double)(xyzq_tmp.y * (float)gix);
+          screwSums[3] = (double)(xyzq_tmp.z * (float)gix);
+        }
+        WarpReduceSum<double, 6>(screwSums);
       }
 
       sh_sfix[wid] = ((double)sh_fix[wid]) * INV_FORCE_SCALE;
@@ -303,6 +348,29 @@ __global__ void CUDA_KERNEL_NAME(
         atomicAdd((unsigned long long int *)&virial->sforce_fp[ish][2],
                   llitoulli(tmpz));
 #endif
+      }
+
+      if (wid == 0 && shx != 0 && settings.q_p21) {
+        const double sumXGy = screwSums[0] * INV_FORCE_SCALE;
+        const double sumXGz = screwSums[1] * INV_FORCE_SCALE;
+        const double sumYGx = screwSums[2] * INV_FORCE_SCALE;
+        const double sumZGx = screwSums[3] * INV_FORCE_SCALE;
+
+        // The xy and xz terms. With the image at x - boxx they replace the
+        // rotated gradients of the i atoms by their image-frame gradients. With
+        // the image at x + boxx the pairs are also rewritten in the other form,
+        // which takes the shift force and the j-atom sums.
+        double termXY = -sumXGy;
+        double termXZ = -sumXGz;
+        if (shx > 0) {
+          termXY = shx * sh_sfiy[0] + screwSums[4] * INV_FORCE_SCALE;
+          termXZ = shx * sh_sfiz[0] + screwSums[5] * INV_FORCE_SCALE;
+        }
+
+        atomicAdd(&virial->virmat[1], 2.0 * termXY);
+        atomicAdd(&virial->virmat[2], 2.0 * termXZ);
+        atomicAdd(&virial->virmat[3], 2.0 * (sumXGy + sumYGx + termXY));
+        atomicAdd(&virial->virmat[6], 2.0 * (sumXGz + sumZGx + termXZ));
       }
     }
   }

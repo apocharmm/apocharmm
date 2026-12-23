@@ -2089,54 +2089,6 @@ void CudaPMERecip<AT, CT, CT2>::spread_charge(const Float4 *xyzq,
   cudaCheck(cudaGetLastError());
 }
 
-template <typename CT>
-__global__ void fillP21Kernel_4(const int nfftx, const int nffty,
-                                const int nfftz, CT *data) {
-  int index = blockIdx.x * blockDim.x + threadIdx.x;
-  int nfftx_2 = nfftx / 2;
-
-  int zid = index / (nfftx_2 * nffty);
-  index = index - zid * (nfftx_2 * nffty);
-  int yid = index / nfftx_2;
-  int xid = index - yid * nfftx_2;
-
-  if (xid < nfftx_2 && yid < nffty && zid < nfftz) {
-
-    int indexPrimary = xid + nfftx * (yid + nffty * zid);
-
-    int xi = xid + nfftx_2;
-    int yi = nffty - yid - 1;
-    int zi = nfftz - zid - 1;
-    int indexImage = xi + nfftx * (yi + nffty * zi);
-
-    CT val = data[indexPrimary] + data[indexImage];
-
-    data[indexPrimary] = val;
-    data[indexImage] = val;
-  }
-}
-
-template <typename AT, typename CT, typename CT2>
-void CudaPMERecip<AT, CT, CT2>::fillP21Grid(void) {
-  dim3 nthread, nblock;
-  int gridSize = nfftx * nffty * nfftz;
-  switch (order) {
-  case 4:
-    nthread.x = 128;
-    nblock.x = (gridSize / 2 - 1) / nthread.x + 1;
-    fillP21Kernel_4<CT><<<nblock, nthread, 0, stream>>>(
-        nfftx, nffty, nfftz, (CT *)charge_grid->data);
-    break;
-  default:
-    APOCHARMM_THROW(
-        ApoCharmmErrorCode::NotImplemented,
-        "P21 grid filling is implemented for spline order 4 only; observed " +
-            std::to_string(order));
-  }
-
-  cudaCheck(cudaGetLastError());
-}
-
 // MSLDPME ->
 //
 // Spreads charge on grid. Calculates B-splines on-the-fly (faster)
@@ -2345,7 +2297,7 @@ void CudaPMERecip<AT, CT, CT2>::scalar_sum(const double *recip,
     }
   } else {
     APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
-                    "PME is implemented for orthorhombic boxes oly; observed "
+                    "PME is implemented for orthorhombic boxes only; observed "
                     "off-diagonal reciprocal box elements " +
                         OffDiagonalRecipText(recip));
   }
@@ -2447,7 +2399,7 @@ void CudaPMERecip<AT, CT, CT2>::gather_force(const int ncoord,
     }
   } else {
     APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
-                    "PME is implemented for orthorhombic boxes only; obeserved "
+                    "PME is implemented for orthorhombic boxes only; observed "
                     "off-diagonal reciprocal box elements " +
                         OffDiagonalRecipText(recip));
   }
@@ -2544,7 +2496,7 @@ void CudaPMERecip<AT, CT, CT2>::x_fft_r2c(CT2 *data) {
   } else {
     APOCHARMM_THROW(
         ApoCharmmErrorCode::Runtime,
-        "Column FFTs require the COLUMN FFT type; observed FFT type" +
+        "Column FFTs require the COLUMN FFT type; observed FFT type " +
             std::to_string(static_cast<int>(fft_type)));
   }
 }

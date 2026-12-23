@@ -71,6 +71,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 ### Removed
 
 - The neighbor list's self-test routines, which could not be enabled. (#11)
+- The unused P21 neighbor-list builder sources and the unused P21 grid-filling
+  code. (#PR)
 
 ### Fixed
 
@@ -90,5 +92,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   cutoffs, and the clear graph is captured in thread-local mode. (#11)
 - Debug builds no longer fail to launch the z-column kernel for systems with
   more than 896 neighbor-list columns. (#11)
+- Under P21, the xy, xz, yx, and zx components of the direct-space virial are
+  exact for the pairs that cross an x face and use the pair form CHARMM's image
+  list keeps, so the full virial tensor matches CHARMM's. (#PR)
+- The P21 reciprocal energy is halved only when an energy is computed, so the
+  stored term no longer shrinks on force-only evaluations. (#PR)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

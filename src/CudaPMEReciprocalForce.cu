@@ -45,9 +45,6 @@ void CudaPMEReciprocalForce::solvePoisson(
 
   else if (pbc == PBC::P21) {
     recip[0] = 0.5 * inv_boxx;
-    // PMErecip.spread_charge(coord, ncoord, recip);
-    //  flip and fill the rest of the box for P21
-    // PMErecip.fillP21Grid(ncoord);
 
     auto p21coords = p21FullCellCoords.getDeviceArray().data();
 
@@ -61,9 +58,13 @@ void CudaPMEReciprocalForce::solvePoisson(
     PMErecip.r2c_fft();
     PMErecip.scalar_sum(recip, kappa, calc_energy, calc_virial);
 
-    // energyVirial
-    auto ewksPointer = energyVirial.getEnergyPointer("ewks");
-    updateEWKS<<<1, 1, 0, *recipStream>>>(ewksPointer);
+    // The grid holds the full cell, which is two asymmetric units, so the
+    // reciprocal energy is halved. The stored term is cleared and summed only
+    // when the energy is computed, so it is halved only then.
+    if (calc_energy) {
+      auto ewksPointer = energyVirial.getEnergyPointer("ewks");
+      updateEWKS<<<1, 1, 0, *recipStream>>>(ewksPointer);
+    }
 
     PMErecip.c2r_fft();
   }
@@ -82,12 +83,7 @@ void CudaPMEReciprocalForce::calc(const double inv_boxx, const double inv_boxy,
 
   solvePoisson(inv_boxx, inv_boxy, inv_boxz, coord, ncoord, calc_energy,
                calc_virial, recip);
-  // TODO : for P21, gather_force only on asymmetric unit
-  if (pbc == PBC::P1)
-    PMErecip.gather_force(coord, ncoord, recip, force.stride(), force.xyz());
-  else if (pbc == PBC::P21) {
-    PMErecip.gather_force(coord, ncoord, recip, force.stride(), force.xyz());
-  }
+  PMErecip.gather_force(coord, ncoord, recip, force.stride(), force.xyz());
 
   if (calc_energy)
     PMErecip.calc_self_energy(coord, ncoord, this->kappa);

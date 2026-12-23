@@ -15,7 +15,6 @@
 #include "CudaDirectForceTypes.h"
 #include "CudaEnergyVirial.h"
 #include "CudaNeighborListBuild.h"
-#include "CudaP21NeighborListBuild.h"
 #include "cuda_utils.h"
 #include "gpu_utils.h"
 #include <cuda.h>
@@ -1093,7 +1092,6 @@ void calcForceKernelChoice(
     cudaStream_t stream, const int vdw_model, const int elec_model,
     const bool calc_energy, const bool calc_virial,
     const DirectSettings_t &settings, const CudaNeighborListBuild<32> &nlist,
-    // const CudaP21NeighborListBuild &nlist,
     const float *vdwparam, const int nvdwparam, const int *vdwtype,
 #ifdef USE_TEXTURE_OBJECTS
     cudaTextureObject_t &vdwParamTexObj,
@@ -1281,8 +1279,6 @@ template void calcForceKernelChoice<long long int, float>(
     cudaStream_t stream, const int vdw_model, const int elec_model,
     const bool calc_energy, const bool calc_virial,
     const DirectSettings_t &settings, const CudaNeighborListBuild<32> &nlist,
-    // const CudaP21NeighborListBuild &nlist,
-
     const float *vdwparam, const int nvdwparam, const int *vdwtype,
 #ifdef USE_TEXTURE_OBJECTS
     cudaTextureObject_t &vdwParamTexObj,

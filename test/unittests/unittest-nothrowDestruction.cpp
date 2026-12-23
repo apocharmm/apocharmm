@@ -23,7 +23,6 @@
 #include "CudaNeighborList.h"
 #include "CudaNeighborListBuild.h"
 #include "CudaNeighborListSort.h"
-#include "CudaP21NeighborListBuild.h"
 #include "CudaPMEDirectForce.h"
 #include "CudaPMERecip.h"
 #include "CudaSteepestDescentMinimizer.h"
@@ -78,7 +77,6 @@ static_assert(std::is_nothrow_destructible<
               CudaPMEDirectForce<long long int, float>>::value);
 
 static_assert(std::is_nothrow_destructible<CudaNeighborListBuild<32>>::value);
-static_assert(std::is_nothrow_destructible<CudaP21NeighborListBuild>::value);
 static_assert(std::is_nothrow_destructible<CudaNeighborListSort>::value);
 static_assert(std::is_nothrow_destructible<CudaNeighborList<32>>::value);
 

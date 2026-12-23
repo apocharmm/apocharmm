@@ -294,6 +294,26 @@ produced by an energy-requesting force calculation.
 For [PBC::P21](@ref PBC::P21), `getVirial()` divides the reciprocal virial
 contribution by two before summation.
 
+Under [PBC::P21](@ref PBC::P21) the direct-space kernel in
+`include/CudaDirectForce_util.h` also completes the virial of the pairs that
+cross an x face. A neighbor-list entry whose shift crosses an x face pairs its
+j atoms with screw images of its i atoms, at `(x + shx, -y + shy, -z + shz)`.
+The stored gradients and the shift forces treat each image as a translated
+copy, which is exact for the diagonal, `yz`, and `zy` components only. The
+`xy`, `xz`, `yx`, and `zx` components also depend on which atom of a screw pair
+is written as the image, because the two forms give contributions of opposite
+sign. The kernel counts every pair with its image at `x - Lx`, the form
+CHARMM's image list keeps, so the tensor does not depend on the form the
+neighbor list wrote. Each warp that handles such an entry adds four terms to
+`virmat`: `2 * U_y` to `xy`, `2 * U_z` to `xz`,
+`2 * (sum(x * G_y) + sum(y * G_x) + U_y)` to `yx`, and
+`2 * (sum(x * G_z) + sum(z * G_x) + U_z)` to `zx`. Here `G` is the image-frame
+gradient of an i atom at `(x, y, z)`, and `U = -sum(x * G)` for an image at
+`x - Lx`. For an image at `x + Lx`, `U = shx * S + sum(xj * g)`, where `S` is
+the sum of `G` over the entry's i atoms and `g` is the gradient the entry adds
+to a j atom at `xj`. The reciprocal contribution to these four components is
+zero by symmetry.
+
 Mutable native accessors expose box, SHAKE, energy-virial, virial, and child
 storage directly. Mutation bypasses validation, propagation, and lifecycle
 logic.

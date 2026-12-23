@@ -106,8 +106,6 @@ CudaNeighborList<tilesize>::CudaNeighborList(const CudaTopExcl &topExcl,
   // so setting up the cellParam here
   h_cellParam = std::make_shared<CellParam_t>();
   allocate<CellParam_t>(&d_cellParam, sizeof(CellParam_t));
-
-  // p21builder = std::make_shared<CudaP21NeighborListBuild>();
 }
 
 //
@@ -172,9 +170,6 @@ void CudaNeighborList<tilesize>::registerList(
     } else if (pbc == PBC::P21) {
       builder.push_back(new CudaNeighborListBuild<tilesize>(
           n_int_zone_max, izoneStart, izoneEnd, true));
-      // TODO : remove the p21builder
-      p21builder = std::make_shared<CudaP21NeighborListBuild>();
-
     } else {
       APOCHARMM_THROW(ApoCharmmErrorCode::InvalidArgument,
                       "Invalid periodic boundary condition code; observed " +
@@ -288,7 +283,6 @@ void CudaNeighborList<tilesize>::dealloc(void) noexcept {
   }
   sorter.clear();
 
-  p21builder.reset();
   neighborListSorter.reset();
 
   for (NlistParam_t *&pointer : d_NlistParam)
@@ -386,16 +380,6 @@ void CudaNeighborList<tilesize>::build(const int indList, const float boxx,
   for (int i = 0; i < indList; i++) {
     cellStart += sorter.at(i)->get_ncell();
   }
-  /*if (pbc == PBC::P21) {
-    p21builder->build(
-        sorter.at(indList)->get_ncell(), topExcl.getMaxNumExcl(), h_ZoneParam,
-        d_ZoneParam, boxx, boxy, boxz, rcut, xyzq, loc2glo,
-        topExcl.get_glo2loc(), topExcl.getAtomExclPos(), topExcl.getAtomExcl(),
-        cell_xyz_zone, col_ncellz, col_cell, cell_bz, cell_patom, bb,
-        h_NlistParam.at(indList), d_NlistParam.at(indList), stream);
-    return;
-  }
-  */
 
   builder.at(indList)->build(
       sorter.at(indList)->get_ncell(), cellStart, topExcl.getMaxNumExcl(),

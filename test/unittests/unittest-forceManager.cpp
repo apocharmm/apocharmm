@@ -25,7 +25,9 @@
 #include <cstddef>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -140,6 +142,123 @@ PBCCompatibilityTestForceManager CreatePBCCompatibilityForceManager(void) {
       std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
 
   return PBCCompatibilityTestForceManager(psf, prm);
+}
+
+// A reference system evaluated once through a ForceManager alone. The manager
+// never centers coordinates, so every atom stays where the coordinate file has
+// it, which is where CHARMM evaluated it.
+struct ReferenceEvaluation {
+  std::shared_ptr<ForceManager> manager;
+  CudaContainer<Float4> xyzq;
+  double energy = 0.0;
+  std::map<std::string, double> energyComponents;
+  std::vector<double> virial;
+  std::vector<Double3> gradients;
+};
+
+ReferenceEvaluation
+EvaluateReferenceSystem(const std::vector<std::filesystem::path> &prmFiles,
+                        const std::string &psfName, const std::string &crdName,
+                        const std::vector<double> &boxDimensions,
+                        const std::vector<int> &fftGrid, const PBC pbc) {
+  auto prm = std::make_shared<CharmmParameters>(prmFiles);
+  auto psf = std::make_shared<CharmmPSF>(apo_test::GetDataDir() / psfName);
+  const CharmmCrd crd(apo_test::GetDataDir() / crdName);
+
+  const std::vector<Float3> &coordinates = crd.getCoordinatesSP();
+  const std::vector<double> &charges = psf->getCharges();
+  const std::size_t numAtoms = coordinates.size();
+  REQUIRE(charges.size() == numAtoms);
+
+  std::vector<Float4> xyzq(numAtoms);
+  for (std::size_t i = 0; i < numAtoms; i++) {
+    xyzq[i] = MakeFloat4(coordinates[i].x, coordinates[i].y, coordinates[i].z,
+                         static_cast<float>(charges[i]));
+  }
+
+  ReferenceEvaluation evaluation;
+  evaluation.xyzq = xyzq;
+  evaluation.manager = std::make_shared<ForceManager>(psf, prm);
+
+  ForceManager &manager = *evaluation.manager;
+  manager.setPeriodicBoundaryCondition(pbc);
+  manager.setFFTGrid(fftGrid[0], fftGrid[1], fftGrid[2]);
+  manager.setBoxDimensions(boxDimensions);
+  manager.initialize();
+
+  manager.resetNeighborList(evaluation.xyzq.getDeviceArray().data());
+  manager.calcForce(evaluation.xyzq.getDeviceArray().data(), false, true, true);
+
+  evaluation.energy = apo_test::CopyScalarToHost(manager.getPotentialEnergy());
+  evaluation.energyComponents = manager.getEnergyComponents();
+  evaluation.virial = manager.getVirial().getHostArray();
+
+  std::vector<double> gradientX(numAtoms);
+  std::vector<double> gradientY(numAtoms);
+  std::vector<double> gradientZ(numAtoms);
+  manager.getForces()->getXYZ(gradientX.data(), gradientY.data(),
+                              gradientZ.data());
+
+  evaluation.gradients.resize(numAtoms);
+  for (std::size_t i = 0; i < numAtoms; i++) {
+    evaluation.gradients[i] =
+        MakeDouble3(gradientX[i], gradientY[i], gradientZ[i]);
+  }
+
+  return evaluation;
+}
+
+// Compares the energy terms and the virial of an evaluation with a CHARMM
+// energy file, which holds one "KEY value" line per term. Every comparison is
+// an absolute margin, so epsilon(0.0) switches off the relative tolerance of
+// Approx, which is about 1.2e-5 of the value and would exceed these margins
+// for the large terms.
+void CheckEnergiesAndVirialAgainstCharmm(const ReferenceEvaluation &evaluation,
+                                         const std::string &eneName,
+                                         const double energyMargin,
+                                         const double virialMargin) {
+  std::istringstream stream(
+      apo_test::ReadTextFile(apo_test::GetDataDir() / eneName));
+  std::map<std::string, double> charmm;
+  std::string key;
+  double value = 0.0;
+  while (stream >> key >> value)
+    charmm[key] = value;
+  REQUIRE(charmm.size() == 26);
+
+  // CHARMM lists the parts of the van der Waals and electrostatic energies
+  // that involve image atoms as the separate terms IMNB and IMEL.
+  const std::map<std::string, double> expectedEnergies = {
+      {"bond", charmm.at("BOND")},
+      {"angle", charmm.at("ANGL")},
+      {"ureyb", charmm.at("UREY")},
+      {"dihe", charmm.at("DIHE")},
+      {"imdihe", charmm.at("IMPR")},
+      {"cmap", charmm.at("CMAP")},
+      {"vdw", charmm.at("VDW") + charmm.at("IMNB")},
+      {"elec", charmm.at("ELEC") + charmm.at("IMEL")},
+      {"ewks", charmm.at("EWKS")},
+      {"ewse", charmm.at("EWSE")},
+      {"ewex", charmm.at("EWEX")}};
+
+  for (const auto &term : expectedEnergies) {
+    INFO("energy term: " << term.first);
+    CHECK(evaluation.energyComponents.at(term.first) ==
+          Approx(term.second).epsilon(0.0).margin(energyMargin));
+  }
+  CHECK(evaluation.energy ==
+        Approx(charmm.at("ENER")).epsilon(0.0).margin(energyMargin));
+
+  const std::vector<std::string> virialKeys = {
+      "VIXX", "VIXY", "VIXZ", "VIYX", "VIYY", "VIYZ", "VIZX", "VIZY", "VIZZ"};
+  REQUIRE(evaluation.virial.size() == virialKeys.size());
+  for (std::size_t i = 0; i < virialKeys.size(); i++) {
+    INFO("virial component: " << virialKeys[i]);
+    CHECK(evaluation.virial[i] ==
+          Approx(charmm.at(virialKeys[i])).epsilon(0.0).margin(virialMargin));
+  }
+
+  return;
 }
 
 } // namespace
@@ -1555,4 +1674,141 @@ TEST_CASE("ForceManagerKeepsItsOwnDirectSpaceSettings") {
   ctx->calculatePotentialEnergy(false, false);
   CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
         Approx(energy));
+}
+
+// The CHARMM references in test/data come from CHARMM c52a1 built without
+// COLFFT, because only CHARMM's older PME code accepts a symmetry operation.
+// The runs use apoCHARMM's defaults: a 14 A list cutoff, van der Waals force
+// switching from 10 A to 12 A, Ewald kappa 0.34, spline order 4, and the FFT
+// grids given below, with erfc evaluated exactly and no image centering. P21
+// is the crystal "orthorhombic 2Lx Ly Lz" with the operation (X+1/2,-Y,-Z),
+// so CHARMM's FFT grid along x is twice the one given here.
+TEST_CASE("ForceManagerWaterboxMatchesCharmmUnderP1") {
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "toppar_water_ions.str"}, "waterbox.psf",
+      "waterbox.crd", {50.2, 50.2, 50.2}, {50, 50, 50}, PBC::P1);
+
+  CheckEnergiesAndVirialAgainstCharmm(evaluation, "waterbox_p1_charmm.ene", 0.1,
+                                      0.25);
+
+  const CharmmCrd gradients(apo_test::GetDataDir() /
+                            "waterbox_p1_charmm_forces.crd");
+  apo_test::CheckVectorsClose<Double3>("waterbox P1 gradients",
+                                       evaluation.gradients,
+                                       gradients.getCoordinatesDP(), 0.012);
+}
+
+TEST_CASE("ForceManagerWaterboxMatchesCharmmUnderP21") {
+  // waterbox_p21.crd is the waterbox minimized under P21, so that no atom
+  // overlaps a screw image. The virial margin covers all nine components,
+  // which checks the pair form of the xy, xz, yx, and zx components.
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "toppar_water_ions.str"}, "waterbox.psf",
+      "waterbox_p21.crd", {50.2, 50.2, 50.2}, {50, 50, 50}, PBC::P21);
+
+  CheckEnergiesAndVirialAgainstCharmm(evaluation, "waterbox_p21_charmm.ene",
+                                      0.1, 0.25);
+
+  const CharmmCrd gradients(apo_test::GetDataDir() /
+                            "waterbox_p21_charmm_forces.crd");
+  apo_test::CheckVectorsClose<Double3>("waterbox P21 gradients",
+                                       evaluation.gradients,
+                                       gradients.getCoordinatesDP(), 0.012);
+}
+
+TEST_CASE("ForceManagerDoubledWaterboxMatchesCharmmUnderP1") {
+  // The doubled waterbox is waterbox_p21.crd followed by its screw copies at
+  // (x + 50.2, -y, -z), which is the P21 system written out as a P1 cell.
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "toppar_water_ions.str"},
+      "waterbox_doubled.psf", "waterbox_doubled.crd", {100.4, 50.2, 50.2},
+      {100, 50, 50}, PBC::P1);
+
+  CheckEnergiesAndVirialAgainstCharmm(
+      evaluation, "waterbox_doubled_p1_charmm.ene", 0.2, 0.6);
+}
+
+TEST_CASE("ForceManagerP21MatchesTheDoubledP1Cell") {
+  const std::vector<std::filesystem::path> prmFiles = {
+      apo_test::GetTopparDir() / "toppar_water_ions.str"};
+
+  const ReferenceEvaluation p21 =
+      EvaluateReferenceSystem(prmFiles, "waterbox.psf", "waterbox_p21.crd",
+                              {50.2, 50.2, 50.2}, {50, 50, 50}, PBC::P21);
+  const ReferenceEvaluation doubled = EvaluateReferenceSystem(
+      prmFiles, "waterbox_doubled.psf", "waterbox_doubled.crd",
+      {100.4, 50.2, 50.2}, {100, 50, 50}, PBC::P1);
+
+  // The asymmetric unit has half of the doubled cell's energy.
+  CHECK(p21.energy == Approx(0.5 * doubled.energy).epsilon(0.0).margin(0.004));
+
+  // The xx, yy, zz, yz, and zy components do not depend on how a screw pair is
+  // written, so they are half of the doubled cell's. The other four are zero
+  // in the doubled cell by symmetry.
+  const std::vector<std::size_t> components = {0, 4, 5, 7, 8};
+  for (const std::size_t component : components) {
+    INFO("virial component: " << component);
+    CHECK(p21.virial[component] ==
+          Approx(0.5 * doubled.virial[component]).epsilon(0.0).margin(0.07));
+  }
+
+  // The primary atoms come first in the doubled cell and feel the same forces.
+  const std::size_t numAtoms = p21.gradients.size();
+  REQUIRE(doubled.gradients.size() == 2 * numAtoms);
+  const std::vector<Double3> primaryGradients(
+      doubled.gradients.begin(), doubled.gradients.begin() + numAtoms);
+  apo_test::CheckVectorsClose<Double3>("gradients of the primary atoms",
+                                       p21.gradients, primaryGradients, 0.002);
+}
+
+TEST_CASE("ForceManagerPopcMatchesCharmmUnderP1") {
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "par_all36_lipid.prm",
+       apo_test::GetTopparDir() / "toppar_water_ions.str"},
+      "popc.psf", "popc.crd", {100.4, 100.4, 85.1}, {108, 108, 90}, PBC::P1);
+
+  CheckEnergiesAndVirialAgainstCharmm(evaluation, "popc_p1_charmm.ene", 0.3,
+                                      3.5);
+}
+
+TEST_CASE("ForceManagerPopcMatchesCharmmUnderP21") {
+  // popc_p21.crd is the bilayer of popc.crd after the x box length was closed
+  // onto the screw images in small steps, with a minimization at each step.
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "par_all36_lipid.prm",
+       apo_test::GetTopparDir() / "toppar_water_ions.str"},
+      "popc.psf", "popc_p21.crd", {100.4, 100.4, 85.1}, {108, 108, 90},
+      PBC::P21);
+
+  CheckEnergiesAndVirialAgainstCharmm(evaluation, "popc_p21_charmm.ene", 0.3,
+                                      3.5);
+
+  const CharmmCrd gradients(apo_test::GetDataDir() /
+                            "popc_p21_charmm_forces.crd");
+  apo_test::CheckVectorsClose<Double3>("popc P21 gradients",
+                                       evaluation.gradients,
+                                       gradients.getCoordinatesDP(), 0.035);
+}
+
+TEST_CASE("ForceManagerKeepsTheP21ReciprocalEnergyBetweenEnergyCalls") {
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "toppar_water_ions.str"}, "waterbox.psf",
+      "waterbox_p21.crd", {50.2, 50.2, 50.2}, {50, 50, 50}, PBC::P21);
+
+  const double ewks = evaluation.energyComponents.at("ewks");
+  REQUIRE(ewks != 0.0);
+
+  // Calls that compute no energy must leave the stored term alone. The device
+  // copy is read back, because getEnergyComponents() reads a host copy that
+  // only energy calls refresh.
+  evaluation.manager->calcForce(evaluation.xyzq.getDeviceArray().data(), false,
+                                false, false);
+  evaluation.manager->calcForce(evaluation.xyzq.getDeviceArray().data(), false,
+                                false, true);
+
+  CudaEnergyVirial &reciprocal =
+      evaluation.manager->getReciprocalEnergyVirial();
+  reciprocal.copyToHost();
+  cudaCheck(cudaDeviceSynchronize());
+  CHECK(reciprocal.getEnergy("ewks") == ewks);
 }

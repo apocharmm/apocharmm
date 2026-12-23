@@ -123,7 +123,10 @@ follow the convention of CHARMM's internal virial,
 [HarmonicCenterOfMassRestraintForce](@ref harmonic_center_of_mass_restraint_force),
 and [GeometricRestraintForce](@ref geometric_restraint_force) restraints are
 left out of the virial. For `P21`, the reciprocal contribution is divided by two
-before the sum.
+before the sum. Under `P21`, each pair that crosses an x face enters the virial
+exactly, written with its image atom one x box length below, at `x - Lx`, which
+is the form CHARMM's image list keeps, so the `xy`, `xz`, `yx`, and `zx`
+components match CHARMM's.
 
 ## Behavior and Limitations
 

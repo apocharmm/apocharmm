@@ -180,8 +180,6 @@ public:
   void spread_charge(const int ncoord, const Bspline<CT> &bspline);
   void spread_charge(const Float4 *xyzq, const int ncoord, const double *recip);
 
-  void fillP21Grid(void);
-
   // MSLDPME ->
   void spread_charge_block(const Float4 *xyzq, const int ncoord,
                            const float *bixlam, const int *blockIndexes,

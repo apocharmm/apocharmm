@@ -19,7 +19,6 @@
 //
 #include "CudaNeighborListBuild.h"
 #include "CudaNeighborListSort.h"
-#include "CudaP21NeighborListBuild.h"
 #include "CudaTopExcl.h"
 #include "NeighborListSort.h"
 #include "PBC.h"
@@ -53,8 +52,6 @@ private:
 
   // List building
   std::vector<CudaNeighborListBuild<tilesize> *> builder;
-
-  std::shared_ptr<CudaP21NeighborListBuild> p21builder;
 
   // Total number of columns for each list
   // std::vector<int> ncol_tot;
@@ -144,16 +141,9 @@ public:
 
   CudaNeighborListBuild<tilesize> &getBuilder(const int indList) {
     assert(indList >= 0 && indList < numList);
-    // assert(pbc == PBC::P1);
 
     return *builder.at(indList);
   }
-
-  /*CudaP21NeighborListBuild &getP21Builder() {
-    assert(pbc == PBC::P21);
-    return *p21builder;
-  }
-  */
 };
 
 #endif // CUDANEIGHBORLIST_H
