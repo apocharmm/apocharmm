@@ -402,10 +402,23 @@ private:
  * force arrays, and energy-virial objects are retained through shared
  * ownership until they are unsubscribed or the manager is destroyed.
  *
- * Before initialization, callers must supply a PSF, a parameter set, and three
- * positive box lengths. Configuration setters should normally be called before
- * the first initialization. Several setters update stored configuration
- * without rebuilding an already active backend.
+ * The PSF, the parameter set, the box, and the periodic boundary condition of
+ * a system are stored here and nowhere else, and a @ref CharmmContext reads
+ * them from its manager. While the manager has a backlink to the context that
+ * holds it, setPsf(), addPsf(), setPrm(), addPrm(), setBoxDimensions(), and
+ * setPeriodicBoundaryCondition() run the context's setter for the same value.
+ * That setter does the context's part (the atom data of a PSF, a pending
+ * initialization, marking the images for centering) and then stores the value
+ * here. A manager without such a backlink stores the value itself.
+ *
+ * The box, the periodic boundary condition, and the nonbonded settings can be
+ * set in any order. The context that holds a manager initializes it as soon
+ * as it has a PSF, a parameter set, and three positive box lengths, and a
+ * manager without a context is initialized with initialize(). A nonbonded
+ * setter that is called afterwards marks the force it concerns, and the next
+ * force calculation rebuilds that force and checks the cutoff and the
+ * switching distances. Settings made before the initialization build the
+ * forces once.
  *
  * Force calculations consume a device-resident `Float4` coordinate-charge
  * array and produce device-resident structure-of-arrays force storage.
@@ -533,78 +546,82 @@ public:
   /**
    * @brief Sets the PSF retained by the manager.
    *
-   * The supplied object is retained through shared ownership and the manager's
-   * initialized flag is cleared. Existing CUDA streams, backends, cached graph
-   * state, and force arrays are not deallocated or rebuilt by this call.
+   * A manager that has a backlink to the context that holds it runs
+   * CharmmContext::setPsf(), which checks the atom count, imports the PSF's
+   * atom data, stores the PSF here, and initializes a complete manager again.
+   * Without such a backlink, the supplied object is retained through shared
+   * ownership and the manager's initialized flag is cleared. Existing CUDA
+   * streams, backends, cached graph state, and force arrays are not
+   * deallocated or rebuilt by this call.
    *
    * @param[in] psf Shared owner of a non-null PSF.
    *
    * @post `getPsf()` shares ownership with `psf`.
-   * @post `isInitialized()` returns `false`.
+   * @post Without a backlink, `isInitialized()` returns `false`.
    * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::InvalidArgument if `psf` is null. The existing
-   * PSF and initialized flag remain unchanged on this validation failure.
+   * @ref ApoCharmmErrorCode::InvalidArgument if `psf` is null, or if the
+   * manager's context has another atom count. The PSF and the initialized
+   * flag then remain unchanged.
+   * @throws ApoCharmmError Propagates the errors of CharmmContext::setPsf()
+   * when the manager has a backlink.
    *
-   * @warning Configure the PSF before the first initialization. The current
-   * implementation does not provide a complete in-place backend rebuild after
-   * replacing an initialized manager's PSF.
+   * @note A manager without a context stays uninitialized after this call
+   * until initialize() runs.
    */
   void setPsf(std::shared_ptr<CharmmPSF> psf);
 
   /**
    * @brief Sets the parameter set retained by the manager.
    *
-   * The supplied object is retained through shared ownership and the manager's
-   * initialized flag is cleared. Existing CUDA streams, backends, cached graph
-   * state, and force arrays are not deallocated or rebuilt by this call.
+   * A manager that has a backlink to the context that holds it runs
+   * CharmmContext::setPrm(), which stores the parameters here and initializes
+   * a manager that they complete. The supplied object is retained through
+   * shared ownership. An initialized manager stays initialized, and its bonded
+   * and direct-space backends are rebuilt before the next force calculation.
    *
    * @param[in] prm Shared owner of a non-null parameter set.
    *
    * @post `getPrm()` shares ownership with `prm`.
-   * @post `isInitialized()` returns `false`.
    * @throws ApoCharmmError With code
    * @ref ApoCharmmErrorCode::InvalidArgument if `prm` is null. The existing
-   * parameter set and initialized flag remain unchanged on this validation
-   * failure.
-   *
-   * @warning Configure the parameter set before the first initialization.
+   * parameter set remains unchanged on this validation failure.
+   * @throws ApoCharmmError Propagates the errors of CharmmContext::setPrm()
+   * when the manager has a backlink.
    */
   void setPrm(std::shared_ptr<CharmmParameters> prm);
 
   /**
    * @brief Loads and installs a PSF from a file.
    *
-   * A new `CharmmPSF` is constructed from `psfFile`. The existing PSF is
-   * replaced only after construction succeeds, then the initialized flag is
-   * cleared.
+   * A new `CharmmPSF` is constructed from `psfPath` and installed through
+   * setPsf(), so a manager with a backlink tells its context. The existing PSF
+   * is replaced only after construction succeeds.
    *
    * @param[in] psfPath Non-empty file-system path to the CHARMM PSF file.
    *
-   * @post On success, `getPsf()` owns the newly parsed PSF and
-   * `isInitialized()` returns `false`.
+   * @post On success, `getPsf()` owns the newly parsed PSF.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Runtime if the
    * file cannot be read or its PSF records are invalid.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if
    * construction of CUDA-backed PSF data fails.
    * @throws std::bad_alloc If parsing or collaborator allocation fails.
    *
-   * @warning Existing initialized CUDA force state is not deallocated by this
-   * call.
+   * @warning Without a backlink, existing initialized CUDA force state is not
+   * deallocated by this call.
    */
   void addPsf(const std::filesystem::path &psfPath);
 
   /**
    * @brief Loads and installs parameters from one file.
    *
-   * A new `CharmmParameters` is constructed from `prmFile`. The existing
-   * parameter set is replaced only after construction succeeds, then the
-   * initialized flag is cleared.
+   * A new `CharmmParameters` is constructed from `prmPath` and installed
+   * through setPrm(). The existing parameter set is replaced only after
+   * construction succeeds.
    *
    * @param[in] prmPath Non-empty file-system path to a CHARMM parameter or
    * stream file.
    *
-   * @post On success, `getPrm()` owns the newly parsed parameter set and
-   * `isInitialized()` returns `false`.
+   * @post On success, `getPrm()` owns the newly parsed parameter set.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Runtime if the
    * file cannot be read or a parameter record is invalid.
    * @throws std::bad_alloc If parsing or collaborator allocation fails.
@@ -617,15 +634,14 @@ public:
   /**
    * @brief Loads and installs parameters from an ordered list of files.
    *
-   * Files are parsed in `prmList` order into one new `CharmmParameters` object.
-   * The existing parameter set is replaced only after all files are parsed
-   * successfully, then the initialized flag is cleared.
+   * Files are parsed in `prmList` order into one new `CharmmParameters` object,
+   * which is installed through setPrm(). The existing parameter set is
+   * replaced only after all files are parsed successfully.
    *
    * @param[in] prmList Non-empty ordered list of file-system paths to CHARMM
    * parameter or stream files.
    *
-   * @post On success, `getPrm()` owns the newly parsed parameter set and
-   * `isInitialized()` returns `false`.
+   * @post On success, `getPrm()` owns the newly parsed parameter set.
    * @throws ApoCharmmError With code
    * @ref ApoCharmmErrorCode::InvalidArgument if `prmList` is empty.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Runtime if a file
@@ -640,29 +656,35 @@ public:
   /**
    * @brief Sets the orthorhombic box dimensions.
    *
-   * The three values are copied into the manager's double-precision box vector
-   * and narrowed to the float scalar fields used by the native force backends.
-   * Existing bonded, reciprocal, direct, and subscribed force objects receive
-   * the new box in that order.
+   * A manager that has a backlink to the context that holds it runs
+   * CharmmContext::setBoxDimensions(), which stores the lengths here, marks
+   * the images for centering, and initializes a manager that they complete.
+   * The three values are copied into the manager's box vector, and existing
+   * bonded, reciprocal, direct, and subscribed force objects receive the new
+   * box in that order. An FFT grid that was never set with setFFTGrid() is
+   * recomputed for the new box.
    *
-   * This call does not recompute an automatic FFT grid, reset the direct-space
-   * neighbor list, or clear the initialized flag.
+   * A cutoff that no longer fits the box is reported by the next force
+   * calculation. This call does not clear the initialized flag.
    *
-   * @param[in] size Exactly three finite positive lengths in `[x, y, z]` order,
-   * in angstroms.
+   * @param[in] boxDimensions Exactly three finite positive lengths in
+   * `[x, y, z]` order, in angstroms.
    *
-   * @post On successful return, `getBoxDimensions()` equals `size`.
+   * @post On successful return, `getBoxDimensions()` equals `boxDimensions`.
    * @throws ApoCharmmError With code
-   * @ref ApoCharmmErrorCode::InvalidArgument if `size` does not contain exactly
-   * three values, or if any value is non-finite or not positive.
+   * @ref ApoCharmmErrorCode::InvalidArgument if `boxDimensions` does not
+   * contain exactly three values, or if any value is non-finite or not
+   * positive.
    * @throws ApoCharmmError Propagates a categorized error from an already
-   * constructed native or subscribed force receiving the box update.
+   * constructed native or subscribed force receiving the box update, and the
+   * errors of CharmmContext::setBoxDimensions() when the manager has a
+   * backlink.
    *
    * @warning Propagation is not transactional. A failure from a downstream
    * force occurs after the manager's stored box has changed and after any
    * earlier force objects have accepted the update.
    */
-  virtual void setBoxDimensions(const std::vector<double> &size);
+  virtual void setBoxDimensions(const std::vector<double> &boxDimensions);
 
   /**
    * @brief Sets the Ewald splitting parameter.
@@ -674,8 +696,8 @@ public:
    * @ref ApoCharmmErrorCode::InvalidArgument if `kappa` is non-finite or
    * negative.
    *
-   * @warning This setter updates stored configuration only. It does not
-   * reconfigure an already constructed reciprocal or direct backend.
+   * @note An initialized manager rebuilds its reciprocal- and direct-space
+   * forces before the next force calculation.
    */
   virtual void setKappa(const float kappa);
 
@@ -689,10 +711,9 @@ public:
    * @ref ApoCharmmErrorCode::InvalidArgument if `cutoff` is non-finite or not
    * positive.
    *
-   * @note `initialize()` additionally requires this value not to exceed half
-   * the X box length.
-   * @warning This setter does not update an already constructed direct-space
-   * backend or neighbor list.
+   * @note A force calculation requires this value not to exceed half the X
+   * box length. An initialized manager rebuilds its direct-space force and
+   * its neighbor list before the next force calculation.
    */
   virtual void setCutoff(const float cutoff);
 
@@ -708,11 +729,10 @@ public:
    * @ref ApoCharmmErrorCode::InvalidArgument if `ctonnb` is non-finite or not
    * positive.
    *
-   * @note The order `ctonnb < ctofnb < cutoff` is checked by `initialize()`
-   * and before a direct-space rebuild, not here, so the three values can be
-   * changed in any order.
-   * @warning This setter does not reconfigure an already constructed
-   * direct-space backend.
+   * @note The order `ctonnb < ctofnb < cutoff` is checked when forces are
+   * calculated, not here, so the three values can be set in any order, before
+   * or after the box. An initialized manager rebuilds its direct-space force
+   * before the next force calculation.
    */
   virtual void setCtonnb(const float ctonnb);
 
@@ -729,16 +749,18 @@ public:
    * @ref ApoCharmmErrorCode::InvalidArgument if `ctofnb` is non-finite or not
    * positive.
    *
-   * @note The order `ctonnb < ctofnb < cutoff` is checked by `initialize()`
-   * and before a direct-space rebuild, not here, so the three values can be
-   * changed in any order.
-   * @warning This setter does not reconfigure an already constructed
-   * direct-space backend.
+   * @note The order `ctonnb < ctofnb < cutoff` is checked when forces are
+   * calculated, not here, so the three values can be set in any order, before
+   * or after the box. An initialized manager rebuilds its direct-space force
+   * before the next force calculation.
    */
   virtual void setCtofnb(const float ctofnb);
 
   /**
    * @brief Sets the three PME FFT grid dimensions.
+   *
+   * A grid that was never set follows the box (see getFFTGrid()). A grid that
+   * is set here stays as set.
    *
    * @param[in] nfftx Positive dimensionless grid size along X.
    * @param[in] nffty Positive dimensionless grid size along Y.
@@ -748,8 +770,8 @@ public:
    * @throws ApoCharmmError With code
    * @ref ApoCharmmErrorCode::InvalidArgument if any dimension is not positive.
    *
-   * @warning This setter does not rebuild an already constructed reciprocal
-   * backend.
+   * @note An initialized manager rebuilds its reciprocal-space force before
+   * the next force calculation.
    */
   virtual void setFFTGrid(const int nfftx, const int nffty, const int nfftz);
 
@@ -764,8 +786,8 @@ public:
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
    * if `pmeSplineOrder` is not 4, 6, or 8.
    *
-   * @warning This setter does not rebuild an already constructed reciprocal
-   * backend.
+   * @note An initialized manager rebuilds its reciprocal-space force before
+   * the next force calculation.
    */
   virtual void setPmeSplineOrder(const int pmeSplineOrder);
 
@@ -774,17 +796,24 @@ public:
    *
    * Before changing manager state, the setter requires `pbc` to be either
    * @ref PBC::P1 or @ref PBC::P21 and requires every subscribed force to
-   * support it.
+   * support it. A manager that has a backlink to the context that holds it
+   * then runs CharmmContext::setPeriodicBoundaryCondition(), which stores the
+   * value here. After a change, the next force calculation of the context
+   * centers the coordinates under the new condition and rebuilds the neighbor
+   * list.
    *
    * @param[in] pbc Declared @ref PBC value to retain.
    *
    * @post On success, `getPeriodicBoundaryCondition()` returns `pbc`.
-   * @post If the values changes while the manager is initialized, the
+   * @post If the value changes while the manager is initialized, the
    * reciprocal and direct backends are marked dirty and `isInitialized()`
    * returns `true`.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
    * if `pbc` is not a named enumerator or any subscribed force does not support
    * it.
+   * @throws ApoCharmmError Propagates the errors of
+   * CharmmContext::setPeriodicBoundaryCondition() when the manager has a
+   * backlink.
    *
    * @note A validation failure leaves the current PBC, initialized state,
    * backend dirty flags, and subscription state unchanged.
@@ -805,8 +834,8 @@ public:
    * @ref ApoCharmmErrorCode::InvalidArgument if `vdwType` is outside
    * `[1, 6]`.
    *
-   * @warning This setter does not rebuild an already constructed direct-space
-   * backend.
+   * @note An initialized manager rebuilds its direct-space force before the
+   * next force calculation.
    */
   virtual void setVdwType(const int vdwType);
 
@@ -1143,18 +1172,6 @@ public:
   virtual const std::vector<double> &getBoxDimensions(void) const;
 
   /**
-   * @brief Returns mutable stored box dimensions.
-   *
-   * @return A borrowed mutable reference to the manager's box vector.
-   *
-   * @warning Mutating this vector bypasses length and value validation, does
-   * not update the float box fields, does not propagate to force backends, and
-   * does not reset a neighbor list or FFT grid. Prefer
-   * `setBoxDimensions()`.
-   */
-  virtual std::vector<double> &getBoxDimensions(void);
-
-  /**
    * @brief Returns the stored Ewald splitting parameter.
    *
    * @return Kappa in inverse angstroms.
@@ -1186,7 +1203,10 @@ public:
    * @brief Returns the three stored PME FFT grid dimensions.
    *
    * @return A new `{nfftx, nffty, nfftz}` vector of dimensionless grid sizes.
-   * Before an explicit grid or successful initialization, each value is `-1`.
+   * A grid that was never set with setFFTGrid() follows the box that a caller
+   * sets: each value is the largest even number that does not exceed the box
+   * length, at least two, and `-1` until a box is set. A box that an
+   * integrator changes keeps the grid.
    */
   std::vector<int> getFFTGrid(void) const;
 
@@ -1262,7 +1282,9 @@ public:
    * zx, zy, zz` order. The bonded, direct-space, and subscribed contributions
    * follow the sign of CHARMM's internal virial, `W_ab = -sum_i r_i,a * g_i,b`
    * for positions `r` and potential-energy gradients `g`, with periodic shift
-   * terms where a force records them.
+   * terms where a force records them. Under @ref PBC::P21, a pair that crosses
+   * an x face is counted with its image atom one x box length below, at
+   * `x - Lx`, which sets the `xy`, `xz`, `yx`, and `zx` components.
    */
   virtual CudaContainer<double> &getVirial(void);
 
@@ -1347,20 +1369,25 @@ public:
   /**
    * @brief Initializes all native force-evaluation state.
    *
-   * Initialization validates required collaborators and configuration, selects
-   * an automatic FFT grid when any stored FFT dimension is not positive, and
-   * constructs resources in this order:
+   * Initialization validates required collaborators and constructs resources
+   * in this order:
    *
    * 1. bonded stream, lists, coefficients, fixed-point force storage, and
-   *    bonded backend;
+   *    bonded backend,
    * 2. reciprocal stream, fixed-point force storage, and PME reciprocal
-   *    backend;
-   * 3. direct stream, exclusions, neighbor-list state, fixed-point force
-   *    storage, and PME direct backend;
-   * 4. every force already registered through `subscribe()`;
-   * 5. aggregate stream and double-precision force storage;
-   * 6. one-element aggregate potential-energy storage; and
+   *    backend,
+   * 3. direct stream and fixed-point force storage, and, when the nonbonded
+   *    distances fit, exclusions, neighbor-list state, and PME direct backend,
+   * 4. every force already registered through `subscribe()`,
+   * 5. aggregate stream and double-precision force storage,
+   * 6. one-element aggregate potential-energy storage, and
    * 7. SHAKE atom and parameter records.
+   *
+   * The distances fit when `ctonnb < ctofnb < cutoff` holds and the cutoff
+   * does not exceed half the X box length. A manager whose distances do not
+   * fit is initialized without its direct-space force. The next force
+   * calculation builds that force, or reports the distances that still do not
+   * fit, so the cutoff and the box can be set in either order.
    *
    * The method performs a device-wide synchronization before creating the
    * aggregate potential-energy container and marks the manager initialized only
@@ -1374,21 +1401,17 @@ public:
    *
    * @pre A non-null PSF and parameter set have been installed.
    * @pre Three finite positive box dimensions have been set.
-   * @pre The pair-list cutoff is positive and does not exceed half the X box
-   * length.
-   * @pre `ctonnb < ctofnb < cutoff`.
    * @pre The current periodic-boundary value is a named @ref PBC enumerator and
    * every subscribed force supports it.
    *
-   * @post On success, `isInitialized()` returns `true`; all four native streams
-   * and force arrays are allocated; and already subscribed forces have received
+   * @post On success, `isInitialized()` returns `true`, all four native streams
+   * and force arrays are allocated, and already subscribed forces have received
    * the atom count and box.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::NotInitialized if
    * the PSF, parameter set, or box has not been set.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
    * if the current PBC value is invalid, any subscribed force does not support
-   * it, the cutoff is invalid for the X box length, the switching distances do
-   * not satisfy `ctonnb < ctofnb < cutoff`, or automatic-grid validation fails.
+   * it, or automatic-grid validation fails.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Runtime if the
    * PSF atom count is not positive or a topology/parameter operation reports a
    * runtime failure.
@@ -1417,7 +1440,9 @@ public:
    * failure.
    *
    * @note This method performs no explicit manager-level validation or stream
-   * synchronization.
+   * synchronization. While the direct-space force waits for distances that
+   * fit (see initialize()), it builds nothing, and the next force calculation
+   * reports the distances.
    */
   virtual void resetNeighborList(const Float4 *xyzq);
 
@@ -1465,6 +1490,9 @@ public:
    *
    * @pre `calcForcePart1()` has completed for this evaluation.
    * @pre The manager is initialized and `xyzq` is valid device storage.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if the direct-space force has to be built and `ctonnb < ctofnb < cutoff`
+   * does not hold or the cutoff exceeds half the X box length.
    * @throws ApoCharmmError Propagates categorized backend, subscribed-force, or
    * CUDA failures.
    *
@@ -1516,7 +1544,7 @@ public:
    *
    * @param[in] xyzq Borrowed device pointer to at least the retained PSF's atom
    * `Float4` records in `[x, y, z, charge]` order.
-   * @param[in] reset Must be `false`; `true` is currently unsupported.
+   * @param[in] reset Must be `false`, because `true` is unsupported.
    * @param[in] calcEnergy Whether to compute and aggregate potential energy.
    * @param[in] calcVirial Whether to compute virial contributions.
    *
@@ -1526,6 +1554,9 @@ public:
    * @post Aggregate force storage is complete before return.
    * @throws ApoCharmmError With code
    * @ref ApoCharmmErrorCode::NotImplemented if `reset` is `true`.
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if the direct-space force has to be built and `ctonnb < ctofnb < cutoff`
+   * does not hold or the cutoff exceeds half the X box length.
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::Cuda if any CUDA
    * operation in the three phases fails.
    * @throws ApoCharmmError Propagates categorized built-in or subscribed-force
@@ -1642,9 +1673,7 @@ public:
 
     if (m_IsInitialized == true) {
       this->makeDeviceCurrent();
-      force->initialize(m_Psf->getNumAtoms(), {static_cast<double>(m_BoxX),
-                                               static_cast<double>(m_BoxY),
-                                               static_cast<double>(m_BoxZ)});
+      force->initialize(m_Psf->getNumAtoms(), m_BoxDimensions);
     }
 
     m_ForcePtrs.push_back(static_cast<std::shared_ptr<void>>(force));
@@ -1804,6 +1833,87 @@ protected:
   void checkBoxDimensions(const std::vector<double> &boxDimensions);
 
 private:
+  // CharmmContext stores the PSF, the parameters, the box, and the periodic
+  // boundary condition through the apply methods below.
+  friend class CharmmContext;
+
+  /**
+   * @brief Returns the context that holds this manager.
+   *
+   * @return The backlink's context when it is alive and its manager is this
+   * one, otherwise an empty pointer.
+   */
+  std::shared_ptr<CharmmContext> lockAttachedContext(void) const;
+
+  /**
+   * @brief Stores a PSF without telling the context.
+   *
+   * The initialized flag is cleared. @ref CharmmContext calls this method, and
+   * setPsf() does when the manager has no backlink.
+   *
+   * @param[in] psf Shared owner of a non-null PSF.
+   */
+  void applyPsf(std::shared_ptr<CharmmPSF> psf);
+
+  /**
+   * @brief Stores a parameter set without telling the context.
+   *
+   * An initialized manager marks its bonded and direct-space backends for
+   * rebuilding. @ref CharmmContext calls this method, and setPrm() does when
+   * the manager has no backlink.
+   *
+   * @param[in] prm Shared owner of a non-null parameter set.
+   */
+  void applyPrm(std::shared_ptr<CharmmParameters> prm);
+
+  /**
+   * @brief Stores box dimensions that a caller set, without telling the
+   * context.
+   *
+   * The constructed built-in and subscribed forces receive the box, an FFT
+   * grid that was never set is recomputed for it, and the images are marked
+   * for centering. The callers check the values first: @ref CharmmContext, and
+   * setBoxDimensions() when the manager has no backlink.
+   *
+   * @param[in] boxDimensions Three finite positive lengths in angstroms.
+   */
+  void applyBoxDimensions(const std::vector<double> &boxDimensions);
+
+  /**
+   * @brief Stores box dimensions and hands them to the forces.
+   *
+   * applyBoxDimensions() calls this method for a box that a caller sets, and
+   * the integrators reach it through @ref CharmmContext for a box that they
+   * changed. The constructed built-in and subscribed forces receive the box.
+   * The FFT grid stays and the images are not marked here, so a
+   * constant-pressure run keeps its grid, a restart load keeps the grid of the
+   * context, and the integrators center the images on their own schedule.
+   * When the manager is initialized and the nonbonded distances do not fit the
+   * box, the direct-space force is marked for rebuilding, and the next force
+   * calculation reports the cutoff.
+   *
+   * @param[in] boxDimensions Three finite positive lengths in angstroms.
+   */
+  void updateBoxDimensions(const std::vector<double> &boxDimensions);
+
+  /**
+   * @brief Stores a periodic boundary condition without telling the context.
+   *
+   * The value is first checked against every subscribed force. A change
+   * marks the images for centering and, on an initialized manager, the
+   * reciprocal and direct backends for rebuilding. The manager also records
+   * that a condition was set, so that it goes to a manager that replaces this
+   * one. @ref CharmmContext calls this method, and
+   * setPeriodicBoundaryCondition() does when the manager has no backlink.
+   *
+   * @param[in] pbc @ref PBC::P1 or @ref PBC::P21.
+   *
+   * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
+   * if `pbc` is not a named enumerator or a subscribed force does not support
+   * it. The manager is then unchanged.
+   */
+  void applyPeriodicBoundaryCondition(const PBC pbc);
+
   /**
    * @brief Validates a PBC value against every current subscription.
    *
@@ -1831,6 +1941,23 @@ private:
   void checkSwitchingDistances(void) const;
 
   /**
+   * @brief Reports whether the direct-space force can be built.
+   *
+   * @return `true` when `ctonnb < ctofnb < cutoff` holds and the cutoff does
+   * not exceed half the X box length.
+   */
+  bool hasUsableNonbondedDistances(void) const;
+
+  /**
+   * @brief Recomputes an FFT grid that was never set.
+   *
+   * A grid that setFFTGrid() set stays. Otherwise the grid is computed from
+   * the stored box, and an initialized manager whose grid changed marks its
+   * reciprocal-space force for rebuilding.
+   */
+  void refreshAutomaticFFTGrid(void);
+
+  /**
    * @brief Constructs or reconstructs the bonded-force backend.
    *
    * The manager-owned CUDA stream, force storage, and energy-virial registry
@@ -1849,8 +1976,10 @@ private:
   /**
    * @brief Constructs or reconstructs the direct-space backend.
    *
-   * The manager-owned CUDA stream, force storage, and energy-virial registry
-   * must already exist and remain unchanged.
+   * The manager-owned CUDA stream and force storage must already exist and
+   * remain unchanged. The first construction adds the backend's energy terms
+   * to the energy-virial registry and clears its storage, which the new terms
+   * move to a new buffer.
    */
   void rebuildDirectForce(void);
 
@@ -1863,9 +1992,10 @@ private:
    * @param[in] xyzq Current device-resident coordinate-charge array.
    *
    * @throws ApoCharmmError With code @ref ApoCharmmErrorCode::InvalidArgument
-   * if the direct backend is dirty and `xyzq` is null or the switching
-   * distances do not satisfy `ctonnb < ctofnb < cutoff`. The manager then
-   * keeps its previous backends and dirty flags.
+   * if the direct backend is dirty and `xyzq` is null, the switching
+   * distances do not satisfy `ctonnb < ctofnb < cutoff`, or the cutoff
+   * exceeds half the X box length. The manager then keeps its previous
+   * backends and dirty flags.
    */
   void rebuildDirtyForces(const Float4 *xyzq);
 
@@ -1928,6 +2058,16 @@ protected:
   bool m_DirectForceDirty;
 
   /**
+   * Whether the neighbor list may not match the system. The flag is set at
+   * construction, by an initialization, by a box that a caller sets, by a
+   * changed periodic boundary condition, and by the context when coordinates
+   * are set or when it takes this manager. The context then centers the
+   * images and rebuilds the neighbor list before its next force calculation,
+   * and clears the flag.
+   */
+  bool m_ImagesStale;
+
+  /**
    * Host/device mirrored SHAKE atom groups. Each `Int4` stores one heavy atom
    * and up to three hydrogen atom indices.
    */
@@ -1983,15 +2123,6 @@ protected:
   std::shared_ptr<Force<double>> m_TotalForceValues;
 
   /**
-   * Float box lengths passed to selected native backends, in angstroms. They
-   * duplicate `m_BoxDimensions` and are updated only by
-   * `setBoxDimensions()`.
-   */
-  float m_BoxX;
-  float m_BoxY;
-  float m_BoxZ;
-
-  /**
    * Double-precision `[x, y, z]` orthorhombic box lengths in angstroms.
    */
   std::vector<double> m_BoxDimensions;
@@ -2020,22 +2151,32 @@ protected:
   float m_Ctofnb;
 
   /**
-   * Dimensionless PME FFT dimensions. The `-1` constructor sentinel selects
-   * automatic grid generation during initialization.
+   * Dimensionless PME FFT dimensions, `-1` until a box or a grid is set.
    */
   int m_NfftX;
   int m_NfftY;
   int m_NfftZ;
+  /**
+   * Whether setFFTGrid() set the grid. A grid that it never set follows the
+   * box that a caller sets.
+   */
+  bool m_HasFFTGrid;
 
   /** Dimensionless PME interpolation spline order, 4, 6, or 8. */
   int m_PmeSplineOrder;
 
-  /** Periodic-boundary mode; default @ref PBC::P1. */
+  /** Periodic-boundary mode, @ref PBC::P1 by default. */
   PBC m_Pbc;
+  /**
+   * Whether a periodic boundary condition was ever set. Only a condition that
+   * was set goes to a manager that replaces this one.
+   */
+  bool m_HasPbc;
 
   /**
    * Manager-owned built-in CUDA backend objects. They are null before
-   * initialization and are replaced by `initialize()`.
+   * initialization and are replaced by `initialize()`. The direct-space
+   * backend stays null until the nonbonded distances fit.
    */
   std::unique_ptr<CudaBondedForce<long long int, float>> m_BondedForcePtr;
   std::unique_ptr<CudaPMEReciprocalForce> m_ReciprocalForcePtr;

@@ -115,7 +115,6 @@ public:
   std::shared_ptr<Force<double>> getForcesInChild(const int childIdx);
 
   const std::vector<double> &getBoxDimensions(void) const override;
-  std::vector<double> &getBoxDimensions(void) override;
 
   /**
    * @brief Get the total potential energies of all the children

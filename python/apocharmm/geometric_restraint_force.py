@@ -244,8 +244,9 @@ class GeometricRestraintForce(_ApoObject):
     displacements come from the raw Cartesian coordinates the manager supplies,
     without unwrapping or minimum-image replacement, as in CHARMM. A
     `CharmmContext` moves PSF groups whose center leaves the half-box range by
-    one box length when it updates coordinates or rebuilds the neighbor list,
-    and the restraint sees those coordinates. The manager retains this
+    one box length in the force calculation that follows a coordinate update
+    and at every image update of a minimization or a dynamics run, and the
+    restraint sees those coordinates. The manager retains this
     Python wrapper while it is subscribed, and the native subscription retains
     independent shared ownership of the restraint and its calculation
     resources, so term addition, `setMasses()`, and `reset()` remain available

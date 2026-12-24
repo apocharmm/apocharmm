@@ -261,10 +261,10 @@ public:
    * @return Why the minimization stopped.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * `numSteps` is not positive or every atom is fixed.
+   * `numSteps` is not positive, every atom is fixed, or the cutoff or the
+   * switching distances of the force manager do not fit.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
-   * no context is attached or its force manager is missing or not
-   * initialized.
+   * no context is attached or its force manager is not initialized.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotImplemented` if
    * the force manager is composite.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if SHAKE

@@ -129,12 +129,13 @@ named header, as `PBC` does in `include/PBC.h`.
 
 Comments and documentation explain behavior on their own terms. Name CHARMM
 where apoCHARMM reproduces one of its formats or where a choice would look
-arbitrary without the reason. User Guide pages are written for Python users;
-the native interface, the C ABI, ownership, and error categories go on the
+arbitrary without the reason. User Guide pages are written for Python users.
+The native interface, the C ABI, ownership, and error categories go on the
 subsystem's internals page. Examples and documentation build a system with
 `CharmmContext(psf, parameters)` and get its force manager with
 `getForceManager()`, and they set the periodic boundary condition and the
-nonbonded settings before the box, which completes the set-up.
+nonbonded settings before the box, which completes the set-up, so that the
+forces are built once. The order does not change the outcome.
 
 ## Python
 

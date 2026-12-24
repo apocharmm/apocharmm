@@ -488,13 +488,26 @@ TEST_CASE("ForceManagerRejectsInvalidInitializationInputs") {
   }
 
   SECTION("CutoffLargerThanHalfOfBoxX") {
+    // The manager initializes without its direct-space force, and the force
+    // calculation reports the cutoff.
     ForceManager fm(psf, prm);
     fm.setBoxDimensions({20.0, 20.0, 20.0});
     fm.setCutoff(11.0f);
+    fm.setCtofnb(10.0f);
+    fm.setCtonnb(9.0f);
+    REQUIRE_NOTHROW(fm.initialize());
+    CHECK(fm.isInitialized() == true);
+
+    CudaContainer<Float4> xyzq(
+        std::vector<Float4>(2, MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)));
     apo_test::CheckApoCharmmError(
-        [&fm](void) { fm.initialize(); }, ApoCharmmErrorCode::InvalidArgument,
+        [&fm, &xyzq](void) {
+          fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
         "Cutoff must be positive and not exceed half the X box dimension; "
         "cutoff 11.000000, X box dimension 20.000000");
+    CHECK(fm.isInitialized() == true);
   }
 
   SECTION("UninitializedAtomCount") {
@@ -523,22 +536,36 @@ TEST_CASE("ForceManagerRejectsInvalidInitializationInputs") {
     fm.setBoxDimensions({30.0, 30.0, 30.0});
     fm.setCtonnb(12.0f);
     fm.setCtofnb(10.0f);
+    REQUIRE_NOTHROW(fm.initialize());
+
+    CudaContainer<Float4> xyzq(
+        std::vector<Float4>(2, MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)));
     apo_test::CheckApoCharmmError(
-        [&fm](void) { fm.initialize(); }, ApoCharmmErrorCode::InvalidArgument,
+        [&fm, &xyzq](void) {
+          fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
         "Nonbonded distances must satisfy ctonnb < ctofnb < cutoff; observed "
         "ctonnb 12.000000, ctofnb 10.000000, cutoff 14.000000");
-    CHECK(fm.isInitialized() == false);
+    CHECK(fm.isInitialized() == true);
   }
 
   SECTION("SwitchingCutoffNotBelowCutoff") {
     ForceManager fm(psf, prm);
     fm.setBoxDimensions({30.0, 30.0, 30.0});
     fm.setCutoff(12.0f);
+    REQUIRE_NOTHROW(fm.initialize());
+
+    CudaContainer<Float4> xyzq(
+        std::vector<Float4>(2, MakeFloat4(0.0f, 0.0f, 0.0f, 0.0f)));
     apo_test::CheckApoCharmmError(
-        [&fm](void) { fm.initialize(); }, ApoCharmmErrorCode::InvalidArgument,
+        [&fm, &xyzq](void) {
+          fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
         "Nonbonded distances must satisfy ctonnb < ctofnb < cutoff; observed "
         "ctonnb 10.000000, ctofnb 12.000000, cutoff 12.000000");
-    CHECK(fm.isInitialized() == false);
+    CHECK(fm.isInitialized() == true);
   }
 }
 
@@ -552,9 +579,12 @@ TEST_CASE("ForceManagerRebuildRejectsUnorderedSwitchingDistances") {
   fm.setCtonnb(13.0f);
   REQUIRE(fm.isDirectForceDirty() == true);
 
+  // The neighbor-list reset builds nothing while the distances do not fit, and
+  // the force calculation reports them.
+  CHECK_NOTHROW(fm.resetNeighborList(xyzq.getDeviceArray().data()));
   apo_test::CheckApoCharmmError(
       [&fm, &xyzq](void) {
-        fm.resetNeighborList(xyzq.getDeviceArray().data());
+        fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
       },
       ApoCharmmErrorCode::InvalidArgument,
       "Nonbonded distances must satisfy ctonnb < ctofnb < cutoff; observed "
@@ -1811,4 +1841,266 @@ TEST_CASE("ForceManagerKeepsTheP21ReciprocalEnergyBetweenEnergyCalls") {
   reciprocal.copyToHost();
   cudaCheck(cudaDeviceSynchronize());
   CHECK(reciprocal.getEnergy("ewks") == ewks);
+}
+
+TEST_CASE("ForceManagerSettersRunTheContextSetters") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
+
+  // The manager reaches its context through the backlink, which
+  // getForceManager() stores.
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  const std::shared_ptr<ForceManager> fm = ctx->getForceManager();
+  REQUIRE(fm->getContext() == ctx);
+
+  SECTION("BoxReachesTheVolumeAndTheImages") {
+    ctx->setBoxDimensions({40.0, 41.0, 42.0});
+    ctx->setCoordinates(std::vector<double>{18.0, 0.0, 0.0, 2.82, 2.82, 2.82});
+    ctx->calculateForces(false, true, false);
+
+    fm->setBoxDimensions({30.0, 41.0, 42.0});
+
+    // The context reads the one vector that the manager stores.
+    CHECK(&ctx->getBoxDimensions() == &fm->getBoxDimensions());
+    CHECK((ctx->getBoxDimensions() == std::vector<double>{30.0, 41.0, 42.0}));
+    CHECK(ctx->getVolume() == 30.0 * 41.0 * 42.0);
+
+    // The sodium now lies beyond half of the X box length. The box set on the
+    // manager marked the context's images, so the next force calculation
+    // centers it, and not the setter.
+    std::vector<Double4> coordinates =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    CHECK(coordinates[0].x == 18.0);
+    ctx->calculateForces(false, true, false);
+    coordinates = apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    CHECK(coordinates[0].x == -12.0);
+  }
+
+  SECTION("PsfReachesTheAtomDataAndTheGroups") {
+    ctx->setBoxDimensions({40.0, 41.0, 42.0});
+    REQUIRE(fm->isInitialized());
+    REQUIRE(ctx->getGroups().size() == 2);
+
+    // A copy of the PSF with other charges and masses, and with both ions in
+    // one group.
+    auto other = std::make_shared<CharmmPSF>(*psf);
+    other->setAtomCharges({0.5, -0.5});
+    other->getMasses() = {30.0, 40.0};
+    other->getGroups() = {MakeInt2(0, 1)};
+
+    fm->setPsf(other);
+
+    CHECK(ctx->getPsf() == other);
+    CHECK(fm->getPsf() == other);
+    CHECK(fm->isInitialized());
+    CHECK(ctx->getGroups().size() == 1);
+
+    const std::vector<Double4> coordinates =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    CHECK(coordinates[0].w == 0.5);
+    CHECK(coordinates[1].w == -0.5);
+
+    const std::vector<Double4> velocities =
+        apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
+    CHECK(velocities[0].w == 1.0 / 30.0);
+    CHECK(velocities[1].w == 1.0 / 40.0);
+  }
+
+  SECTION("ParametersCompleteTheSetup") {
+    auto incomplete = std::make_shared<CharmmContext>();
+    incomplete->setPsf(psf);
+    incomplete->setBoxDimensions({40.0, 41.0, 42.0});
+    const std::shared_ptr<ForceManager> manager = incomplete->getForceManager();
+    REQUIRE(manager->isInitialized() == false);
+
+    manager->setPrm(prm);
+
+    CHECK(incomplete->getPrm() == prm);
+    CHECK(manager->isInitialized());
+  }
+
+  SECTION("PbcReachesTheCentering") {
+    ctx->setBoxDimensions({30.0, 41.0, 42.0});
+    ctx->setCoordinates(std::vector<double>{18.0, 3.0, 5.0, 2.82, 2.82, 2.82});
+
+    fm->setPeriodicBoundaryCondition(PBC::P21);
+
+    CHECK(ctx->getPeriodicBoundaryCondition() == PBC::P21);
+    CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
+
+    // The setters stored the coordinates as given.
+    std::vector<Double4> coordinates =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    CHECK(coordinates[0].x == 18.0);
+
+    // Centering uses the condition that was set on the manager: the sodium
+    // crosses an x face, so the screw axis also reflects its y and z.
+    ctx->imageCentering();
+    coordinates = apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    CHECK(coordinates[0].x == -12.0);
+    CHECK(coordinates[0].y == -3.0);
+    CHECK(coordinates[0].z == -5.0);
+    CHECK(coordinates[1].x == 2.82);
+  }
+
+  SECTION("RejectedValuesChangeNeitherObject") {
+    ctx->setBoxDimensions({40.0, 40.0, 40.0});
+    REQUIRE(fm->isInitialized());
+
+    // The manager's own check of the lengths comes first.
+    apo_test::CheckApoCharmmError(
+        [&fm](void) { fm->setBoxDimensions({40.0, 0.0, 40.0}); },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Box dimension at index 1 must be positive; observed 0.000000");
+    CHECK((fm->getBoxDimensions() == std::vector<double>{40.0, 40.0, 40.0}));
+    CHECK((ctx->getBoxDimensions() == std::vector<double>{40.0, 40.0, 40.0}));
+
+    // Only the context knows its atom count.
+    auto larger = std::make_shared<CharmmPSF>();
+    larger->setNumAtoms(3);
+    apo_test::CheckApoCharmmError(
+        [&fm, &larger](void) { fm->setPsf(larger); },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Atom count mismatch between CharmmContext and CharmmPSF; expected 2, "
+        "observed 3");
+    CHECK(fm->getPsf() == psf);
+    CHECK(fm->isInitialized());
+
+    // The manager's own check comes first and keeps its message.
+    auto force = std::make_shared<P1OnlyTestForce>();
+    fm->subscribe(force, "p1_only", std::make_shared<cudaStream_t>(),
+                  force->getForce(), force->getEnergyVirial());
+    apo_test::CheckApoCharmmError(
+        [&fm](void) { fm->setPeriodicBoundaryCondition(PBC::P21); },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Subscribed force does not support periodic boundary condition value "
+        "2");
+    CHECK(fm->getPeriodicBoundaryCondition() == PBC::P1);
+    CHECK(ctx->getPeriodicBoundaryCondition() == PBC::P1);
+    fm->unsubscribe(force);
+  }
+}
+
+TEST_CASE("ForceManagerChecksItsDistancesWhenForcesAreCalculated") {
+  auto fm = CreatePBCCompatibilityForceManager();
+  CudaContainer<Float4> xyzq(
+      std::vector<Float4>{MakeFloat4(0.0f, 0.0f, 0.0f, 1.0f),
+                          MakeFloat4(2.82f, 2.82f, 2.82f, -1.0f)});
+
+  SECTION("BoxBeforeCutoff") {
+    // The default cutoff of 14 A does not fit a 20 A box. The manager
+    // initializes anyway, without its direct-space force.
+    fm.setBoxDimensions({20.0, 20.0, 20.0});
+    REQUIRE_NOTHROW(fm.initialize());
+    CHECK(fm.isInitialized() == true);
+    CHECK(fm.isDirectForceDirty() == true);
+
+    // The neighbor-list reset builds nothing, and the force calculation
+    // reports the cutoff.
+    CHECK_NOTHROW(fm.resetNeighborList(xyzq.getDeviceArray().data()));
+    apo_test::CheckApoCharmmError(
+        [&fm, &xyzq](void) {
+          fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Cutoff must be positive and not exceed half the X box dimension; "
+        "cutoff 14.000000, X box dimension 20.000000");
+    CHECK(fm.isInitialized() == true);
+
+    // Distances that fit, set after the box, let the next force calculation
+    // build the force and its neighbor list.
+    fm.setCutoff(9.0f);
+    fm.setCtofnb(8.0f);
+    fm.setCtonnb(7.0f);
+    CHECK_NOTHROW(
+        fm.calcForce(xyzq.getDeviceArray().data(), false, true, true));
+    CHECK(fm.isDirectForceDirty() == false);
+
+    // The force that this calculation built gives the energy and the virial
+    // of a manager whose distances fit from the start.
+    auto reference = CreatePBCCompatibilityForceManager();
+    reference.setCutoff(9.0f);
+    reference.setCtofnb(8.0f);
+    reference.setCtonnb(7.0f);
+    reference.setBoxDimensions({20.0, 20.0, 20.0});
+    reference.initialize();
+    reference.resetNeighborList(xyzq.getDeviceArray().data());
+    reference.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+    CHECK(apo_test::CopyScalarToHost(fm.getPotentialEnergy()) ==
+          Approx(apo_test::CopyScalarToHost(reference.getPotentialEnergy()))
+              .epsilon(0.0)
+              .margin(1.0e-8));
+    apo_test::CheckVectorsClose<double>(
+        "virial of the late build", fm.getVirial().getHostArray(),
+        reference.getVirial().getHostArray(), 1.0e-8);
+  }
+
+  SECTION("CutoffRaisedAfterInitialization") {
+    fm.setBoxDimensions({30.0, 30.0, 30.0});
+    fm.initialize();
+    REQUIRE(fm.isDirectForceDirty() == false);
+
+    fm.setCutoff(16.0f);
+    apo_test::CheckApoCharmmError(
+        [&fm, &xyzq](void) {
+          fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Cutoff must be positive and not exceed half the X box dimension; "
+        "cutoff 16.000000, X box dimension 30.000000");
+    CHECK(fm.isInitialized() == true);
+  }
+
+  SECTION("BoxShrunkAfterInitialization") {
+    fm.setBoxDimensions({30.0, 30.0, 30.0});
+    fm.initialize();
+    REQUIRE(fm.isDirectForceDirty() == false);
+
+    // A box that the cutoff no longer fits marks the direct-space force, and
+    // the next force calculation reports the cutoff.
+    fm.setBoxDimensions({26.0, 30.0, 30.0});
+    CHECK(fm.isDirectForceDirty() == true);
+    apo_test::CheckApoCharmmError(
+        [&fm, &xyzq](void) {
+          fm.calcForce(xyzq.getDeviceArray().data(), false, true, true);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Cutoff must be positive and not exceed half the X box dimension; "
+        "cutoff 14.000000, X box dimension 26.000000");
+  }
+}
+
+TEST_CASE("ForceManagerAutomaticFftGridFollowsTheBox") {
+  auto fm = CreatePBCCompatibilityForceManager();
+
+  // A grid that was never set is recomputed for every box: the largest even
+  // number that does not exceed each length.
+  fm.setBoxDimensions({50.0, 51.0, 52.9});
+  apo_test::CheckVectorsEqual<int>("grid of the first box", fm.getFFTGrid(),
+                                   std::vector<int>{50, 50, 52});
+  fm.setBoxDimensions({60.0, 60.0, 60.0});
+  apo_test::CheckVectorsEqual<int>("grid of the second box", fm.getFFTGrid(),
+                                   std::vector<int>{60, 60, 60});
+
+  // An initialized manager rebuilds its reciprocal-space force for a new grid.
+  fm.initialize();
+  REQUIRE(fm.isReciprocalForceDirty() == false);
+  fm.setBoxDimensions({64.0, 60.0, 60.0});
+  CHECK(fm.isReciprocalForceDirty() == true);
+  apo_test::CheckVectorsEqual<int>("grid after initialization", fm.getFFTGrid(),
+                                   std::vector<int>{64, 60, 60});
+
+  // A copy keeps following its own box.
+  ForceManager copy(fm);
+  copy.setBoxDimensions({40.0, 40.0, 40.0});
+  apo_test::CheckVectorsEqual<int>("grid of the copy", copy.getFFTGrid(),
+                                   std::vector<int>{40, 40, 40});
+
+  // A grid that is set stays as set.
+  fm.setFFTGrid(32, 32, 32);
+  fm.setBoxDimensions({70.0, 70.0, 70.0});
+  apo_test::CheckVectorsEqual<int>("grid that was set", fm.getFFTGrid(),
+                                   std::vector<int>{32, 32, 32});
 }

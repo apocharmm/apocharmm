@@ -18,10 +18,11 @@
 /**
  * @brief Identifies the orthogonal crystal symmetry owned by CharmmContext.
  *
- * @ref CharmmContext accepts `CUBIC`, `TETRAGONAL`, and `ORTHORHOMBIC`;
- * `UNSET` represents an unconfigured, unusable crystal; it does not select an
- * aperiodic system. The type may change between completed propagation calls
- * when the current box is compatible with the new selection. Box lengths do
+ * @ref CharmmContext accepts `CUBIC`, `TETRAGONAL`, and `ORTHORHOMBIC`.
+ * `UNSET` represents an unconfigured, unusable crystal and does not select an
+ * aperiodic system. The type may change between completed propagation calls.
+ * The setter stores it without consulting the box, and the piston and the
+ * restart reader and writer check the pair when they use it. Box lengths do
  * not determine or change the type. An attached piston must be explicitly
  * initialized after a type change before its state is used again.
  * Langevin-piston degrees of freedom and restart crystal labels use this same

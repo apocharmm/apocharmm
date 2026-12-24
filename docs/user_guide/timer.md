@@ -88,17 +88,18 @@ The profile lists these rows, each with its time in seconds:
       velocity, and restart files. Only the reading counts: the PSF reader's
       later topology set-up does not.
     - `Context setup`: constructing contexts and force managers, initializing
-      force managers, and the context calls that load state (`setPsf()`,
+      force managers, the context calls that load state (`setPsf()`,
       `setPrm()`, `setForceManager()`, `setCoordinates()`,
       `setCoordinatesCharges()`, `setCharges()`, `setMasses()`,
       `setVelocities()`, `setVelocitiesInverseMasses()`,
       `assignVelocitiesAtTemperature()`, `setPeriodicBoundaryCondition()`,
-      `setFixedAtoms()`), and the first neighbor list after a force manager is
-      initialized. `setBoxDimensions()` itself is not timed, because the
-      Langevin piston calls it in every step; the initialization it can
+      `setFixedAtoms()`), and the image centering and the neighbor list of a
+      `calculatePotentialEnergy()` call that follows a setter.
+      `setBoxDimensions()` itself is not timed, but the initialization it can
       trigger is.
     - `Integrator setup`: attaching a context to an integrator,
-      `initialize()`, and restart loading.
+      `initialize()`, and restart loading. Attaching and `initialize()`
+      include the image centering and the neighbor list that follow a setter.
     - `Minimizer setup`: attaching a context to a minimizer.
   - `Dynamics total`: the `propagate()` calls that completed, from the end of
     their argument checks to the end of their last subscriber callback.

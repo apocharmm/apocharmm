@@ -490,20 +490,6 @@ TEST_CASE("CudaIntegratorBasePropagationValidation") {
         "CharmmContext must be set before propagation");
   }
 
-  SECTION("RequiresForceManager") {
-    auto sourceContext = MakeInitializedContext();
-    auto contextWithoutForceManager =
-        std::make_shared<CharmmContext>(*sourceContext);
-    REQUIRE(contextWithoutForceManager->getForceManager() == nullptr);
-
-    CudaIntegratorProbe integrator(TIME_STEP);
-    integrator.setCharmmContext(contextWithoutForceManager);
-
-    apo_test::CheckApoCharmmError(
-        [&]() { integrator.propagate(1); }, ApoCharmmErrorCode::NotInitialized,
-        "CharmmContext must have a ForceManager before propagation");
-  }
-
   SECTION("RequiresInitializedForceManager") {
     auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
                                                   "toppar_water_ions.str");
@@ -561,6 +547,13 @@ TEST_CASE("CudaIntegratorBasePropagationValidation") {
     // x, y, and z is removed.
     CHECK(integrator.getNumDegreesOfFreedom() ==
           context->getNumDegreesOfFreedom() - 3);
+
+    // A condition set on the manager reaches the context, which the integrator
+    // reads: under P21 only the net translation along x is removed.
+    context->getForceManager()->setPeriodicBoundaryCondition(PBC::P21);
+    integrator.initialize();
+    CHECK(integrator.getNumDegreesOfFreedom() ==
+          context->getNumDegreesOfFreedom() - 1);
   }
 
   SECTION("PositiveStepCountPropagates") {

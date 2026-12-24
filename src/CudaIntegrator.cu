@@ -115,6 +115,9 @@ void CudaIntegrator::setCharmmContext(std::shared_ptr<CharmmContext> context) {
     this->updateDegreesOfFreedom();
     this->resetHighFrequencyTerms();
     m_PressureCalculator.clearPressure();
+    // The start-up keeps copies of the coordinates, so marked images are
+    // centered first.
+    this->centerMarkedImages();
     this->initializeImpl();
     m_CoordinatesVelocitiesRevision =
         context->getCoordinatesVelocitiesRevision();
@@ -422,6 +425,9 @@ void CudaIntegrator::initialize(void) {
   this->updateDegreesOfFreedom();
   this->resetHighFrequencyTerms();
   m_PressureCalculator.clearPressure();
+  // The start-up keeps copies of the coordinates, so marked images are
+  // centered first.
+  this->centerMarkedImages();
   this->initializeImpl();
   m_CoordinatesVelocitiesRevision =
       m_Context->getCoordinatesVelocitiesRevision();
@@ -561,6 +567,9 @@ void CudaIntegrator::propagate(const int numSteps) {
   }
 
   for (int i = 0; i < numSteps; i++) {
+    // A setter that a subscriber called during the run marks the images. They
+    // are centered between steps.
+    this->centerMarkedImages();
     this->propagateOneStepImpl();
 
     m_TotNumSteps++;
@@ -773,6 +782,13 @@ void CudaIntegrator::resetNeighborList(void) {
   return;
 }
 
+void CudaIntegrator::centerMarkedImages(void) {
+  if (m_Context->hasMarkedImages())
+    this->resetNeighborList();
+
+  return;
+}
+
 void CudaIntegrator::computeStartUpState(void) {
   this->initializeImpl();
   return;
@@ -811,14 +827,7 @@ void CudaIntegrator::requirePropagationReady(void) const {
   APOCHARMM_REQUIRE(m_Context != nullptr, ApoCharmmErrorCode::NotInitialized,
                     "CharmmContext must be set before propagation");
 
-  const std::shared_ptr<ForceManager> forceManager =
-      m_Context->getForceManager();
-
-  APOCHARMM_REQUIRE(
-      forceManager != nullptr, ApoCharmmErrorCode::NotInitialized,
-      "CharmmContext must have a ForceManager before propagation");
-
-  APOCHARMM_REQUIRE(forceManager->isInitialized(),
+  APOCHARMM_REQUIRE(m_Context->getForceManager()->isInitialized(),
                     ApoCharmmErrorCode::NotInitialized,
                     "ForceManager must be initialized before propagation");
 
@@ -852,9 +861,9 @@ void CudaIntegrator::updateDegreesOfFreedom(void) {
   // global motion is conserved and none is removed. The P21 screw axis maps a
   // translation along y or z onto its opposite, so only the x translation is
   // conserved under P21.
-  const bool removesNone =
-      this->usesLangevinDynamics() || m_Context->getNumFixedAtoms() > 0 ||
-      (forceManager != nullptr && forceManager->anchorsSystem());
+  const bool removesNone = this->usesLangevinDynamics() ||
+                           m_Context->getNumFixedAtoms() > 0 ||
+                           forceManager->anchorsSystem();
   const bool removesYZ =
       !removesNone && m_Context->getPeriodicBoundaryCondition() != PBC::P21;
   m_RemovedMotions = {!removesNone, removesYZ, removesYZ};
@@ -864,6 +873,12 @@ void CudaIntegrator::updateDegreesOfFreedom(void) {
   m_NumDegreesOfFreedom =
       std::max(1, m_Context->getNumDegreesOfFreedom() - numRemovedMotions);
 
+  return;
+}
+
+void CudaIntegrator::updateBoxDimensions(
+    const std::vector<double> &boxDimensions) {
+  m_Context->updateBoxDimensions(boxDimensions);
   return;
 }
 

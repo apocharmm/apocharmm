@@ -56,21 +56,20 @@ There are two ways to construct a context:
 1. `CharmmContext(psf, parameters)`. The context creates its own
    `ForceManager`, imports the PSF charges, masses, and fixed atoms, and waits
    for valid box dimensions before force-manager initialization.
-2. `CharmmContext(force_manager)`. The context imports any PSF already present
-   in the manager, with its charges, masses, and fixed atoms, as well as the
-   parameters, box, and periodic-boundary state. A complete uninitialized
-   manager is initialized during construction. A force manager serves one
-   context, so a manager that another live context uses is refused.
+2. `CharmmContext(force_manager)`. The context imports the charges, masses,
+   and fixed atoms of the manager's PSF and uses the manager's parameters, box,
+   periodic boundary condition, and nonbonded settings. A complete
+   uninitialized manager is initialized during construction. A force manager
+   serves one context, so a manager that another live context uses is refused.
 
 Holonomic constraints are on by default. To run without them, call
-`useHolonomicConstraints(False)` once the context has a PSF and a force
-manager, and before attaching an integrator, which reads the setting when it
-is attached.
+`useHolonomicConstraints(False)` before attaching an integrator, which reads
+the setting when it is attached.
 
-The force manager is complete, and is initialized, when the context has a
-`ForceManager`, a PSF, parameters, and exactly three finite positive box
-dimensions. Coordinates are not required for that, and the periodic boundary
-condition defaults to `P1`. `PeriodicBoundaryCondition.UNSET` is rejected by
+The force manager is complete, and is initialized, when it has a PSF,
+parameters, and exactly three finite positive box dimensions. Coordinates are
+not required for that, and the periodic boundary condition defaults to `P1`.
+`PeriodicBoundaryCondition.UNSET` is rejected by
 `setPeriodicBoundaryCondition()`.
 
 Crystal symmetry is independent of periodic-boundary selection and edge lengths.
@@ -79,16 +78,15 @@ Call `setCrystalType()` on the context with `CUBIC`, `TETRAGONAL`, or
 state. The default `UNSET` is an unusable crystal configuration and does not
 select an aperiodic system. Change the type only between completed propagation
 calls, with no concurrent context use or subscriber callback in progress.
-Repeating the current type is allowed and validates the current box.
 A cubic box requires equal X, Y, and Z lengths. A tetragonal box requires equal
 X and Y lengths. An orthorhombic crystal may also have equal edges and remains
 orthorhombic. No type is inferred from the lengths.
 
-You may select the type before setting lengths, or after compatible lengths have
-been supplied. `setBoxDimensions()` validates subsequent length updates against
-the selected type. Piston and restart operations additionally validate the
-current crystal box. The DCD cell record contains the orthogonal lattice matrix
-rather than a crystal-type label and does not require a selected type.
+The type and the box can be set in either order, because neither setter
+consults the other. A Langevin piston checks the pair when it is attached and
+when it is initialized, and restart files check it when they are read and
+written. The DCD cell record contains the orthogonal lattice matrix rather than
+a crystal-type label and does not require a selected type.
 
 For cubic heating followed by orthorhombic dynamics, keep the same context and
 call `setCrystalType(ORTHORHOMBIC)` after the heating call finishes. Equal cubic
@@ -102,16 +100,23 @@ and random seeds; it does not require regenerating atomic velocities. Piston
 initialization rebuilds dependent piston and half-step state. Do not change
 the context type from inside a propagation callback.
 
-For custom nonbonded configuration, call `setKappa()`, `setCutoff()`,
-`setCtonnb()`, `setCtofnb()`, `setFFTGrid()`, `setPmeSplineOrder()`, and
-`setVdwType()` before the operation that supplies the final initialization
-prerequisite, so the forces are built once. In the PSF/parameter construction
-path, setting valid box dimensions normally triggers initialization.
+The nonbonded settings can be made in any order: `setKappa()`, `setCutoff()`,
+`setCtonnb()`, `setCtofnb()`, `setFFTGrid()`, `setPmeSplineOrder()`,
+`setVdwType()`, and `setPeriodicBoundaryCondition()` can be called before or
+after the box. A force calculation requires `ctonnb < ctofnb < cutoff` and a
+cutoff of at most half the X box length, and reports values that do not fit.
+Settings made before the box build the forces once. An FFT grid that was never
+set with `setFFTGrid()` follows the box that `setBoxDimensions()` sets: each
+dimension is the largest even number that does not exceed the box length. A
+constant-pressure run and a restart file change the box and keep the grid.
+These settings belong to the force manager, so a script that replaces the
+manager with `setForceManager()` makes them afterwards.
 
-Coordinates can be supplied before or after the box. If coordinates are already
-present when initialization occurs, setup finishes by image-centering the
-coordinates and building the neighbor list. A later successful coordinate
-update rebuilds the neighbor list when the manager was already initialized.
+Coordinates can be supplied before or after the box and are stored as given.
+The next force calculation, minimization, or dynamics run, or the attachment
+of an integrator, moves each group whose center lies outside the half-box
+range by one box length (image centering) and builds the neighbor list, so
+coordinates that are read back before it are the ones that were set.
 
 The degree-of-freedom count is established by `useHolonomicConstraints()` and is
 recomputed automatically after successful force-manager initialization. It is
@@ -146,8 +151,9 @@ kilocalories per mole. Force uses kilocalories per mole per angstrom.
 
 ## Behavior and Limitations
 
-`setCoordinatesCharges()` and `setCoordinates()` image groups and rebuild the
-neighbor list when the force manager is already initialized. Charge-only
+`setCoordinatesCharges()`, `setCoordinates()`, `setBoxDimensions()`, and
+`setPeriodicBoundaryCondition()` store their values. The next force
+calculation images the groups and rebuilds the neighbor list. Charge-only
 changes do not rebuild it.
 
 `assignVelocitiesAtTemperature()` draws from the context's random generator,

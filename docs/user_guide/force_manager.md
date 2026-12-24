@@ -21,10 +21,10 @@ context, for example with `calculatePotentialEnergy()` or by an integrator.
   sentinel, not an aperiodic calculation.
 - The pair-list cutoff must be positive and no greater than half the X box
   length.
-- Switching starts at `ctonnb` and ends at `ctofnb`. Initialization and every
-  rebuild after a change require `ctonnb < ctofnb < cutoff`. The setters do
-  not check the order, so the three values can be changed in any order before
-  the next force calculation.
+- Switching starts at `ctonnb` and ends at `ctofnb`, and
+  `ctonnb < ctofnb < cutoff` must hold. A force calculation checks both rules
+  and reports values that do not fit. No setter checks them, so the three
+  distances and the box can be set in any order.
 - The aggregate energy is updated only by a calculation that requests energy.
   Otherwise the previous value remains and is stale.
 - A force manager serves one context. A context refuses a manager that another
@@ -72,22 +72,27 @@ uninitialized. The defaults are:
 | Pair-list cutoff | `14.0` | angstroms |
 | `ctonnb` | `10.0` | switching onset (CHARMM CTONNB), angstroms |
 | `ctofnb` | `12.0` | switching cutoff (CHARMM CTOFNB), angstroms |
-| FFT grid | `(-1, -1, -1)` | automatic selection |
+| FFT grid | `(-1, -1, -1)` | follows the box |
 | PME spline order | `4` | dimensionless, 4, 6, or 8 |
 | PBC | `PeriodicBoundaryCondition.P1` | translational periodicity |
 | VDW model | `VdwType.VFSW` | native model code `3` |
 | Energy printing | disabled | standard output side effect |
 
-Before initialization, provide:
+A manager that serves a context is initialized as soon as it has:
 
-1. a PSF;
-2. a parameter set;
-3. exactly three finite positive box dimensions; and
-4. a positive pair-list cutoff no greater than half the X box length.
+1. a PSF,
+2. a parameter set, and
+3. exactly three finite positive box dimensions.
 
-When any FFT dimension remains non-positive, initialization selects an even
-dimension based on the corresponding box length, with a minimum of two. A box
-length below 2 angstroms gets that minimum together with a warning banner.
+The box, the periodic boundary condition, and the nonbonded settings can be
+set in any order.
+
+An FFT grid that was never set with `setFFTGrid()` follows the box: whenever a
+box is set, each dimension becomes the largest even number that does not
+exceed the box length, with a minimum of two. A box length below 2 angstroms
+gets that minimum together with a warning banner. The grid stays when a
+constant-pressure run or a restart file changes the box, and a grid that
+`setFFTGrid()` set stays as set.
 
 The settings can be changed at any time. On an initialized manager, a change of
 the parameters (through `CharmmContext.setPrm()`), the periodic boundary
@@ -134,8 +139,14 @@ components match CHARMM's.
 A subscribed force is evaluated with every later force calculation.
 
 When an evaluation does not request energy, the previous aggregate energy
-remains observable and is stale; the same holds for the virial when it is not
+remains observable and is stale. The same holds for the virial when it is not
 requested.
+
+`setBoxDimensions()` and `setPeriodicBoundaryCondition()` on a manager that
+serves a context are the same as the context's methods of those names: the box
+initializes the manager when it completes the set-up, and the next force
+calculation centers the coordinates in the new box, or under the new
+condition, and rebuilds the neighbor list.
 
 In the CHARMM energy tables, the restraint energies appear in CHARMM's lines:
 the harmonic and distance restraints under `CONSTR>`, the center-of-mass

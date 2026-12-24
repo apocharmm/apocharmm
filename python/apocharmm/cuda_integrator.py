@@ -364,7 +364,9 @@ class CudaIntegrator(_ApoObject):
         @throws TypeError If `context` is not a `CharmmContext`.
         @throws RuntimeError If this integrator or `context` has been closed.
         @throws ApoCharmmError With native status
-        `APO_STATUS_INVALID_ARGUMENT` for null or duplicate attachment,
+        `APO_STATUS_INVALID_ARGUMENT` for null or duplicate attachment or for a
+        cutoff or switching distances that do not fit when the start-up
+        calculates forces,
         `APO_STATUS_NOT_INITIALIZED` for missing context or concrete
         prerequisites, `APO_STATUS_NOT_IMPLEMENTED` for direct base
         initialization, `APO_STATUS_CUDA_ERROR` for CUDA initialization

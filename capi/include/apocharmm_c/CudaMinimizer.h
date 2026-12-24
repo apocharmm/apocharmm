@@ -309,9 +309,10 @@ APOCHARMM_C_API apo_status apo_cuda_minimizer_get_total_minimization_wall_time(
  * @retval APO_STATUS_OK The minimization finished and `*exit_reason` was
  * written.
  * @retval APO_STATUS_INVALID_ARGUMENT The view, native object, or output is
- * `NULL`, `num_steps` is not positive, or every atom is fixed.
+ * `NULL`, `num_steps` is not positive, every atom is fixed, or the cutoff or
+ * the switching distances of the force manager do not fit.
  * @retval APO_STATUS_NOT_INITIALIZED No context is attached, or its force
- * manager is missing or not initialized.
+ * manager is not initialized.
  * @retval APO_STATUS_NOT_IMPLEMENTED The force manager is composite.
  * @retval APO_STATUS_CUDA_ERROR A kernel, transfer, force calculation, or
  * synchronization failed.

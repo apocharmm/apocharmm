@@ -501,20 +501,15 @@ def check_crystal_phase_change() -> None:
         )
         integrator.propagate(1)
         context.setBoxDimensions((50.0, 51.0, 52.0))
-        apo_test.expect_apo_error(
-            "unequal ORTH box rejects reverse change to CUBIC",
-            lambda: context.setCrystalType(apo.CrystalType.CUBIC),
-            apo.APO_STATUS_INVALID_ARGUMENT,
-            "Box dimensions (50.000000, 51.000000, 52.000000) are incompatible with the cubic (X == Y == Z) crystal type",
-            "CharmmContext.setCrystalType(crystal_type)",
-        )
+        context.setCrystalType(apo.CrystalType.CUBIC)
         apo_test.assert_equal(
-            "failed change preserves context crystal",
+            "the setter stores CUBIC with an unequal box",
             context.getCrystalType(),
-            apo.CrystalType.ORTHORHOMBIC,
+            apo.CrystalType.CUBIC,
         )
+        context.setCrystalType(apo.CrystalType.ORTHORHOMBIC)
         apo_test.assert_sequence_close(
-            "failed change leaves piston state usable",
+            "crystal changes leave piston state usable",
             integrator.getPistonMass(),
             orth_masses,
             TOLERANCE,

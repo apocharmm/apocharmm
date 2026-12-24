@@ -576,13 +576,6 @@ TEST_CASE("CharmmContextStateHelpersUseNotInitialized") {
         ApoCharmmErrorCode::NotInitialized, "CharmmPSF is not set");
   }
 
-  SECTION("MissingForceManager") {
-    CharmmContext context;
-    apo_test::CheckApoCharmmError(
-        [&context](void) { static_cast<void>(context.getKappa()); },
-        ApoCharmmErrorCode::NotInitialized, "ForceManager is not set");
-  }
-
   SECTION("UninitializedForceManager") {
     CharmmContext context;
     context.setForceManager(std::make_shared<ForceManager>());
@@ -603,15 +596,6 @@ TEST_CASE("CharmmContextStateHelpersUseNotInitialized") {
     apo_test::CheckApoCharmmError(
         [&context](void) { context.useHolonomicConstraints(true); },
         ApoCharmmErrorCode::NotInitialized, "CharmmPSF is not set");
-  }
-
-  SECTION("MissingForceManagerForConstraints") {
-    CharmmContext context;
-    std::shared_ptr<CharmmPSF> psf = MakePsf();
-    context.setPsf(psf);
-    apo_test::CheckApoCharmmError(
-        [&context](void) { context.useHolonomicConstraints(true); },
-        ApoCharmmErrorCode::NotInitialized, "ForceManager is not set");
   }
 
   SECTION("MissingImageBoxDimensions") {
@@ -1183,18 +1167,6 @@ TEST_CASE("CapiCharmmContextMapsStateAndNativeValidation") {
     CHECK(std::string(apo_last_error()).empty() == true);
   }
 
-  SECTION("MissingForceManager") {
-    CharmmContextHandle context = MakeDefaultContext();
-    apo_force_manager staleForceManager;
-    apo_force_manager *forceManager = &staleForceManager;
-
-    apo_test::CheckStatusAndDiagnostic(
-        apo_charmm_context_get_force_manager(&forceManager, context.get()),
-        APO_STATUS_NOT_INITIALIZED,
-        "apo_charmm_context_get_force_manager: ForceManager is not set");
-    CHECK(forceManager == nullptr);
-  }
-
   SECTION("MissingVelocityState") {
     CharmmContextHandle context = MakeDefaultContext();
     const double velocities[3] = {0.0, 0.0, 0.0};
@@ -1384,14 +1356,17 @@ TEST_CASE("CapiCharmmContextCrystalTypeOwnership") {
   const double orthogonalBox[3] = {50.0, 51.0, 52.0};
   REQUIRE(apo_charmm_context_set_box_dimensions(context.get(), orthogonalBox,
                                                 3) == APO_STATUS_OK);
-  apo_test::CheckNativeError(
-      apo_charmm_context_set_crystal_type(context.get(),
-                                          APO_CRYSTAL_TYPE_CUBIC),
-      APO_STATUS_INVALID_ARGUMENT, "InvalidArgument",
-      "apo_charmm_context_set_crystal_type",
+  // The setters store the type and the box independently, and the native check
+  // of the pair reports a cubic type with unequal lengths.
+  REQUIRE(apo_charmm_context_set_crystal_type(
+              context.get(), APO_CRYSTAL_TYPE_CUBIC) == APO_STATUS_OK);
+  apo_test::CheckApoCharmmError(
+      [&context](void) { context->object->requireCrystalBox(); },
+      ApoCharmmErrorCode::InvalidArgument,
       "Box dimensions (50.000000, 51.000000, 52.000000) are incompatible with "
-      "the cubic (X == Y == Z) crystal type",
-      "src/CharmmContext.cu", "setCrystalType");
+      "the cubic (X == Y == Z) crystal type");
+  REQUIRE(apo_charmm_context_set_crystal_type(
+              context.get(), APO_CRYSTAL_TYPE_ORTHORHOMBIC) == APO_STATUS_OK);
   REQUIRE(apo_charmm_context_get_crystal_type(&observed, context.get()) ==
           APO_STATUS_OK);
   CHECK(observed == APO_CRYSTAL_TYPE_ORTHORHOMBIC);
@@ -1507,4 +1482,73 @@ TEST_CASE("CapiCharmmContextPrintsTheGpuReport") {
   CHECK(report.find(" GPU> CharmmContext uses CUDA device ") == 0);
   CHECK(report.find("\n GPU> PCI ") == lineEnd);
   CHECK(report.find('\n', lineEnd + 1) == report.size() - 1);
+}
+
+TEST_CASE("CapiForceManagerSettersReachTheCharmmContext") {
+  ContextInputs inputs;
+  CharmmContextHandle context = MakeContext(inputs);
+  apo_force_manager *forceManager = &inputs.forceManagerHandle;
+
+  bool isInitialized = true;
+  REQUIRE(apo_force_manager_is_initialized(&isInitialized, forceManager) ==
+          APO_STATUS_OK);
+  CHECK(isInitialized == false);
+
+  // A box set on the manager is the context's box and completes the set-up.
+  const double box[3] = {40.0, 40.0, 40.0};
+  REQUIRE(apo_force_manager_set_box_dimensions(forceManager, box, 3) ==
+          APO_STATUS_OK);
+  REQUIRE(apo_force_manager_is_initialized(&isInitialized, forceManager) ==
+          APO_STATUS_OK);
+  CHECK(isInitialized == true);
+
+  double observedBox[3] = {0.0, 0.0, 0.0};
+  REQUIRE(apo_charmm_context_get_box_dimensions(
+              observedBox, 3, context.get()) == APO_STATUS_OK);
+  CHECK(observedBox[0] == 40.0);
+  CHECK(observedBox[1] == 40.0);
+  CHECK(observedBox[2] == 40.0);
+
+  double volume = 0.0;
+  REQUIRE(apo_charmm_context_get_volume(&volume, context.get()) ==
+          APO_STATUS_OK);
+  CHECK(volume == 64000.0);
+
+  // A grid that was never set follows every box that is set.
+  int grid[3] = {0, 0, 0};
+  REQUIRE(apo_force_manager_get_fft_grid(grid, 3, forceManager) ==
+          APO_STATUS_OK);
+  CHECK(grid[0] == 40);
+  CHECK(grid[1] == 40);
+  CHECK(grid[2] == 40);
+
+  const double largerBox[3] = {50.0, 52.0, 54.0};
+  REQUIRE(apo_force_manager_set_box_dimensions(forceManager, largerBox, 3) ==
+          APO_STATUS_OK);
+  REQUIRE(apo_force_manager_get_fft_grid(grid, 3, forceManager) ==
+          APO_STATUS_OK);
+  CHECK(grid[0] == 50);
+  CHECK(grid[1] == 52);
+  CHECK(grid[2] == 54);
+
+  // The setter accepts a cutoff that does not fit the box, and the force
+  // calculation reports it.
+  REQUIRE(apo_force_manager_set_cutoff(forceManager, 30.0) == APO_STATUS_OK);
+  apo_status status = APO_STATUS_OK;
+  CHECK_NOTHROW((status = apo_charmm_context_calculate_potential_energy(
+                     context.get(), false, false)));
+  apo_test::CheckNativeError(
+      status, APO_STATUS_INVALID_ARGUMENT, "InvalidArgument",
+      "apo_charmm_context_calculate_potential_energy",
+      "Cutoff must be positive and not exceed half the X box dimension; "
+      "cutoff 30.000000, X box dimension 50.000000",
+      "src/ForceManager.cu", "rebuildDirtyForces");
+
+  // A condition set on the manager is the context's condition.
+  REQUIRE(apo_force_manager_set_periodic_boundary_condition(
+              forceManager, APO_PBC_P21) == APO_STATUS_OK);
+  apo_pbc pbc = APO_PBC_UNSET;
+  REQUIRE(apo_charmm_context_get_periodic_boundary_condition(
+              &pbc, context.get()) == APO_STATUS_OK);
+  CHECK(pbc == APO_PBC_P21);
 }

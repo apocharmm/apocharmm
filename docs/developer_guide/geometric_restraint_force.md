@@ -88,10 +88,11 @@ does not require stored box lengths for its geometry.
 The manager accepts this force only under `PBC::P1`. Its
 `ForceManager::setPeriodicBoundaryCondition()` validates compatibility before
 changing its state, so a rejected PBC mutation preserves the manager's previous
-configuration. `CharmmContext::setPeriodicBoundaryCondition()` forwards the
-value to its manager before storing it, and `CharmmContext::setForceManager()`
-applies a stored condition to the incoming manager first, so a rejection leaves
-the context unchanged as well. `PBC::UNSET` is an invalid sentinel, not an
+configuration. `CharmmContext::setPeriodicBoundaryCondition()` stores the
+value in its manager through the same check, and
+`CharmmContext::setForceManager()` applies a condition that was set on the
+replaced manager to the incoming manager first, so a rejection leaves the
+context unchanged as well. `PBC::UNSET` is an invalid sentinel, not an
 aperiodic mode.
 
 ## Ownership and Lifetime

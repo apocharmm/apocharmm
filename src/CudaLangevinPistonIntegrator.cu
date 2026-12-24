@@ -862,7 +862,7 @@ void CudaLangevinPistonIntegrator::propagateOneStepImpl(void) {
                         std::to_string(pressure[0]) + " atm");
   }
 
-  m_Context->setBoxDimensions(boxDimensions.getHostArray());
+  this->updateBoxDimensions(boxDimensions.getHostArray());
 
   this->prepareStep();
   this->computeStepForces();

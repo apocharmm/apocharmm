@@ -34,9 +34,12 @@
  * calculations.
  *
  * A context stores coordinates, charges, velocities, inverse masses,
- * thermodynamic bookkeeping, periodic-box state, and force-evaluation output.
- * It shares ownership of an attached @ref CharmmPSF,
- * @ref CharmmParameters, and @ref ForceManager.
+ * thermodynamic bookkeeping, the crystal type, and force-evaluation output.
+ * Every context has a @ref ForceManager from construction and shares its
+ * ownership. The PSF, the parameter set, the box, and the periodic boundary
+ * condition are stored once, in that manager: the context's getters read them
+ * there, and its setters do the context's part and store the value in the
+ * manager.
  *
  * Coordinates and charges are maintained as both single-precision and
  * double-precision @ref CudaContainer mirrors. Velocities and inverse masses
@@ -53,20 +56,20 @@
  * makes the context's GPU current with makeDeviceCurrent(), and the force
  * manager, integrators, and minimizers attached to the context run on it.
  *
- * The force manager stores only a weak backlink to the context. Construct a
- * context through `std::make_shared<CharmmContext>` when the backlink is
- * required.
+ * The force manager stores only a weak backlink to the context, through which
+ * the manager's own setters for those four values run the context's setters.
+ * Construct a context through `std::make_shared<CharmmContext>`, so that the
+ * backlink can be stored. A manager without it stores a value itself, and the
+ * next setter of the context does the context's part.
  *
  * The class performs no internal locking. Concurrent access requires external
  * synchronization whenever any participating operation can mutate the context,
  * an attached collaborator, a returned container, or device storage.
  *
- * Copy construction takes a GPU like any new context, deep-copies the
- * context-owned containers to it, and shares the PSF and parameter objects,
- * but does not copy the force-manager association. The selected crystal
- * symmetry is copied. Copy assignment is deleted, because a context owns its
- * GPU slot and the arrays on that GPU. No implicit move operations are
- * generated because a copy constructor is explicitly declared.
+ * A context cannot be copied or assigned, because it owns its GPU slot, the
+ * arrays on that GPU, and a force manager that serves it alone. No implicit
+ * move operations are generated because the copy operations are explicitly
+ * declared.
  *
  * @warning Operations that update host state and then perform CUDA work are not
  * transactional. A CUDA or backend failure can leave already-applied host-side
@@ -77,23 +80,23 @@
 class CharmmContext : public std::enable_shared_from_this<CharmmContext> {
 public:
   /**
-   * @brief Constructs an incomplete context without molecular collaborators.
+   * @brief Constructs an incomplete context with an empty ForceManager.
    *
-   * The atom count and degree-of-freedom count are initialized to `-1`, the box
-   * is unset, the crystal type is `CRYSTAL::UNSET`, the stored random seed is
-   * zero, and coordinate, charge, velocity, and inverse-mass storage is empty.
-   * The constructor takes a GPU for the context, makes it current, and prints
-   * which one (see the class description).
+   * The context creates a new, unconfigured @ref ForceManager, so a context
+   * always has one. The atom count and degree-of-freedom count are initialized
+   * to `-1`, the box is unset, the crystal type is `CRYSTAL::UNSET`, the stored
+   * random seed is zero, and coordinate, charge, velocity, and inverse-mass
+   * storage is empty. The constructor takes a GPU for the context, makes it
+   * current, and prints which one (see the class description).
    *
    * Holonomic constraints are enabled, as in the PSF/parameter and
    * ForceManager constructors. Once the force manager is initialized, the
    * degree-of-freedom count subtracts them, and integrators and minimizers
    * apply them. To run without them, call `useHolonomicConstraints(false)`
-   * after a PSF and a force manager are attached and before an integrator is
-   * attached.
+   * after a PSF is attached and before an integrator is attached.
    *
    * @post The context cannot perform force calculations until a PSF,
-   * parameters, force manager, valid box, and coordinates have been supplied.
+   * parameters, a valid box, and coordinates have been supplied.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if no GPU is
    * visible or a CUDA call that takes or reports the GPU fails.
@@ -103,17 +106,17 @@ public:
   /**
    * @brief Constructs a context from a PSF and CHARMM parameters.
    *
-   * The context retains shared ownership of both arguments, creates and retains
-   * a new `ForceManager`, copies atom charges, masses, fixed atoms, and groups
-   * from the PSF, enables holonomic-constraint degree-of-freedom accounting,
-   * and selects a seed with `std::random_device`. The force manager remains
-   * uninitialized until a valid three-dimensional box is also available. The
-   * context takes a GPU first, like the default constructor.
+   * The context gives both arguments to its new `ForceManager`, which retains
+   * shared ownership of them, copies atom charges, masses, fixed atoms, and
+   * groups from the PSF, enables holonomic-constraint degree-of-freedom
+   * accounting, and selects a seed with `std::random_device`. The force
+   * manager remains uninitialized until a valid three-dimensional box is also
+   * available. The context takes a GPU first, like the default constructor.
    *
    * @param[in] psf Shared PSF owner. The pointer must be non-null and is
-   * retained by the context.
+   * retained by the context's force manager.
    * @param[in] prm Shared parameter-set owner. The pointer must be non-null and
-   * is retained by the context.
+   * is retained by the context's force manager.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * either pointer is null or imported state violates a native validation rule.
@@ -129,15 +132,16 @@ public:
   /**
    * @brief Constructs a context from an existing ForceManager.
    *
-   * The context retains shared ownership of `fm` and imports any PSF, with its
-   * charges, masses, and fixed atoms, as well as the parameters,
-   * periodic-boundary condition, and box already stored by the manager.
-   * Holonomic constraints are enabled, as in the default and PSF/parameter
-   * constructors. When the imported state is complete, construction
-   * initializes the manager if needed and computes the constrained
-   * degree-of-freedom count. The context takes a GPU first, like the default
-   * constructor. A manager initialized on another GPU moves to it (see
-   * setForceManager()).
+   * The context retains shared ownership of `fm`, which replaces the empty
+   * manager of the default constructor, and imports the charges, masses,
+   * fixed atoms, and groups of any PSF that the manager stores. The
+   * parameters, the periodic boundary condition, and the box stay in the
+   * manager, where the context reads them. Holonomic constraints are enabled,
+   * as in the default and PSF/parameter constructors. When the manager's state
+   * is complete, construction initializes the manager if needed and computes
+   * the constrained degree-of-freedom count. The context takes a GPU first,
+   * like the default constructor. A manager initialized on another GPU moves
+   * to it (see setForceManager()).
    *
    * An incomplete force manager is accepted. Operations requiring initialized
    * force storage continue to report a not-initialized error until the missing
@@ -166,23 +170,10 @@ public:
   ~CharmmContext(void) noexcept;
 
   /**
-   * @brief Constructs a context from another context's stored state.
-   *
-   * The copy takes a GPU like any new context, so it can run on another GPU
-   * than `other`. Context-owned coordinate, velocity, inverse-mass, fixed-atom,
-   * and group containers are deep-copied to it. PSF and parameter objects
-   * remain shared. Energy table history is reset.
-   *
-   * The force-manager association is not copied, so the result cannot evaluate
-   * forces until a force manager is attached separately.
-   *
-   * @param[in] other Context whose current state is copied. The source remains
-   * unchanged.
-   *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if taking a GPU
-   * or copying a context-owned CUDA container fails.
+   * @brief Copy construction is deleted: a context owns its GPU slot, the
+   * arrays on that GPU, and a force manager that serves it alone.
    */
-  CharmmContext(const CharmmContext &other);
+  CharmmContext(const CharmmContext &other) = delete;
 
   /**
    * @brief Copy assignment is deleted: a context owns its GPU slot and the
@@ -194,9 +185,9 @@ public: // Setters
   /**
    * @brief Sets the CHARMM parameter set used by the context.
    *
-   * The context retains shared ownership of `prm` and forwards the same native
-   * object to an attached force manager. Supplying the final missing piece of a
-   * complete configuration can initialize the force manager.
+   * The context stores `prm` in its force manager, which retains shared
+   * ownership of it. Supplying the final missing piece of a complete
+   * configuration initializes the force manager.
    *
    * @param[in] prm Shared parameter-set owner. The pointer must be non-null and
    * is retained.
@@ -217,13 +208,13 @@ public: // Setters
   /**
    * @brief Sets the molecular PSF and imports its atom data.
    *
-   * The context retains shared ownership of `psf`, sets the atom count, copies
-   * charges in elementary-charge units, copies masses in atomic mass units,
-   * replaces the fixed atoms with the PSF's fixed-atom flags (see
-   * @ref setFixedAtoms), copies the PSF's groups to the device (see
-   * @ref getGroups), and forwards the PSF to an attached force manager.
-   * Changing from one positive atom count to a different positive atom count
-   * is rejected.
+   * The context sets the atom count, copies charges in elementary-charge
+   * units, copies masses in atomic mass units, replaces the fixed atoms with
+   * the PSF's fixed-atom flags (see @ref setFixedAtoms), copies the PSF's
+   * groups to the device (see @ref getGroups), and stores the PSF in its force
+   * manager, which retains shared ownership of it. A manager that was
+   * initialized is initialized again. Changing from one positive atom count to
+   * a different positive atom count is rejected.
    *
    * Resizing atom storage invalidates previously borrowed element references,
    * iterators, and device pointers from the coordinate/charge and
@@ -248,12 +239,16 @@ public: // Setters
   /**
    * @brief Sets the ForceManager associated with the context.
    *
-   * The context retains shared ownership of `fm`. Existing context PSF,
-   * parameter, box, and periodic-boundary state take precedence and are pushed
-   * into the manager. State absent from the context is imported from the
-   * manager. Imported box lengths must respect any selected context crystal
-   * type; the manager never changes that type. A complete uninitialized manager
-   * is initialized automatically.
+   * The context retains shared ownership of `fm`, which replaces the manager
+   * it had. The PSF, the parameters, and the box of the replaced manager take
+   * precedence and are stored in `fm`. So is its periodic boundary condition,
+   * when one was ever set on it, through the context or directly. A value that
+   * the replaced manager does not have stays as `fm` has it, and the context
+   * then imports the atom data of the PSF in `fm`. The nonbonded settings
+   * (kappa, the cutoff, the switching distances, the FFT grid, the spline
+   * order, and the van der Waals model) are those of `fm`. A complete
+   * uninitialized manager is initialized automatically, and the images are
+   * marked for centering.
    *
    * When the context is owned by `std::shared_ptr`, the manager receives a weak
    * backlink to the context. No ownership cycle is created.
@@ -267,8 +262,9 @@ public: // Setters
    * construction: the next call of a setter that reconciles the context with
    * its manager (setPrm(), setPsf(), setForceManager(), setBoxDimensions(),
    * setPeriodicBoundaryCondition(), setCoordinates(), or
-   * setCoordinatesCharges()) stores it, as does linkBackForceManager(),
-   * which the C ABI create functions call right after construction.
+   * setCoordinatesCharges()) stores it, as do getForceManager() and
+   * linkBackForceManager(), which the C ABI create functions call right after
+   * construction.
    *
    * @param[in] fm Shared force-manager owner. The pointer must be non-null and
    * is retained.
@@ -281,9 +277,9 @@ public: // Setters
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if native
    * force initialization fails for another runtime condition.
    *
-   * @post If the context stores a periodic boundary condition that a force
-   * subscribed to `fm` does not support, the call fails before the context
-   * replaces its manager.
+   * @post If a periodic boundary condition was set on the replaced manager
+   * and a force subscribed to `fm` does not support it, the call fails before
+   * the context replaces its manager.
    * @warning Replacing the manager can invalidate force, energy, virial,
    * constraint, and stride references obtained from the previous manager.
    */
@@ -318,13 +314,14 @@ public: // Setters
    * @brief Sets coordinates and charges from `Double4` records.
    *
    * The vector must contain exactly one record per atom. Components `x`, `y`,
-   * and `z` are Cartesian coordinates in angstroms; component `w` is charge in
-   * elementary-charge units. Values are copied into double-precision storage,
-   * converted to `Float4` for single-precision storage, and transferred to both
-   * device mirrors.
+   * and `z` are Cartesian coordinates in angstroms, and component `w` is
+   * charge in elementary-charge units. Values are copied into double-precision
+   * storage, converted to `Float4` for single-precision storage, and
+   * transferred to both device mirrors.
    *
-   * If the force manager was already initialized, a successful update
-   * image-centers the coordinates and rebuilds its neighbor list.
+   * The coordinates are stored as given. The images are marked, and the next
+   * force calculation centers them and rebuilds the neighbor list, so
+   * coordinates that are read back before it are the ones that were set.
    *
    * @param[in] coordinatesCharges Contiguous host records in atom order. The
    * input is borrowed for the call and is not retained.
@@ -334,12 +331,11 @@ public: // Setters
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::InvalidArgument` if the record count differs from the
    * context atom count or an initialized non-composite force manager's count.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a transfer,
-   * image-centering operation, synchronization, or neighbor-list rebuild fails.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a transfer
+   * or a triggered initialization fails.
    *
    * @post On success, the host and device coordinate/charge mirrors represent
-   * the supplied values, subject to any periodic image-centering performed
-   * during neighbor-list rebuilding.
+   * the supplied values.
    */
   void setCoordinatesCharges(const std::vector<Double4> &coordinatesCharges);
 
@@ -393,8 +389,9 @@ public: // Setters
    * double-precision array, converted for the single-precision array, and
    * transferred to both device mirrors.
    *
-   * If the force manager was already initialized, a successful update
-   * image-centers coordinates and rebuilds its neighbor list.
+   * The coordinates are stored as given. The images are marked, and the next
+   * force calculation centers them and rebuilds the neighbor list, so
+   * coordinates that are read back before it are the ones that were set.
    *
    * @param[in] coordinates Contiguous host coordinates in atom order. The input
    * is borrowed for the call and is not retained.
@@ -404,8 +401,8 @@ public: // Setters
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::InvalidArgument` if the coordinate count differs from
    * the atom count.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a transfer,
-   * image-centering operation, synchronization, or neighbor-list rebuild fails.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a transfer
+   * or a triggered initialization fails.
    */
   void setCoordinates(const std::vector<Double3> &coordinates);
 
@@ -674,26 +671,23 @@ public: // Setters
   /**
    * @brief Sets the periodic boundary condition.
    *
-   * The selected value is stored in the context and forwarded to an attached
-   * force manager. Supplying this state can initialize a complete force
-   * manager. If the manager was already initialized and coordinates are
-   * present, a successful update image-centers the coordinates and rebuilds the
-   * neighbor list.
+   * The selected value is stored in the context's force manager, which first
+   * checks it against its subscribed forces. Supplying this state can
+   * initialize a complete force manager. After a change, the next force
+   * calculation centers the coordinates under the new condition and rebuilds
+   * the neighbor list.
    *
    * @param[in] pbc Runnable periodic boundary condition. The accepted values
    * are `PBC::P1` and `PBC::P21`. `PBC::UNSET` is an invalid sentinel and does
    * not select an aperiodic system.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * `pbc` is `PBC::UNSET`, is not a recognized enumerator, is not supported by
-   * a force subscribed to the attached manager, or the completed force
-   * configuration is rejected.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if
-   * initialization, image centering, synchronization, or neighbor-list
-   * rebuilding fails in CUDA.
+   * `pbc` is `PBC::UNSET`, is not a recognized enumerator, or is not supported
+   * by a force subscribed to the manager.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a triggered
+   * initialization fails in CUDA.
    *
-   * @post If the attached manager rejects `pbc`, the context keeps its previous
-   * condition.
+   * @post If the manager rejects `pbc`, the previous condition stays.
    */
   void setPeriodicBoundaryCondition(const PBC pbc);
 
@@ -701,17 +695,15 @@ public: // Setters
    * @brief Selects this context's orthogonal crystal symmetry.
    *
    * A supported type may be selected or changed between completed propagation
-   * calls. Repeating the current type leaves it unchanged after validating the
-   * box. Equal edge lengths never imply or change a crystal type.
+   * calls. The type and the box are stored independently, so they can be set
+   * in either order, and requireCrystalBox() checks the pair where it is used.
+   * Equal edge lengths never imply or change a crystal type.
    *
    * @param[in] crystalType `CRYSTAL::CUBIC`, `CRYSTAL::TETRAGONAL`, or
    * `CRYSTAL::ORTHORHOMBIC`.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * the value is unsupported or an established box is non-finite, non-positive,
-   * or incompatible with the requested type. Cubic boxes require X == Y == Z;
-   * tetragonal boxes require X == Y. Orthorhombic boxes may have equal or
-   * unequal positive edges.
-   * @post The type is retained only after all validation succeeds.
+   * the value is not one of the three types.
+   * @post The type is retained only after the validation succeeds.
    * @post Coordinates, atomic velocities, and random seeds are unchanged.
    * @pre No propagation call or concurrent operation may be using this context.
    * Do not change the type from a subscriber callback during propagation.
@@ -726,25 +718,22 @@ public: // Setters
    * @brief Sets the orthorhombic box dimensions.
    *
    * `boxDimensions` must contain `[x, y, z]` lengths in angstroms. The context
-   * requires exactly three finite positive values compatible with any selected
-   * crystal type. An attached force manager can also reject a configuration
-   * whose direct-space cutoff exceeds half the X dimension. With
-   * `CRYSTAL::UNSET`, lengths can be staged without inferring a crystal type.
+   * requires exactly three finite positive values and stores them in its force
+   * manager. The crystal type is not consulted here (see requireCrystalBox()).
    *
-   * Supplying the final missing setup state can initialize the force manager.
-   * An update of an initialized context does not rebuild the neighbor list;
-   * the integrators rebuild it on their own schedule.
+   * Supplying the final missing setup state initializes the force manager. An
+   * FFT grid that was never set follows the new box, a cutoff that does not
+   * fit the box is reported by the next force calculation, and the images are
+   * marked, so that the next force calculation centers the coordinates in the
+   * new box and rebuilds the neighbor list.
    *
    * @param[in] boxDimensions Three host values in X, Y, Z order. The input is
    * copied and is not retained.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * the vector does not contain exactly three positive values, conflicts with
-   * the selected crystal symmetry, or attached force-manager validation rejects
-   * the dimensions or cutoff.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if triggered
-   * initialization, image centering, synchronization, or neighbor-list
-   * rebuilding fails.
+   * the vector does not contain exactly three finite positive values.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a triggered
+   * initialization fails.
    */
   void setBoxDimensions(const std::vector<double> &boxDimensions);
 
@@ -765,22 +754,21 @@ public: // Setters
    * The method recomputes the degree-of-freedom count from the free atoms,
    * PSF water molecules, and the force manager's SHAKE atom records. It
    * controls whether those constraints are subtracted from the reported
-   * degree-of-freedom count; it does not itself execute a constraint solver.
+   * degree-of-freedom count. It does not itself execute a constraint solver.
    *
    * Each free atom contributes three degrees of freedom, and only constraints
    * that involve a free atom are subtracted. The count removes no global
-   * motion; each integrator subtracts the net translations that it removes
+   * motion. Each integrator subtracts the net translations that it removes
    * (`CudaIntegrator::getNumDegreesOfFreedom()`). A count that would not be
    * positive is reported as one, so that temperatures computed from it stay
    * finite and positive.
    *
    * @param[in] usingHolonomicConstraints `true` to subtract recognized water
-   * and SHAKE constraints; `false` to count three degrees of freedom per free
+   * and SHAKE constraints, `false` to count three degrees of freedom per free
    * atom.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no PSF or no force manager is
-   * attached.
+   * `ApoCharmmErrorCode::NotInitialized` if no PSF is attached.
    *
    * @post `getNumDegreesOfFreedom()` returns the newly computed count.
    */
@@ -825,14 +813,12 @@ public: // Setters
    * @param[in] kappa Ewald splitting parameter in inverse angstroms. The value
    * must be finite and non-negative.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `kappa` is non-finite or negative.
    *
-   * @warning Configure this value before force-manager initialization. The
-   * current setter updates stored configuration but does not rebuild already
-   * initialized reciprocal- or direct-space force objects.
+   * @note The value can be set before or after the box. An initialized force
+   * manager rebuilds its reciprocal- and direct-space forces before the next
+   * force calculation, so a value set before the box builds them once.
    */
   void setKappa(const float kappa);
 
@@ -840,17 +826,15 @@ public: // Setters
    * @brief Sets the direct-space neighbor-list cutoff.
    *
    * @param[in] cutoff Cutoff distance in angstroms. The value must be finite
-   * and positive. Force-manager initialization additionally requires it not to
-   * exceed half the X box length.
+   * and positive. A force calculation additionally requires it not to exceed
+   * half the X box length.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `cutoff` is non-finite or not positive.
    *
-   * @warning Configure this value before force-manager initialization. The
-   * current setter does not rebuild an already initialized neighbor-list
-   * implementation.
+   * @note The cutoff and the box can be set in either order. An initialized
+   * force manager rebuilds its direct-space force and its neighbor list before
+   * the next force calculation.
    */
   void setCutoff(const float cutoff);
 
@@ -860,14 +844,11 @@ public: // Setters
    * @param[in] ctonnb Distance in angstroms. The value must be finite and
    * positive.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `ctonnb` is non-finite or not positive.
    *
-   * @note Force-manager initialization and direct-space rebuilds require
-   * `ctonnb < ctofnb < cutoff`. Configure it before force-manager
-   * initialization.
+   * @note A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+   * values can be set in any order, before or after the box.
    */
   void setCtonnb(const float ctonnb);
 
@@ -877,14 +858,11 @@ public: // Setters
    * @param[in] ctofnb Distance in angstroms. The value must be finite and
    * positive.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `ctofnb` is non-finite or not positive.
    *
-   * @note Force-manager initialization and direct-space rebuilds require
-   * `ctonnb < ctofnb < cutoff`. Configure it before force-manager
-   * initialization.
+   * @note A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+   * values can be set in any order, before or after the box.
    */
   void setCtofnb(const float ctofnb);
 
@@ -896,12 +874,11 @@ public: // Setters
    * @param[in] nfftz Positive number of grid points along Z.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
-   * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::InvalidArgument` if any dimension is not positive.
    *
-   * @warning Configure the grid before force-manager initialization. The
-   * current setter does not rebuild an initialized PME object.
+   * @note A grid that was never set follows the box, and a grid that is set
+   * here stays as set. An initialized force manager rebuilds its
+   * reciprocal-space force before the next force calculation.
    */
   void setFFTGrid(const int nfftx, const int nffty, const int nfftz);
 
@@ -912,13 +889,11 @@ public: // Setters
    *
    * @param[in] pmeSplineOrder Dimensionless spline order, 4, 6, or 8.
    *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `pmeSplineOrder` is not 4, 6, or 8.
    *
-   * @warning Configure the order before force-manager initialization. The
-   * current setter does not rebuild an initialized PME object.
+   * @note An initialized force manager rebuilds its reciprocal-space force
+   * before the next force calculation.
    */
   void setPmeSplineOrder(const int pmeSplineOrder);
 
@@ -929,12 +904,10 @@ public: // Setters
    * `VDW_DBEXP`, with numeric range `[1, 6]`.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
-   * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::InvalidArgument` if `vdwType` is outside `[1, 6]`.
    *
-   * @warning Configure the model before force-manager initialization. The
-   * current setter does not rebuild an initialized direct-space force object.
+   * @note An initialized force manager rebuilds its direct-space force before
+   * the next force calculation.
    */
   void setVdwType(const int vdwType);
 
@@ -994,11 +967,10 @@ public: // Getters
   const CudaContainer<Double4> &getVelocitiesInverseMasses(void) const;
 
   /**
-   * @brief Returns the stored periodic boundary condition.
+   * @brief Returns the periodic boundary condition.
    *
-   * @return Current `PBC` value. A default-constructed context stores
-   * `PBC::P1` even before periodic-boundary state has been explicitly marked
-   * present.
+   * @return The `PBC` value that the force manager stores, which is `PBC::P1`
+   * until another one is set.
    */
   PBC getPeriodicBoundaryCondition(void) const;
 
@@ -1012,11 +984,11 @@ public: // Getters
   CRYSTAL getCrystalType(void) const;
 
   /**
-   * @brief Returns the stored box dimensions.
+   * @brief Returns the box dimensions.
    *
-   * @return Borrowed const alias to the context-owned X, Y, Z vector in
-   * angstroms. Before valid dimensions are set, the vector contains the
-   * constructor sentinel values.
+   * @return Borrowed const alias to the force manager's X, Y, Z vector in
+   * angstroms, valid until the manager is replaced or destroyed. Before valid
+   * dimensions are set, the vector contains the manager's sentinel values.
    */
   const std::vector<double> &getBoxDimensions(void) const;
 
@@ -1143,7 +1115,7 @@ public: // Getters
    * container. No transfer or synchronization is performed.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
-   * the force manager is missing or not initialized.
+   * the force manager is not initialized.
    */
   const CudaContainer<Int4> &getShakeAtoms(void) const;
 
@@ -1154,7 +1126,7 @@ public: // Getters
    * parameter container. No transfer or synchronization is performed.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
-   * the force manager is missing or not initialized.
+   * the force manager is not initialized.
    */
   const CudaContainer<Float4> &getShakeParams(void) const;
 
@@ -1162,8 +1134,6 @@ public: // Getters
    * @brief Returns the stored Ewald splitting parameter.
    *
    * @return Kappa in inverse angstroms.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   float getKappa(void) const;
 
@@ -1171,8 +1141,6 @@ public: // Getters
    * @brief Returns the stored direct-space cutoff.
    *
    * @return Cutoff distance in angstroms.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   float getCutoff(void) const;
 
@@ -1180,8 +1148,6 @@ public: // Getters
    * @brief Returns the switching onset, CHARMM CTONNB.
    *
    * @return Stored `ctonnb` value in angstroms.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   float getCtonnb(void) const;
 
@@ -1189,8 +1155,6 @@ public: // Getters
    * @brief Returns the switching cutoff, CHARMM CTOFNB.
    *
    * @return Stored `ctofnb` value in angstroms.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   float getCtofnb(void) const;
 
@@ -1200,9 +1164,6 @@ public: // Getters
    * @return New three-element vector in X, Y, Z order. Values are
    * dimensionless grid-point counts and can be non-positive before automatic
    * or explicit grid selection.
-   *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   std::vector<int> getFFTGrid(void) const;
 
@@ -1210,8 +1171,6 @@ public: // Getters
    * @brief Returns the stored PME interpolation spline order.
    *
    * @return Dimensionless spline order, 4, 6, or 8, of a configured manager.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   int getPmeSplineOrder(void) const;
 
@@ -1219,8 +1178,6 @@ public: // Getters
    * @brief Returns the stored van der Waals model identifier.
    *
    * @return Native model code in the `VDW_VSH` through `VDW_DBEXP` range.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
    */
   int getVdwType(void) const;
 
@@ -1231,7 +1188,7 @@ public: // Getters
    * segments in the force manager's structure-of-arrays representation.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
-   * the force manager is missing or not initialized.
+   * the force manager is not initialized.
    */
   int getForceStride(void) const;
 
@@ -1268,43 +1225,32 @@ public: // Getters
   CudaContainer<Double4> &getVelocitiesInverseMasses(void);
 
   /**
-   * @brief Returns mutable box-dimension storage.
+   * @brief Returns the CharmmPSF.
    *
-   * @return Borrowed mutable alias to the context-owned X, Y, Z vector in
-   * angstroms.
-   *
-   * @warning Mutations through this alias bypass validation, do not update the
-   * internal box-present flag, are not forwarded to the force manager, and do
-   * not rebuild the neighbor list. They can also violate the selected crystal
-   * symmetry. Use @ref setBoxDimensions for supported updates; piston and
-   * restart operations revalidate the crystal box before consuming it.
-   */
-  std::vector<double> &getBoxDimensions(void);
-
-  /**
-   * @brief Returns the attached CharmmPSF.
-   *
-   * @return A copied shared owner of the PSF, or an empty pointer when no PSF
-   * is attached. The returned owner keeps the native PSF alive independently
-   * of the context.
+   * @return A copied shared owner of the PSF that the force manager stores, or
+   * an empty pointer when it has none. The returned owner keeps the native PSF
+   * alive independently of the context.
    */
   std::shared_ptr<CharmmPSF> getPsf(void);
 
   /**
-   * @brief Returns the attached CharmmParameters.
+   * @brief Returns the CharmmParameters.
    *
-   * @return A copied shared owner of the parameter set, or an empty pointer
-   * when no parameters are attached. The returned owner keeps the native
-   * object alive independently of the context.
+   * @return A copied shared owner of the parameter set that the force manager
+   * stores, or an empty pointer when it has none. The returned owner keeps the
+   * native object alive independently of the context.
    */
   std::shared_ptr<CharmmParameters> getPrm(void);
 
   /**
-   * @brief Returns the attached ForceManager.
+   * @brief Returns the context's ForceManager.
    *
-   * @return A copied shared owner of the manager, or an empty pointer when no
-   * manager is attached. The returned manager can outlive the context; its
-   * backlink to the context is weak.
+   * A context owned by `std::shared_ptr` also stores the manager's backlink
+   * here when it is missing, because a constructor cannot store it. The
+   * manager's setters reach the context through that backlink.
+   *
+   * @return A copied shared owner of the manager, never empty. The returned
+   * manager can outlive the context. Its backlink to the context is weak.
    */
   std::shared_ptr<ForceManager> getForceManager(void);
 
@@ -1316,7 +1262,7 @@ public: // Getters
    * host transfer is performed by this accessor.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    */
   CudaContainer<double> &getPotentialEnergy(void);
@@ -1331,7 +1277,7 @@ public: // Getters
    * @return Selected potential-energy sum in kilocalories per mole.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if component
    * transfer or stream synchronization fails.
@@ -1350,7 +1296,7 @@ public: // Getters
    * force object's X/Y/Z stride layout.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if stream
    * synchronization fails.
@@ -1367,7 +1313,7 @@ public: // Getters
    * container.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if a required
    * transfer or synchronization fails.
@@ -1404,7 +1350,7 @@ public: // Getters
    * @return Borrowed mutable alias to the initialized force manager's `Int4`
    * SHAKE atom container.
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    *
    * @warning Mutations bypass constraint validation and degree-of-freedom
@@ -1418,7 +1364,7 @@ public: // Getters
    * @return Borrowed mutable alias to the initialized force manager's `Float4`
    * SHAKE parameter container.
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    *
    * @warning Mutations bypass constraint validation and host/device coherence
@@ -1469,7 +1415,7 @@ public: // Specialized functions
    * updated.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized, the PSF is missing, or valid box dimensions are absent.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the kernel
    * launch or device synchronization fails.
@@ -1484,7 +1430,9 @@ public: // Specialized functions
    *
    * `imageCentering()` is called first, after which the force manager rebuilds
    * its neighbor list from the single-precision device coordinate/charge
-   * array.
+   * array. The integrators call this method at the start of a run and on
+   * their update schedule, the minimizers at the start of a minimization, and
+   * a force calculation when the images are marked.
    *
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if required force-manager, PSF, or box
@@ -1497,8 +1445,13 @@ public: // Specialized functions
   /**
    * @brief Computes forces, potential energy, and virial.
    *
+   * When a setter changed the coordinates, the box, the periodic boundary
+   * condition, or the manager since the images were last centered, the call
+   * first centers them and rebuilds the neighbor list (see
+   * resetNeighborList()).
+   *
    * The call delegates to `ForceManager::calcForce()` with energy and virial
-   * calculation enabled and then zeroes the forces on fixed atoms; the virial,
+   * calculation enabled and then zeroes the forces on fixed atoms. The virial,
    * computed before that, still includes them. When `print` is
    * `true`, it subsequently prints CHARMM's energy table (see
    * `apo::WriteEnergyTable`) to `std::cout` and updates the table's evaluation
@@ -1506,14 +1459,17 @@ public: // Specialized functions
    *
    * @param[in] reset Requests the force-manager reset mode. The current
    * `ForceManager` implementation rejects `true` as not implemented.
-   * @param[in] print `true` to print the CHARMM-style energy table; otherwise
+   * @param[in] print `true` to print the CHARMM-style energy table, otherwise
    * `false`.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
-   * the force manager is missing or not initialized.
+   * the force manager is not initialized.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotImplemented` if
    * `reset` is true or energy-table printing is requested for a composite force
    * manager.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * `ctonnb < ctofnb < cutoff` does not hold or the cutoff exceeds half the X
+   * box length.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if force,
    * energy, virial, transfer, or synchronization work fails.
    * @throws std::out_of_range If a required named energy component is absent
@@ -1526,7 +1482,8 @@ public: // Specialized functions
    * @brief Computes forces with selectable energy and virial accumulation.
    *
    * The forces on fixed atoms are zeroed after the evaluation (see
-   * @ref setFixedAtoms).
+   * @ref setFixedAtoms). Images that a setter marked are centered first, as in
+   * calculatePotentialEnergy().
    *
    * @param[in] reset Requests the force-manager reset mode. The current
    * `ForceManager` implementation rejects `true` as not implemented.
@@ -1534,10 +1491,13 @@ public: // Specialized functions
    * @param[in] calcVirial `true` to calculate virial components.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the force manager is missing or not
+   * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
    * initialized.
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotImplemented` if `reset` is true.
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * `ctonnb < ctofnb < cutoff` does not hold or the cutoff exceeds half the X
+   * box length.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if force,
    * energy, virial, or stream work fails.
    */
@@ -1574,13 +1534,10 @@ public: // Specialized functions
   void writeCoordinates(const std::filesystem::path &filePath) const;
 
   /**
-   * @brief Stores a weak context backlink in the attached ForceManager.
+   * @brief Stores a weak context backlink in the ForceManager.
    *
    * The operation uses `weak_from_this().lock()`. It has no effect when this
    * object is not currently owned by a `std::shared_ptr`.
-   *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no force manager is attached.
    *
    * @post When shared ownership exists, the force manager observes this context
    * through a non-owning weak pointer.
@@ -1595,8 +1552,9 @@ public: // Specialized functions
    * unavailable.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * current lengths violate the selected cubic or tetragonal equality rules.
-   * @note Piston and restart operations use this check before consuming state.
-   * It also detects invalid changes through the legacy mutable box alias.
+   * @note The piston and the restart reader and writer use this check before
+   * consuming state. setCrystalType() and setBoxDimensions() store their
+   * values without consulting each other, so the pair is checked here.
    */
   void requireCrystalBox(void) const;
 
@@ -1630,9 +1588,9 @@ protected:
    * @brief Formats and prints the current CHARMM energy table.
    *
    * The helper transfers total potential energy to host, obtains host force
-   * components, computes gradient RMS, prints the energy terms through
-   * `apo::WriteEnergyTable()`, and advances the context-local print-history
-   * counters.
+   * components, computes the gradient RMS over the three components of every
+   * free atom, prints the energy terms through `apo::WriteEnergyTable()`, and
+   * advances the context-local print-history counters.
    *
    * @pre The force manager is initialized and exposes all component names read
    * by the formatter.
@@ -1640,46 +1598,29 @@ protected:
   void printEnergyTable(void);
 
   /**
-   * @brief Imports collaborator state from the attached ForceManager.
+   * @brief Imports the atom data of the force manager's PSF.
    *
-   * Existing PSF atom storage is resized and initialized when the manager's PSF
-   * changes. Parameters, box dimensions, and periodic-boundary state are then
-   * copied into the context.
-   *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * import valid box lengths conflict with the selected crystal type.
+   * The device copy of the groups is refreshed, per-atom storage is sized, and
+   * charges, masses, and fixed atoms are imported when the atom count changed.
    */
   void syncStateFromForceManager(void);
 
   /**
-   * @brief Reconciles context state with the attached ForceManager.
-   *
-   * Context PSF, parameters, box, and periodic-boundary state take precedence
-   * when present. Missing context state is imported from the manager.
-   *
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * force manager is attached.
-   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * box syncrhonization conflicts with the selected crystal type.
-   */
-  void syncForceManagerFromState(void);
-
-  /**
    * @brief Reports whether force-manager initialization prerequisites exist.
    *
-   * @return `true` only when a force manager, PSF, parameters, and exactly
-   * three finite positive box dimensions are present.
+   * @return `true` only when the force manager has a PSF, parameters, and
+   * exactly three finite positive box dimensions.
    */
   bool hasCompleteForceManagerState(void) const;
 
   /**
    * @brief Initializes the force manager when all required state is available.
    *
-   * The helper returns without effect when the manager is missing, already
-   * initialized, or incomplete. After initialization it reimports manager
-   * state into the context.
+   * The helper initializes a complete manager and then imports the atom data
+   * of the manager's PSF again. It leaves an incomplete manager alone. For a
+   * manager that is already initialized it imports that atom data when the
+   * atom count differs, which is the case after a manager without a backlink
+   * was initialized on its own.
    */
   void initializeForceManagerIfReady(void);
 
@@ -1692,19 +1633,10 @@ protected:
   void requirePsf(void) const;
 
   /**
-   * @brief Requires an attached ForceManager.
+   * @brief Requires an initialized ForceManager.
    *
    * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no manager is attached.
-   */
-  void requireForceManager(void) const;
-
-  /**
-   * @brief Requires an attached and initialized ForceManager.
-   *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if the manager is missing or not
-   * initialized.
+   * `ApoCharmmErrorCode::NotInitialized` if the manager is not initialized.
    */
   void requireInitializedForceManager(void) const;
 
@@ -1712,9 +1644,7 @@ protected:
    * @brief Advances the context/force-manager setup state when possible.
    *
    * The helper establishes the weak backlink, initializes a complete manager,
-   * recomputes the degree-of-freedom count for initialized state, and rebuilds
-   * the neighbor list when initialization occurred after coordinates were
-   * supplied.
+   * and recomputes the degree-of-freedom count for initialized state.
    */
   void finalizeSetupIfReady(void);
 
@@ -1742,6 +1672,41 @@ protected:
    */
   void zeroFixedAtomForces(void);
 
+private:
+  // CudaIntegrator hands a box that a barostat scaled, or that a restart file
+  // holds, to updateBoxDimensions(), and asks hasMarkedImages() before it
+  // takes copies of the coordinates.
+  friend class CudaIntegrator;
+
+  /**
+   * @brief Stores box dimensions that an integrator changed.
+   *
+   * The force manager and its forces receive the box. Unlike
+   * setBoxDimensions(), the call keeps an FFT grid that follows the box,
+   * leaves the images as they are, because the integrators center them on
+   * their own schedule, and triggers no initialization.
+   *
+   * @param[in] boxDimensions Three finite positive lengths in angstroms.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+   * the vector does not hold exactly three finite positive values.
+   */
+  void updateBoxDimensions(const std::vector<double> &boxDimensions);
+
+  /**
+   * @brief Reports whether the images wait for centering.
+   *
+   * The force manager records the mark. calculateForces() and
+   * calculatePotentialEnergy() then center the images and rebuild the
+   * neighbor list first. An integrator asks before a start-up and before
+   * every step and centers them itself, because a force calculation inside a
+   * step must not move the coordinates.
+   *
+   * @return `true` when coordinates were set, the force manager is
+   * initialized, and the images were marked since they were last centered.
+   */
+  bool hasMarkedImages(void) const;
+
 protected:
   /** GPU this context runs on (see acquireDevice()). */
   int m_Device;
@@ -1751,22 +1716,15 @@ protected:
   /** Generator that `assignVelocitiesAtTemperature()` draws from. */
   std::mt19937 m_RandomGenerator;
 
-  /** Shared PSF owner retained by the context. */
-  std::shared_ptr<CharmmPSF> m_Psf;
-  /** Host and device copies of the PSF groups; see getGroups(). */
+  /** Host and device copies of the PSF groups. See getGroups(). */
   CudaContainer<Int2> m_Groups;
-  /** Shared parameter-set owner retained by the context. */
-  std::shared_ptr<CharmmParameters> m_Prm;
-  /** Orthorhombic X, Y, Z box lengths in angstroms. */
-  std::vector<double> m_BoxDimensions;
-  /** Records whether valid positive box dimensions were established. */
-  bool m_HasBoxDimensions;
   /** Authoritative crystal symmetry, explicitly selected between phases. */
   CRYSTAL m_CrystalType;
 
   /**
-   * Shared force-manager owner. The reverse manager-to-context association is
-   * weak.
+   * Shared force-manager owner, never empty. It stores the PSF, the
+   * parameters, the box, and the periodic boundary condition. The reverse
+   * manager-to-context association is weak.
    */
   std::shared_ptr<ForceManager> m_ForceManager;
 
@@ -1774,11 +1732,6 @@ protected:
   int m_NumAtoms;
   /** Degrees of freedom of the free atoms minus the counted constraints. */
   int m_NumDegreesOfFreedom;
-
-  /** Stored periodic-boundary condition. */
-  PBC m_Pbc;
-  /** Records whether periodic-boundary state was explicitly imported or set. */
-  bool m_HasPbc;
 
   /** Single-precision `[x, y, z, charge]` host/device mirrors. */
   CudaContainer<Float4> m_CoordinatesChargesSP;

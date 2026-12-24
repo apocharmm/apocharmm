@@ -218,6 +218,9 @@ TEST_CASE("CharmmContextRejectsInvalidStagedBoxDimensions") {
 TEST_CASE("CharmmContextOwnsExplicitCrystalType") {
   static_assert(!std::is_copy_assignable<CharmmContext>::value,
                 "A context owns its GPU slot, so it cannot be assigned");
+  static_assert(!std::is_copy_constructible<CharmmContext>::value,
+                "A context owns its GPU slot and its force manager, so it "
+                "cannot be copied");
 
   CharmmContext context;
   CHECK(context.getCrystalType() == CRYSTAL::UNSET);
@@ -250,24 +253,25 @@ TEST_CASE("CharmmContextOwnsExplicitCrystalType") {
   CHECK((context.getBoxDimensions() == std::vector<double>{40.0, 40.0, 40.0}));
   CHECK_NOTHROW(context.setCrystalType(CRYSTAL::ORTHORHOMBIC));
   context.setBoxDimensions({40.0, 41.0, 42.0});
+
+  // The type and the box are stored independently. The check of the pair
+  // reports a cubic type with unequal lengths.
+  CHECK_NOTHROW(context.setCrystalType(CRYSTAL::CUBIC));
+  CHECK(context.getCrystalType() == CRYSTAL::CUBIC);
+  CHECK((context.getBoxDimensions() == std::vector<double>{40.0, 41.0, 42.0}));
   apo_test::CheckApoCharmmError(
-      [&context](void) { context.setCrystalType(CRYSTAL::CUBIC); },
+      [&context](void) { context.requireCrystalBox(); },
       ApoCharmmErrorCode::InvalidArgument,
       "Box dimensions (40.000000, 41.000000, 42.000000) are incompatible with "
-      "the "
-      "cubic (X == Y == Z) crystal type");
-  CHECK(context.getCrystalType() == CRYSTAL::ORTHORHOMBIC);
-  CHECK((context.getBoxDimensions() == std::vector<double>{40.0, 41.0, 42.0}));
+      "the cubic (X == Y == Z) crystal type");
+  CHECK_NOTHROW(context.setCrystalType(CRYSTAL::ORTHORHOMBIC));
+  CHECK_NOTHROW(context.requireCrystalBox());
   apo_test::CheckApoCharmmError(
       [&context](void) { context.setCrystalType(CRYSTAL::UNSET); },
       ApoCharmmErrorCode::InvalidArgument,
       "Crystal type must be CRYSTAL::CUBIC, CRYSTAL::TETRAGONAL, or "
       "CRYSTAL::ORTHORHOMBIC; observed 0");
   CHECK(context.getCrystalType() == CRYSTAL::ORTHORHOMBIC);
-
-  CharmmContext copied(context);
-  CHECK(copied.getCrystalType() == CRYSTAL::ORTHORHOMBIC);
-  CHECK_NOTHROW(copied.requireCrystalBox());
 }
 
 TEST_CASE("CharmmContextValidatesCrystalBoxCompatibility") {
@@ -275,12 +279,15 @@ TEST_CASE("CharmmContextValidatesCrystalBoxCompatibility") {
     CharmmContext context;
     context.setBoxDimensions({40.0, 41.0, 42.0});
     CHECK(context.getCrystalType() == CRYSTAL::UNSET);
+
+    // The setter stores the type, and the check of the pair reports it.
+    context.setCrystalType(CRYSTAL::CUBIC);
+    CHECK(context.getCrystalType() == CRYSTAL::CUBIC);
     apo_test::CheckApoCharmmError(
-        [&context](void) { context.setCrystalType(CRYSTAL::CUBIC); },
+        [&context](void) { context.requireCrystalBox(); },
         ApoCharmmErrorCode::InvalidArgument,
         "Box dimensions (40.000000, 41.000000, 42.000000) are incompatible "
         "with the cubic (X == Y == Z) crystal type");
-    CHECK(context.getCrystalType() == CRYSTAL::UNSET);
     context.setCrystalType(CRYSTAL::ORTHORHOMBIC);
     CHECK_NOTHROW(context.requireCrystalBox());
   }
@@ -290,48 +297,52 @@ TEST_CASE("CharmmContextValidatesCrystalBoxCompatibility") {
       CharmmContext context;
       context.setCrystalType(type);
       context.setBoxDimensions({40.0, 40.0, 40.0});
+      CHECK_NOTHROW(context.requireCrystalBox());
       const std::string crystal = (type == CRYSTAL::CUBIC)
                                       ? "cubic (X == Y == Z)"
                                       : "tetragonal (X == Y)";
+
+      // The box setter stores any lengths, and the check of the pair reports
+      // the ones that do not fit the type.
+      context.setBoxDimensions({40.0, 41.0, 40.0});
+      CHECK((context.getBoxDimensions() ==
+             std::vector<double>{40.0, 41.0, 40.0}));
       apo_test::CheckApoCharmmError(
-          [&context]() { context.setBoxDimensions({40.0, 41.0, 40.0}); },
+          [&context](void) { context.requireCrystalBox(); },
           ApoCharmmErrorCode::InvalidArgument,
           "Box dimensions (40.000000, 41.000000, 40.000000) are incompatible "
           "with the " +
               crystal + " crystal type");
-      CHECK((context.getBoxDimensions() ==
-             std::vector<double>{40.0, 40.0, 40.0}));
+
+      context.setBoxDimensions({40.0, 40.0, 42.0});
       if (type == CRYSTAL::CUBIC) {
         apo_test::CheckApoCharmmError(
-            [&context]() { context.setBoxDimensions({40.0, 40.0, 42.0}); },
+            [&context](void) { context.requireCrystalBox(); },
             ApoCharmmErrorCode::InvalidArgument,
             "Box dimensions (40.000000, 40.000000, 42.000000) are incompatible "
             "with the cubic (X == Y == Z) crystal type");
       } else {
-        context.setBoxDimensions({40.0, 40.0, 42.0});
         CHECK_NOTHROW(context.requireCrystalBox());
       }
     }
   }
 
-  SECTION("MutableAliasIsRevalidated") {
+  SECTION("ManagerWithoutABacklinkIsRevalidated") {
+    // A context on the stack cannot give its manager a backlink, so the
+    // manager stores a box itself, and the crystal type is checked later.
     CharmmContext context;
     context.setCrystalType(CRYSTAL::CUBIC);
     context.setBoxDimensions({40.0, 40.0, 40.0});
-    context.getBoxDimensions()[1] = 41.0;
+    const std::shared_ptr<ForceManager> manager = context.getForceManager();
+    CHECK(manager->hasCharmmContext() == false);
+    manager->setBoxDimensions({40.0, 41.0, 40.0});
+    CHECK(
+        (context.getBoxDimensions() == std::vector<double>{40.0, 41.0, 40.0}));
     apo_test::CheckApoCharmmError(
-        [&context]() { context.requireCrystalBox(); },
+        [&context](void) { context.requireCrystalBox(); },
         ApoCharmmErrorCode::InvalidArgument,
         "Box dimensions (40.000000, 41.000000, 40.000000) are incompatible "
         "with the cubic (X == Y == Z) crystal type");
-    context.getBoxDimensions()[1] = std::numeric_limits<double>::infinity();
-    apo_test::CheckApoCharmmError(
-        [&context]() { context.requireCrystalBox(); },
-        ApoCharmmErrorCode::NotInitialized,
-        "Crystal box requires exactly 3 finite positive dimensions; observed "
-        "(40.000000, " +
-            std::to_string(std::numeric_limits<double>::infinity()) +
-            ", 40.000000)");
   }
 
   SECTION("UnconfiguredManagerCanBeStaged") {
@@ -348,13 +359,17 @@ TEST_CASE("CharmmContextValidatesCrystalBoxCompatibility") {
     manager->setBoxDimensions({40.0, 41.0, 42.0});
     CharmmContext context;
     context.setCrystalType(CRYSTAL::CUBIC);
+
+    // The manager is taken with its box, the type stays, and the check of the
+    // pair reports the conflict.
+    CHECK_NOTHROW(context.setForceManager(manager));
+    CHECK(context.getForceManager() == manager);
+    CHECK(context.getCrystalType() == CRYSTAL::CUBIC);
     apo_test::CheckApoCharmmError(
-        [&context, &manager]() { context.setForceManager(manager); },
+        [&context](void) { context.requireCrystalBox(); },
         ApoCharmmErrorCode::InvalidArgument,
         "Box dimensions (40.000000, 41.000000, 42.000000) are incompatible "
         "with the cubic (X == Y == Z) crystal type");
-    CHECK(context.getForceManager() == nullptr);
-    CHECK(context.getCrystalType() == CRYSTAL::CUBIC);
   }
 }
 
@@ -379,6 +394,228 @@ TEST_CASE("ForceManagerContextBackPointerDoesNotOwnCharmmContext") {
 
   CHECK(fm->hasCharmmContext() == false);
   CHECK(fm->getContext() == nullptr);
+}
+
+TEST_CASE("CharmmContextAlwaysHasAForceManager") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
+
+  SECTION("DefaultConstructionCreatesAnEmptyManager") {
+    auto ctx = std::make_shared<CharmmContext>();
+    const std::shared_ptr<ForceManager> fm = ctx->getForceManager();
+    REQUIRE(fm != nullptr);
+    CHECK(fm->isInitialized() == false);
+    CHECK(ctx->getPsf() == nullptr);
+    CHECK(ctx->getPrm() == nullptr);
+
+    // getForceManager() stores the backlink that the constructor could not.
+    CHECK(fm->getContext() == ctx);
+
+    // The four values live in the manager, where the context reads them.
+    ctx->setPsf(psf);
+    ctx->setPrm(prm);
+    ctx->setPeriodicBoundaryCondition(PBC::P21);
+    ctx->setBoxDimensions(BOX_DIMENSIONS);
+    CHECK(fm->getPsf() == psf);
+    CHECK(fm->getPrm() == prm);
+    CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
+    CHECK(&ctx->getBoxDimensions() == &fm->getBoxDimensions());
+    CHECK(fm->isInitialized() == true);
+  }
+
+  SECTION("ReplacementCarriesTheValuesOver") {
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
+    ctx->setPeriodicBoundaryCondition(PBC::P21);
+    ctx->setBoxDimensions(BOX_DIMENSIONS);
+    const std::shared_ptr<ForceManager> first = ctx->getForceManager();
+    REQUIRE(first->getContext() == ctx);
+
+    auto second = std::make_shared<ForceManager>();
+    ctx->setForceManager(second);
+
+    CHECK(ctx->getForceManager() == second);
+    CHECK(second->getPsf() == psf);
+    CHECK(second->getPrm() == prm);
+    CHECK(second->getPeriodicBoundaryCondition() == PBC::P21);
+    apo_test::CheckVectorsClose<double>("replacement box dimensions",
+                                        second->getBoxDimensions(),
+                                        BOX_DIMENSIONS, TOLERANCE);
+    CHECK(second->isInitialized() == true);
+    CHECK(second->getContext() == ctx);
+    CHECK(first->getContext() == nullptr);
+  }
+
+  SECTION("FreshContextKeepsTheConditionOfItsManager") {
+    auto fm = std::make_shared<ForceManager>(psf, prm);
+    fm->setPeriodicBoundaryCondition(PBC::P21);
+    fm->setBoxDimensions(BOX_DIMENSIONS);
+
+    // A context that never set a condition leaves the manager's in place.
+    auto ctx = std::make_shared<CharmmContext>(fm);
+    CHECK(ctx->getPeriodicBoundaryCondition() == PBC::P21);
+    CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
+  }
+
+  SECTION("OnlyAConditionThatWasSetIsCarriedOver") {
+    // A context on the stack gives its manager no backlink. The manager still
+    // records that its condition was set, so the next manager receives it.
+    CharmmContext context;
+    context.getForceManager()->setPeriodicBoundaryCondition(PBC::P21);
+    auto next = std::make_shared<ForceManager>();
+    context.setForceManager(next);
+    CHECK(next->getPeriodicBoundaryCondition() == PBC::P21);
+
+    // The P1 of a manager whose condition was never set is not carried over.
+    CharmmContext other;
+    other.setForceManager(std::make_shared<ForceManager>());
+    auto last = std::make_shared<ForceManager>();
+    last->setPeriodicBoundaryCondition(PBC::P21);
+    other.setForceManager(last);
+    CHECK(last->getPeriodicBoundaryCondition() == PBC::P21);
+  }
+
+  SECTION("ManagerWithoutABacklinkStillMarksTheImages") {
+    // A context on the stack gives its manager no backlink. The manager marks
+    // the images itself, so the next force calculation centers them.
+    CharmmContext context(psf, prm);
+    context.setBoxDimensions(BOX_DIMENSIONS);
+    context.setCoordinates(
+        std::vector<double>{18.0, 0.0, 0.0, 2.82, 2.82, 2.82});
+    context.calculateForces(false, true, false);
+    const std::shared_ptr<ForceManager> fm = context.getForceManager();
+    REQUIRE(fm->hasCharmmContext() == false);
+
+    fm->setBoxDimensions({30.0, 41.0, 42.0});
+    context.calculateForces(false, true, false);
+    CHECK(
+        apo_test::CopyToHost<Double4>(context.getCoordinatesChargesDP())[0].x ==
+        -12.0);
+  }
+
+  SECTION("NewInitializationBuildsANewNeighborList") {
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
+    ctx->setBoxDimensions(BOX_DIMENSIONS);
+    ctx->setCoordinates(std::vector<double>{0.0, 0.0, 0.0, 2.82, 2.82, 2.82});
+    ctx->calculatePotentialEnergy();
+    const double energy = apo_test::CopyScalarToHost(ctx->getPotentialEnergy());
+
+    // Setting the PSF again initializes the manager again, which leaves it
+    // without a neighbor list. The next force calculation builds one.
+    ctx->setPsf(psf);
+    REQUIRE(ctx->getForceManager()->isInitialized());
+    ctx->calculatePotentialEnergy();
+    CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
+          Approx(energy).epsilon(0.0).margin(1.0e-8));
+  }
+
+  SECTION("ManagerInitializedOnItsOwnIsImported") {
+    // A context on the stack gives its manager no backlink, so the manager
+    // can be completed and initialized without the context. The next context
+    // setter imports the atom data of the manager's PSF.
+    CharmmContext context;
+    const std::shared_ptr<ForceManager> fm = context.getForceManager();
+    fm->setPsf(psf);
+    fm->setPrm(prm);
+    fm->setBoxDimensions(BOX_DIMENSIONS);
+    fm->initialize();
+    CHECK(context.getNumAtoms() == -1);
+
+    context.setPeriodicBoundaryCondition(PBC::P1);
+    CHECK(context.getNumAtoms() == 2);
+    CHECK(context.getNumDegreesOfFreedom() == 6);
+  }
+}
+
+TEST_CASE("CharmmContextSetupDoesNotDependOnSetterOrder") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
+
+  // The sodium lies outside the 24 A box. Wrapped into it, x = 25 becomes 1.
+  // Wrapped into a 40 A box first, it would become -15 and then 9.
+  const std::vector<double> coordinates = {25.0, 1.0, 2.0, 2.82, 2.82, 2.82};
+  const std::vector<double> box = {24.0, 24.0, 24.0};
+
+  std::vector<double> energies;
+  std::vector<double> sodiumX;
+  for (int order = 0; order < 4; order++) {
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
+    const std::shared_ptr<ForceManager> fm = ctx->getForceManager();
+
+    switch (order) {
+    case 0:
+      // Distances, box, coordinates.
+      ctx->setCutoff(11.0f);
+      ctx->setCtofnb(10.0f);
+      ctx->setCtonnb(9.0f);
+      ctx->setBoxDimensions(box);
+      ctx->setCoordinates(coordinates);
+      break;
+    case 1:
+      // The box first, while the default cutoff of 14 A does not fit it.
+      ctx->setBoxDimensions(box);
+      ctx->setCoordinates(coordinates);
+      ctx->setCutoff(11.0f);
+      ctx->setCtofnb(10.0f);
+      ctx->setCtonnb(9.0f);
+      break;
+    case 2:
+      // Coordinates first, then another box, then the final box.
+      ctx->setCoordinates(coordinates);
+      ctx->setBoxDimensions({40.0, 40.0, 40.0});
+      ctx->setCtonnb(9.0f);
+      ctx->setCtofnb(10.0f);
+      ctx->setCutoff(11.0f);
+      ctx->setBoxDimensions(box);
+      break;
+    default:
+      // The same through the manager.
+      fm->setBoxDimensions(box);
+      ctx->setCoordinates(coordinates);
+      fm->setCutoff(11.0f);
+      fm->setCtofnb(10.0f);
+      fm->setCtonnb(9.0f);
+      break;
+    }
+
+    // Before the first force calculation the coordinates are the ones that
+    // were set.
+    CHECK(apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP())[0].x ==
+          25.0);
+
+    ctx->calculatePotentialEnergy();
+    energies.push_back(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()));
+    sodiumX.push_back(
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP())[0].x);
+
+    apo_test::CheckVectorsEqual<int>("automatic FFT grid", ctx->getFFTGrid(),
+                                     std::vector<int>{24, 24, 24});
+  }
+
+  for (std::size_t i = 0; i < energies.size(); i++) {
+    CHECK(sodiumX[i] == 1.0);
+    CHECK(energies[i] == Approx(energies[0]).epsilon(0.0).margin(1.0e-8));
+  }
+
+  // A force calculation that reports the cutoff leaves nothing behind: once
+  // the distances fit, the next one gives the same energy.
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setBoxDimensions(box);
+  ctx->setCoordinates(coordinates);
+  apo_test::CheckApoCharmmError(
+      [&ctx](void) { ctx->calculatePotentialEnergy(); },
+      ApoCharmmErrorCode::InvalidArgument,
+      "Cutoff must be positive and not exceed half the X box dimension; "
+      "cutoff 14.000000, X box dimension 24.000000");
+  ctx->setCutoff(11.0f);
+  ctx->setCtofnb(10.0f);
+  ctx->setCtonnb(9.0f);
+  ctx->calculatePotentialEnergy();
+  CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
+        Approx(energies[0]).epsilon(0.0).margin(1.0e-8));
 }
 
 TEST_CASE("CharmmContextCanAttachForceManagerBeforeStagingState") {
@@ -589,7 +826,7 @@ TEST_CASE("CharmmContextPrintsCharmmStyleEnergyTable") {
   }
 
   const double gradientRms =
-      std::sqrt(squaredGradientNorm / static_cast<double>(numAtoms));
+      std::sqrt(squaredGradientNorm / static_cast<double>(3 * numAtoms));
 
   const auto component =
       [&energyComponents](const std::string &name) -> double {
@@ -883,6 +1120,39 @@ TEST_CASE("CharmmContextFixesAtoms") {
   }
   CHECK((forceX[3] != 0.0 || forceY[3] != 0.0 || forceZ[3] != 0.0));
 
+  // The energy table takes GRMS over the three components of every free atom.
+  std::string table;
+  {
+    CoutCapture capture;
+    ctx->calculatePotentialEnergy(false, true);
+    table = capture.str();
+  }
+
+  ctx->getForces()->getXYZ(forceX.data(), forceY.data(), forceZ.data());
+  double squaredGradientNorm = 0.0;
+  for (std::size_t i = 0; i < forceX.size(); i++) {
+    squaredGradientNorm +=
+        forceX[i] * forceX[i] + forceY[i] * forceY[i] + forceZ[i] * forceZ[i];
+  }
+  const double gradientRms =
+      std::sqrt(squaredGradientNorm / static_cast<double>(3 * (numAtoms - 3)));
+
+  std::istringstream tableStream(table);
+  std::string recordLine;
+  do {
+    REQUIRE(static_cast<bool>(std::getline(tableStream, recordLine)));
+  } while (recordLine.compare(0, 5, "ENER>") != 0);
+
+  std::string tag;
+  std::uint64_t evaluation = 0;
+  double printedEnergy = 0.0;
+  double deltaEnergy = 0.0;
+  double printedGradientRms = 0.0;
+  std::istringstream record(recordLine);
+  REQUIRE(static_cast<bool>(record >> tag >> evaluation >> printedEnergy >>
+                            deltaEnergy >> printedGradientRms));
+  CHECK(printedGradientRms == Approx(gradientRms).epsilon(0.0).margin(1.0e-5));
+
   ctx->setRandomSeed(314159);
   ctx->assignVelocitiesAtTemperature(300.0);
   const std::vector<Double4> velocities =
@@ -1095,7 +1365,7 @@ TEST_CASE("CharmmContextsOnTwoGpusShareOnePsf") {
       std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
 
   // Each new context takes the GPU with the fewest live contexts, so two
-  // live contexts run on two GPUs. Setting the coordinates images the groups
+  // live contexts run on two GPUs. The energy calculation images the groups
   // on each context's GPU.
   std::vector<std::shared_ptr<CharmmContext>> contexts;
   std::vector<int> devices;
@@ -1169,23 +1439,24 @@ TEST_CASE("CharmmContextReportsItsGpu") {
   CHECK(capture.str() == expected.str());
 }
 
-TEST_CASE("CharmmContextCopiesTakeAnotherGpu") {
+TEST_CASE("CharmmContextsOnTwoGpusWaitBySleeping") {
   int numDevices = 0;
   cudaCheck(cudaGetDeviceCount(&numDevices));
   if (numDevices < 2) {
-    APOCHARMM_WARN("CharmmContextCopiesTakeAnotherGpu needs two visible GPUs; "
-                   "observed " +
+    APOCHARMM_WARN("CharmmContextsOnTwoGpusWaitBySleeping needs two visible "
+                   "GPUs; observed " +
                    std::to_string(numDevices) + ", so it is skipped");
     return;
   }
 
-  const CharmmContext context;
-  const CharmmContext copy(context);
+  const CharmmContext first;
+  const CharmmContext second;
 
-  // A copy takes a GPU like any new context. Once two GPUs have contexts,
-  // both wait for their work by sleeping instead of spinning.
+  // Each new context takes the GPU with the fewest live contexts. Once two
+  // GPUs have contexts, both wait for their work by sleeping instead of
+  // spinning.
   std::vector<int> devices;
-  for (const CharmmContext *ctx : {&context, &copy}) {
+  for (const CharmmContext *ctx : {&first, &second}) {
     ctx->makeDeviceCurrent();
 
     int device = -1;

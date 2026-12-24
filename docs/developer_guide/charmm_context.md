@@ -9,10 +9,12 @@ implementation. Using a context from Python is described on the
 ## Purpose
 
 `CharmmContext` is apoCHARMM's owner and coordinator for mutable molecular
-state. It stores coordinates, charges, velocities, inverse masses, box and
-periodic-boundary state, random-velocity state, degree-of-freedom bookkeeping,
-and force-evaluation output. It delegates bonded, direct-space, reciprocal, and
-subscribed-force calculations to an attached [ForceManager](@ref ForceManager).
+state. It stores coordinates, charges, velocities, inverse masses, the crystal
+type, random-velocity state, and degree-of-freedom bookkeeping. It delegates
+bonded, direct-space, reciprocal, and subscribed-force calculations to its
+[ForceManager](@ref ForceManager), which also stores the PSF, the parameters,
+the box, and the periodic boundary condition (see the section State Shared
+with the ForceManager).
 
 Use a context whenever force calculation or integration requires one coherent
 set of molecular state. The context is also the point at which a
@@ -57,16 +59,15 @@ the force manager's weak backlink.
 
 ## Construction and Required State
 
-Native C++ also exposes a default constructor for incremental setup. The C ABI
-and Python wrapper do not expose that path. Holonomic constraints are on by
-default: all three constructors enable them, and the copy constructor keeps the
-source's setting.
+Native C++ also exposes a default constructor for incremental setup. It creates
+an empty `ForceManager`, so every context has a manager. The C ABI and Python
+wrapper do not expose that path. Holonomic constraints are on by default: all
+three constructors enable them.
 
-The force manager is considered complete when all of the following are present:
+The force manager is considered complete when it has all of the following:
 
-- a `ForceManager`;
-- a `CharmmPSF`;
-- `CharmmParameters`;
+- a `CharmmPSF`,
+- `CharmmParameters`,
 - exactly three finite positive box dimensions.
 
 The current completeness predicate does not require coordinates or an explicit
@@ -83,8 +84,8 @@ coordinates, and the degree-of-freedom count) are on the
 
 ## GPU
 
-Every constructor, the copy constructor included, starts by taking a GPU for the
-context in `acquireDevice()`. The [DeviceRegistry](@ref device_registry) chooses
+Every constructor starts by taking a GPU for the context in `acquireDevice()`.
+The [DeviceRegistry](@ref device_registry) chooses
 the visible GPU with the fewest live contexts, preferring the calling thread's
 current GPU and then the lowest index on a tie, and counts the context there.
 The context records the index, turns on `cudaDeviceScheduleBlockingSync` on
@@ -103,9 +104,8 @@ manager records the GPU it was initialized on and makes it current with its own
 `ForceManager::makeDeviceCurrent()`. Nothing restores the previous GPU
 afterwards.
 
-A copy takes a GPU like any new context, so it usually runs on another GPU, and
-its arrays are copied there. Copy assignment is deleted, because a context owns
-its GPU slot and the arrays on that GPU.
+A context cannot be copied or assigned, because it owns its GPU slot, the
+arrays on that GPU, and a force manager that serves it alone.
 
 A force manager serves one context. `setForceManager()` rejects a manager whose
 backlink names another live context. A manager initialized on another GPU frees
@@ -117,35 +117,32 @@ store the manager's backlink, because `weak_from_this()` is empty during
 construction. The next call of a setter that reconciles the context with its
 manager (`setPrm()`, `setPsf()`, `setForceManager()`, `setBoxDimensions()`,
 `setPeriodicBoundaryCondition()`, `setCoordinates()`, or
-`setCoordinatesCharges()`) stores it, as does `linkBackForceManager()`, which
-the C ABI create functions call right after construction. The manager that
-`setForceManager()` replaces loses its backlink.
+`setCoordinatesCharges()`) stores it, as do `getForceManager()` and
+`linkBackForceManager()`, which the C ABI create functions call right after
+construction. The manager that `setForceManager()` replaces loses its backlink.
 
 ## Ownership and Lifetime
 
-Native `CharmmContext` stores shared owners of its PSF, parameter set, and force
-manager. The force manager stores only a weak reference back to the context, so
-the normal ownership graph has no cycle:
+Native `CharmmContext` stores a shared owner of its force manager, which stores
+the shared owners of the PSF and the parameter set. The force manager stores
+only a weak reference back to the context, so the normal ownership graph has no
+cycle:
 
 ```text
 CharmmContext
-  |-- shared_ptr --> CharmmPSF
-  |-- shared_ptr --> CharmmParameters
-  |-- shared_ptr --> ForceManager
-                         |
+  `-- shared_ptr --> ForceManager
+                         |-- shared_ptr --> CharmmPSF
+                         |-- shared_ptr --> CharmmParameters
                          `-- weak_ptr --> CharmmContext
 ```
 
-Native copy construction takes a GPU like any new context (see the GPU section),
-retains the selected crystal type, and copies the context-owned arrays to the
-new GPU, without copying the force-manager association. Copy assignment is
-deleted. Use the validated crystal setter to change symmetry on a live context
-between phases.
+Copy construction and copy assignment are deleted (see the GPU section). Use
+`setCrystalType()` to change symmetry on a live context between phases.
 
-The legacy native mutable box getter remains available, but editing that alias
-bypasses validation, force-manager synchronization, and neighbor-list updates.
-Use `setBoxDimensions()` for supported changes. Piston and restart operations
-check the current dimensions again before consuming them.
+A caller changes the box through `setBoxDimensions()`, on the context or on
+its manager, and an integrator through its own box update (see the section
+State Shared with the ForceManager). Piston and restart operations check the
+current dimensions against the crystal type before consuming them.
 
 Native collaborator getters return copied `std::shared_ptr` instances. The
 returned owner can keep that collaborator alive after the context is destroyed.
@@ -172,6 +169,81 @@ Native container and topology getters that return references are borrowed
 aliases. Their lifetime ends when the owning context or collaborator is
 destroyed. Reallocation or structural mutation can invalidate previously
 borrowed elements, iterators, and device pointers.
+
+## State Shared with the ForceManager
+
+The PSF, the parameters, the box, and the periodic boundary condition are
+stored once, in the force manager. `getPsf()`, `getPrm()`,
+`getBoxDimensions()`, `getPeriodicBoundaryCondition()`, and `getVolume()` read
+them there. The context stores what only it needs: the atom count, the charges
+and masses in its atom arrays, the fixed atoms, the device copy of the PSF
+groups, and the crystal type.
+
+Each of the four has one setter that does the work, the context's. `setPsf()`
+checks the atom count and imports the charges, masses, fixed atoms, and
+groups, and the other three add nothing of their own. Each stores the value in
+the manager and initializes a manager that the value completes. The context
+stores through `ForceManager::applyPsf()`, `applyPrm()`,
+`applyBoxDimensions()`, and `applyPeriodicBoundaryCondition()`, which are
+private to the manager and open to `CharmmContext` as a friend.
+
+The manager's public setters for the four (`setPsf()`, `addPsf()`, `setPrm()`,
+`addPrm()`, `setBoxDimensions()`, and `setPeriodicBoundaryCondition()`) run
+the manager's own check and then call the context's setter through the
+backlink. A change made on the manager is therefore the same as a change made
+on the context, a value that a check rejects leaves both objects unchanged,
+and a value that the manager itself rejects gives the same message with and
+without a context.
+
+A manager without a backlink to the context that holds it stores the value
+itself. That is a manager that no context holds, the manager of a
+stack-allocated or uniquely owned context, and the manager of a shared context
+between its construction and the first call that stores the backlink. The
+context still reads the stored value, and the next context setter initializes
+a manager that became complete and imports the atom data again when the atom
+count changed.
+
+`setForceManager()` replaces the manager. The PSF, the parameters, and the box
+of the replaced manager are stored in the new one, and so is its periodic
+boundary condition when one was ever set on it. A value that the replaced
+manager lacks stays as the new manager has it. The nonbonded settings (kappa,
+the cutoff, the switching distances, the FFT grid, the spline order, and the
+van der Waals model) belong to the manager, so the new manager brings its own.
+
+The parameters, the box, the periodic boundary condition, the crystal type,
+and the nonbonded settings can be set in any order, and the coordinates at any
+point once the PSF has set the atom count. None of these setters checks its
+value against another of these settings, and whatever depends on several
+values is done where they are used:
+
+- `ForceManager::initialize()` runs as soon as the PSF, the parameters, and
+  the box exist, in whatever order they arrive.
+- The force manager marks the images when it is initialized, when a caller
+  sets its box, and when its periodic boundary condition changes, and the
+  context marks them when coordinates are set or the manager is replaced.
+  `calculateForces()` and `calculatePotentialEnergy()` center marked images
+  and rebuild the neighbor list before they evaluate, so coordinates that are
+  read back earlier are the ones that were set. The integrators center marked
+  images before a start-up and before every step, because a force calculation
+  inside a step must not move the coordinates, and `minimize()` centers at its
+  start.
+- A force calculation rebuilds every force that a setter marked and checks
+  that `ctonnb < ctofnb < cutoff` holds and that the cutoff does not exceed
+  half the X box length.
+- `requireCrystalBox()` checks the crystal type against the box for the
+  Langevin piston and for the restart reader and writer.
+- An FFT grid that was never set follows the box that a caller sets. The
+  integrators change the box through `CudaIntegrator::updateBoxDimensions()`,
+  which keeps the grid and leaves the images to the integrator's schedule, so
+  a constant-pressure run keeps its grid and a restart load keeps the grid of
+  the context.
+
+Three rules about order remain. Per-atom data need the atom count, which the
+PSF sets, and a later PSF replaces charges, masses, and fixed atoms. The
+nonbonded settings go to the manager that the context holds when they are
+set, so they are set after `setForceManager()`. An integrator reads the
+context when it is attached (see
+[CUDA Integrators Internals](@ref cuda_integrators_internals)).
 
 ## Data
 
@@ -251,8 +323,8 @@ closed wrapper raises `RuntimeError`. Every nonzero native status is raised as
 ## Important Behavior and Limitations
 
 `setCoordinatesCharges()` and `setCoordinates()` transfer coordinate mirrors to
-device. If the manager was already initialized, they then image groups and
-rebuild the neighbor list. Charge-only changes do not rebuild it.
+device and mark the images. The next force calculation images the groups and
+rebuilds the neighbor list. Charge-only changes do not rebuild it.
 
 `getCoordinatesVelocitiesRevision()` counts the coordinate and velocity changes
 made through the context: every coordinate and velocity setter,
@@ -267,8 +339,7 @@ counterpart.
 
 `assignVelocitiesAtTemperature()` draws from the context's `std::mt19937`. The
 PSF/parameter and force-manager constructors seed it from `std::random_device`
-through `setRandomSeed()`, the default constructor seeds it with zero, and the
-copy constructor copies it, so a copy continues the same sequence.
+through `setRandomSeed()`, and the default constructor seeds it with zero.
 
 `imageCentering()` mutates device storage only. It can change double-precision
 coordinates, single-precision coordinates, velocity components, and force
@@ -290,15 +361,11 @@ explicitly, but the current force manager reports
 `ApoCharmmErrorCode::NotImplemented` or `APO_STATUS_NOT_IMPLEMENTED` when it is
 enabled.
 
-The mutable C++ container and vector accessors intentionally bypass context
-invariants. They do not synchronize mirrors, update state flags, propagate box
-changes, rebuild neighbor lists, or advance the coordinate and velocity
-revision. Code other than an integrator that moves coordinates or changes
-velocities through them, as the minimizers do, calls
-`markCoordinatesVelocitiesChanged()`.
-
-Copy construction preserves the crystal type but does not copy the force-manager
-association. Copy assignment is deleted.
+The mutable C++ container accessors intentionally bypass context invariants.
+They do not synchronize mirrors, update state flags, rebuild neighbor lists, or
+advance the coordinate and velocity revision. Code other than an integrator
+that moves coordinates or changes velocities through them, as the minimizers
+do, calls `markCoordinatesVelocitiesChanged()`.
 
 The subsystem has no internal locking. External synchronization is required for
 concurrent use, including concurrent access through returned collaborators or
@@ -329,10 +396,10 @@ Python methods.
 The setup lifecycle is:
 
 ```text
-attach/import collaborators
+set a value or take a manager
         |
         v
-reconcile context and ForceManager state
+store the value in the ForceManager
         |
         v
 complete state? -- no --> remain uninitialized
@@ -343,19 +410,21 @@ complete state? -- no --> remain uninitialized
 ForceManager::initialize()
         |
         v
-reimport canonical manager state
+import the atom data of the manager's PSF
         |
         v
 recompute degrees of freedom
         |
         v
-coordinates already present? -- yes --> image and rebuild neighbor list
+next force calculation: center marked images, rebuild the neighbor list and
+the marked forces, check the nonbonded distances
 ```
 
 The force-manager backlink is established with
 `CharmmContext::weak_from_this()`. A stack-allocated or uniquely owned native
 context therefore cannot establish the backlink, although it can still retain
-and call its force manager.
+and call its force manager. Its manager then stores a PSF, parameters, a box,
+or a PBC that is set on the manager without telling the context.
 
 Coordinate setters update host mirrors, enqueue their `CudaContainer` uploads
 on the legacy default stream, which orders them before later work on every
@@ -377,8 +446,10 @@ Extension work should preserve these boundaries:
 - Any operation that changes coordinates or velocities must define whether it
   transfers mirrors, images coordinates, invalidates or rebuilds the neighbor
   list, and advances the coordinate and velocity revision.
-- Any operation that changes force configuration after initialization must
-  either rebuild the affected force objects or reject the transition.
+- A setter stores its value and does not depend on another setting. A value
+  that changes force configuration after initialization marks the affected
+  force objects for rebuilding, and a check across several settings belongs
+  where they are used.
 
 Relevant tests are:
 

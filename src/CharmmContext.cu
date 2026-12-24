@@ -87,12 +87,10 @@ static std::string describeCrystalType(const CRYSTAL crystalType) {
 }
 
 CharmmContext::CharmmContext(void)
-    : m_Device(-1), m_RandomSeed(0), m_RandomGenerator(0), m_Psf(nullptr),
-      m_Groups(), m_Prm(nullptr),
-      m_BoxDimensions({-9999.9999, -9999.9999, -9999.9999}),
-      m_HasBoxDimensions(false), m_CrystalType(CRYSTAL::UNSET),
-      m_ForceManager(nullptr), m_NumAtoms(-1), m_NumDegreesOfFreedom(-1),
-      m_Pbc(PBC::P1), m_HasPbc(false), m_CoordinatesChargesSP(),
+    : m_Device(-1), m_RandomSeed(0), m_RandomGenerator(0), m_Groups(),
+      m_CrystalType(CRYSTAL::UNSET),
+      m_ForceManager(std::make_shared<ForceManager>()), m_NumAtoms(-1),
+      m_NumDegreesOfFreedom(-1), m_CoordinatesChargesSP(),
       m_CoordinatesChargesDP(), m_HasCoordinates(false),
       m_VelocitiesInverseMasses(), m_EnergyTableEvaluationCount(0),
       m_PreviousPrintedPotentialEnergy(0.0),
@@ -117,7 +115,6 @@ CharmmContext::CharmmContext(std::shared_ptr<CharmmPSF> psf,
 
   this->setPsf(psf);
   this->setPrm(prm);
-  this->setForceManager(std::make_shared<ForceManager>());
 
   this->useHolonomicConstraints(true);
 
@@ -130,9 +127,6 @@ CharmmContext::CharmmContext(std::shared_ptr<ForceManager> fm)
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
   this->setForceManager(fm);
-  this->requireForceManager();
-
-  this->syncStateFromForceManager();
 
   std::random_device rd{};
   this->setRandomSeed(rd());
@@ -142,34 +136,6 @@ CharmmContext::~CharmmContext(void) noexcept {
   DeviceRegistry::getInstance().releaseDevice(m_Device);
 }
 
-CharmmContext::CharmmContext(const CharmmContext &other) : CharmmContext() {
-  m_Psf = other.m_Psf;
-  m_Groups = other.m_Groups;
-  m_Prm = other.m_Prm;
-  m_BoxDimensions = other.m_BoxDimensions;
-  m_HasBoxDimensions = other.m_HasBoxDimensions;
-  m_CrystalType = other.m_CrystalType;
-  m_Pbc = other.m_Pbc;
-  m_HasPbc = other.m_HasPbc;
-
-  m_NumAtoms = other.m_NumAtoms;
-  m_CoordinatesChargesSP = other.m_CoordinatesChargesSP;
-  m_CoordinatesChargesDP = other.m_CoordinatesChargesDP;
-  m_HasCoordinates = other.m_HasCoordinates;
-  m_VelocitiesInverseMasses = other.m_VelocitiesInverseMasses;
-  m_EnergyTableEvaluationCount = 0;
-  m_PreviousPrintedPotentialEnergy = 0.0;
-  m_HasPreviousPrintedPotentialEnergy = false;
-  m_NumDegreesOfFreedom = other.m_NumDegreesOfFreedom;
-  m_UsingHolonomicConstraints = other.m_UsingHolonomicConstraints;
-  m_RandomSeed = other.m_RandomSeed;
-  m_RandomGenerator = other.m_RandomGenerator;
-  m_FixedAtomFlags = other.m_FixedAtomFlags;
-  m_NumFixedAtoms = other.m_NumFixedAtoms;
-  m_FixedAtomsRevision = other.m_FixedAtomsRevision;
-  m_CoordinatesVelocitiesRevision = other.m_CoordinatesVelocitiesRevision;
-}
-
 void CharmmContext::setPrm(std::shared_ptr<CharmmParameters> prm) {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
   this->makeDeviceCurrent();
@@ -177,10 +143,7 @@ void CharmmContext::setPrm(std::shared_ptr<CharmmParameters> prm) {
   APOCHARMM_REQUIRE(prm != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmParameters must not be null");
 
-  m_Prm = prm;
-
-  if (m_ForceManager != nullptr)
-    m_ForceManager->setPrm(m_Prm);
+  m_ForceManager->applyPrm(prm);
 
   this->finalizeSetupIfReady();
 
@@ -201,7 +164,6 @@ void CharmmContext::setPsf(std::shared_ptr<CharmmPSF> psf) {
           std::to_string(m_NumAtoms) + ", observed " +
           std::to_string(psf->getNumAtoms()));
 
-  m_Psf = psf;
   m_Groups.set(psf->getGroups());
 
   this->setNumAtoms(psf->getNumAtoms());
@@ -209,8 +171,7 @@ void CharmmContext::setPsf(std::shared_ptr<CharmmPSF> psf) {
   this->setMasses(psf->getMasses());
   this->setFixedAtomFlags(psf->getFixedAtomFlags());
 
-  if (m_ForceManager != nullptr)
-    m_ForceManager->setPsf(m_Psf);
+  m_ForceManager->applyPsf(psf);
 
   this->finalizeSetupIfReady();
 
@@ -230,47 +191,44 @@ void CharmmContext::setForceManager(std::shared_ptr<ForceManager> fm) {
                     "ForceManager is attached to another CharmmContext; a "
                     "ForceManager serves one context");
 
-  if (m_HasBoxDimensions) {
-    APOCHARMM_REQUIRE(
-        hasValidBoxDimensions(m_BoxDimensions),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions must contain exactly 3 finite positive values; "
-        "observed " +
-            describeBoxDimensions(m_BoxDimensions));
-    APOCHARMM_REQUIRE(
-        hasCompatibleCrystalDimensions(m_BoxDimensions, m_CrystalType),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions " + describeBoxDimensions(m_BoxDimensions) +
-            " are incompatible with the " + describeCrystalType(m_CrystalType) +
-            " crystal type");
-  } else {
-    const std::vector<double> &candidateBox = fm->getBoxDimensions();
-    APOCHARMM_REQUIRE(
-        !hasValidBoxDimensions(candidateBox) ||
-            hasCompatibleCrystalDimensions(candidateBox, m_CrystalType),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions " + describeBoxDimensions(candidateBox) +
-            " are incompatible with the " + describeCrystalType(m_CrystalType) +
-            " crystal type");
-  }
+  // The values of the manager that fm replaces take precedence over fm's own.
+  // They are copied first, because the assignment below can destroy that
+  // manager.
+  const std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
+  const std::shared_ptr<CharmmParameters> prm = m_ForceManager->getPrm();
+  const std::vector<double> boxDimensions = m_ForceManager->getBoxDimensions();
+  const bool hasBoxDimensions = hasValidBoxDimensions(boxDimensions);
+  const PBC pbc = m_ForceManager->getPeriodicBoundaryCondition();
+  const bool hasPbc = m_ForceManager->m_HasPbc;
 
-  // Apply a stored periodic boundary condition to the incoming manager first: a
-  // manager whose subscribed forces reject it is refused before the context
-  // replaces its manager or pushes any other state into it.
-  if (m_HasPbc)
-    fm->setPeriodicBoundaryCondition(m_Pbc);
+  // Apply a periodic boundary condition that was set on the replaced manager
+  // to the incoming manager first: a manager whose subscribed forces reject it
+  // is refused before the context replaces its manager or changes it further.
+  if (hasPbc)
+    fm->applyPeriodicBoundaryCondition(pbc);
 
   // A manager initialized on another GPU starts over on this context's GPU.
   fm->adoptCurrentDevice();
 
   // The manager this one replaces no longer serves this context.
-  if (m_ForceManager != nullptr && m_ForceManager != fm &&
-      m_ForceManager->getContext().get() == this)
+  if (m_ForceManager != fm && m_ForceManager->getContext().get() == this)
     m_ForceManager->setContext(nullptr);
 
   m_ForceManager = fm;
 
-  this->syncForceManagerFromState();
+  // The new manager has no neighbor list for this context's coordinates.
+  m_ForceManager->m_ImagesStale = true;
+
+  if (psf != nullptr)
+    m_ForceManager->applyPsf(psf);
+  if (prm != nullptr)
+    m_ForceManager->applyPrm(prm);
+  if (hasBoxDimensions)
+    m_ForceManager->applyBoxDimensions(boxDimensions);
+
+  // The context imports the atom data of the manager's PSF, which changes the
+  // context only when the PSF came with fm.
+  this->syncStateFromForceManager();
 
   this->finalizeSetupIfReady();
 
@@ -337,8 +295,7 @@ void CharmmContext::setCoordinatesCharges(
                         std::to_string(m_NumAtoms) + ", observed " +
                         std::to_string(coordinatesCharges.size()));
 
-  if ((m_ForceManager != nullptr) && m_ForceManager->isInitialized() &&
-      !m_ForceManager->isComposite()) {
+  if (m_ForceManager->isInitialized() && !m_ForceManager->isComposite()) {
     APOCHARMM_REQUIRE(
         coordinatesCharges.size() ==
             static_cast<std::size_t>(m_ForceManager->getPsf()->getNumAtoms()),
@@ -362,16 +319,12 @@ void CharmmContext::setCoordinatesCharges(
   m_CoordinatesChargesDP.transferToDeviceAsync(cudaStreamLegacy);
   cudaCheck(cudaStreamSynchronize(cudaStreamLegacy));
 
-  // JEG260707: This is done to prevent building the neighbor list twice.
-  const bool forceManagerWasInitialized =
-      ((m_ForceManager != nullptr) && m_ForceManager->isInitialized());
-
+  // The coordinates are stored as given. The next force calculation centers
+  // the images and builds the neighbor list.
   m_HasCoordinates = true;
+  m_ForceManager->m_ImagesStale = true;
 
   this->finalizeSetupIfReady();
-
-  if (forceManagerWasInitialized)
-    this->resetNeighborList();
 
   return;
 }
@@ -448,16 +401,12 @@ void CharmmContext::setCoordinates(const std::vector<Double3> &coordinates) {
   m_CoordinatesChargesDP.transferToDeviceAsync(cudaStreamLegacy);
   cudaCheck(cudaStreamSynchronize(cudaStreamLegacy));
 
-  // JEG260707: This is done to prevent building the neighbor list twice.
-  const bool forceManagerWasInitialized =
-      ((m_ForceManager != nullptr) && m_ForceManager->isInitialized());
-
+  // The coordinates are stored as given. The next force calculation centers
+  // the images and builds the neighbor list.
   m_HasCoordinates = true;
+  m_ForceManager->m_ImagesStale = true;
 
   this->finalizeSetupIfReady();
-
-  if (forceManagerWasInitialized)
-    this->resetNeighborList();
 
   return;
 }
@@ -802,22 +751,11 @@ void CharmmContext::setPeriodicBoundaryCondition(const PBC pbc) {
       "Periodic boundary condition must be PBC::P1 or PBC::P21; observed " +
           std::to_string(static_cast<int>(pbc)));
 
-  // The manager validates the value against its subscribed forces before the
-  // context stores it, so a rejected change leaves the context unchanged.
-  if (m_ForceManager != nullptr)
-    m_ForceManager->setPeriodicBoundaryCondition(pbc);
-
-  m_Pbc = pbc;
-  m_HasPbc = true;
-
-  // JEG260707: This is done to prevent building the neighbor list twice.
-  const bool forceManagerWasInitialized =
-      ((m_ForceManager != nullptr) && m_ForceManager->isInitialized());
+  // The manager checks the value against its subscribed forces before it
+  // stores it, so a rejected change leaves the manager as it was.
+  m_ForceManager->applyPeriodicBoundaryCondition(pbc);
 
   this->finalizeSetupIfReady();
-
-  if (forceManagerWasInitialized && m_HasCoordinates)
-    this->resetNeighborList();
 
   return;
 }
@@ -831,21 +769,8 @@ void CharmmContext::setCrystalType(const CRYSTAL crystalType) {
                     "or CRYSTAL::ORTHORHOMBIC; observed " +
                         std::to_string(static_cast<int>(crystalType)));
 
-  if (m_HasBoxDimensions) {
-    APOCHARMM_REQUIRE(
-        hasValidBoxDimensions(m_BoxDimensions),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions must contain exactly 3 finite positive values; "
-        "observed " +
-            describeBoxDimensions(m_BoxDimensions));
-    APOCHARMM_REQUIRE(
-        hasCompatibleCrystalDimensions(m_BoxDimensions, crystalType),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions " + describeBoxDimensions(m_BoxDimensions) +
-            " are incompatible with the " + describeCrystalType(crystalType) +
-            " crystal type");
-  }
-
+  // The type and the box are stored independently, so that they can be set in
+  // either order. requireCrystalBox() checks the pair where it is used.
   m_CrystalType = crystalType;
 
   return;
@@ -859,27 +784,30 @@ void CharmmContext::setBoxDimensions(const std::vector<double> &boxDimensions) {
                     "Box dimensions must contain exactly 3 finite positive "
                     "values; observed " +
                         describeBoxDimensions(boxDimensions));
-  APOCHARMM_REQUIRE(
-      hasCompatibleCrystalDimensions(boxDimensions, m_CrystalType),
-      ApoCharmmErrorCode::InvalidArgument,
-      "Box dimensions " + describeBoxDimensions(boxDimensions) +
-          " are incompatible with the " + describeCrystalType(m_CrystalType) +
-          " crystal type");
 
-  if (m_ForceManager != nullptr)
-    m_ForceManager->setBoxDimensions(boxDimensions);
-
-  m_BoxDimensions = boxDimensions;
-  m_HasBoxDimensions = true;
+  // The manager stores the box and marks the images, which the next force
+  // calculation centers in the new box. The crystal type is not consulted
+  // here. requireCrystalBox() checks the pair where it is used.
+  m_ForceManager->applyBoxDimensions(boxDimensions);
 
   this->finalizeSetupIfReady();
 
-  // JEG261027: Don't need to build neighbor list when box size changes. In
-  // normal dynamics, this shouldn't be an issue.
-  // if (forceManagerWasInitialized && m_HasCoordinates)
-  //   this->resetNeighborList();
+  return;
+}
+
+void CharmmContext::updateBoxDimensions(
+    const std::vector<double> &boxDimensions) {
+  // The integrators center the images on their own schedule, so this path
+  // does not mark them.
+  m_ForceManager->checkBoxDimensions(boxDimensions);
+  m_ForceManager->updateBoxDimensions(boxDimensions);
 
   return;
+}
+
+bool CharmmContext::hasMarkedImages(void) const {
+  return m_HasCoordinates && m_ForceManager->isInitialized() &&
+         m_ForceManager->m_ImagesStale;
 }
 
 void CharmmContext::setRandomSeed(const std::uint64_t randomSeed) {
@@ -891,7 +819,6 @@ void CharmmContext::setRandomSeed(const std::uint64_t randomSeed) {
 void CharmmContext::useHolonomicConstraints(
     const bool usingHolonomicConstraints) {
   this->requirePsf();
-  this->requireForceManager();
 
   m_UsingHolonomicConstraints = usingHolonomicConstraints;
 
@@ -949,51 +876,44 @@ void CharmmContext::setFixedAtoms(const AtomSelection &selection) {
 
   this->setFixedAtomFlags(fixedAtomFlags);
 
-  if (m_ForceManager != nullptr && m_ForceManager->isInitialized())
+  if (m_ForceManager->isInitialized())
     this->useHolonomicConstraints(m_UsingHolonomicConstraints);
 
   return;
 }
 
 void CharmmContext::setKappa(const float kappa) {
-  this->requireForceManager();
   m_ForceManager->setKappa(kappa);
   return;
 }
 
 void CharmmContext::setCutoff(const float cutoff) {
-  this->requireForceManager();
   m_ForceManager->setCutoff(cutoff);
   return;
 }
 
 void CharmmContext::setCtonnb(const float ctonnb) {
-  this->requireForceManager();
   m_ForceManager->setCtonnb(ctonnb);
   return;
 }
 
 void CharmmContext::setCtofnb(const float ctofnb) {
-  this->requireForceManager();
   m_ForceManager->setCtofnb(ctofnb);
   return;
 }
 
 void CharmmContext::setFFTGrid(const int nfftx, const int nffty,
                                const int nfftz) {
-  this->requireForceManager();
   m_ForceManager->setFFTGrid(nfftx, nffty, nfftz);
   return;
 }
 
 void CharmmContext::setPmeSplineOrder(const int pmeSplineOrder) {
-  this->requireForceManager();
   m_ForceManager->setPmeSplineOrder(pmeSplineOrder);
   return;
 }
 
 void CharmmContext::setVdwType(const int vdwType) {
-  this->requireForceManager();
   m_ForceManager->setVdwType(vdwType);
   return;
 }
@@ -1019,12 +939,14 @@ CharmmContext::getVelocitiesInverseMasses(void) const {
   return m_VelocitiesInverseMasses;
 }
 
-PBC CharmmContext::getPeriodicBoundaryCondition(void) const { return m_Pbc; }
+PBC CharmmContext::getPeriodicBoundaryCondition(void) const {
+  return m_ForceManager->getPeriodicBoundaryCondition();
+}
 
 CRYSTAL CharmmContext::getCrystalType(void) const { return m_CrystalType; }
 
 const std::vector<double> &CharmmContext::getBoxDimensions(void) const {
-  return m_BoxDimensions;
+  return m_ForceManager->getBoxDimensions();
 }
 
 std::uint64_t CharmmContext::getRandomSeed(void) const { return m_RandomSeed; }
@@ -1062,21 +984,23 @@ const CudaContainer<int> &CharmmContext::getFixedAtomFlags(void) const {
 }
 
 double CharmmContext::getVolume(void) const {
-  APOCHARMM_REQUIRE(
-      m_HasBoxDimensions && hasValidBoxDimensions(m_BoxDimensions),
-      ApoCharmmErrorCode::NotInitialized, "Box dimensions are not set");
+  const std::vector<double> &boxDimensions = this->getBoxDimensions();
 
-  return (m_BoxDimensions[0] * m_BoxDimensions[1] * m_BoxDimensions[2]);
+  APOCHARMM_REQUIRE(hasValidBoxDimensions(boxDimensions),
+                    ApoCharmmErrorCode::NotInitialized,
+                    "Box dimensions are not set");
+
+  return (boxDimensions[0] * boxDimensions[1] * boxDimensions[2]);
 }
 
 const std::vector<Bond> &CharmmContext::getBonds(void) const {
   this->requirePsf();
-  return m_Psf->getBonds();
+  return m_ForceManager->getPsf()->getBonds();
 }
 
 const std::vector<Int4> &CharmmContext::getWaterMolecules(void) const {
   this->requirePsf();
-  return m_Psf->getWaterMolecules();
+  return m_ForceManager->getPsf()->getWaterMolecules();
 }
 
 const CudaContainer<Int2> &CharmmContext::getGroups(void) const {
@@ -1093,38 +1017,29 @@ const CudaContainer<Float4> &CharmmContext::getShakeParams(void) const {
   return m_ForceManager->getShakeParams();
 }
 
-float CharmmContext::getKappa(void) const {
-  this->requireForceManager();
-  return m_ForceManager->getKappa();
-}
+float CharmmContext::getKappa(void) const { return m_ForceManager->getKappa(); }
 
 float CharmmContext::getCutoff(void) const {
-  this->requireForceManager();
   return m_ForceManager->getCutoff();
 }
 
 float CharmmContext::getCtonnb(void) const {
-  this->requireForceManager();
   return m_ForceManager->getCtonnb();
 }
 
 float CharmmContext::getCtofnb(void) const {
-  this->requireForceManager();
   return m_ForceManager->getCtofnb();
 }
 
 std::vector<int> CharmmContext::getFFTGrid(void) const {
-  this->requireForceManager();
   return m_ForceManager->getFFTGrid();
 }
 
 int CharmmContext::getPmeSplineOrder(void) const {
-  this->requireForceManager();
   return m_ForceManager->getPmeSplineOrder();
 }
 
 int CharmmContext::getVdwType(void) const {
-  this->requireForceManager();
   return m_ForceManager->getVdwType();
 }
 
@@ -1145,15 +1060,20 @@ CudaContainer<Double4> &CharmmContext::getVelocitiesInverseMasses(void) {
   return m_VelocitiesInverseMasses;
 }
 
-std::vector<double> &CharmmContext::getBoxDimensions(void) {
-  return m_BoxDimensions;
+std::shared_ptr<CharmmPSF> CharmmContext::getPsf(void) {
+  return m_ForceManager->getPsf();
 }
 
-std::shared_ptr<CharmmPSF> CharmmContext::getPsf(void) { return m_Psf; }
-
-std::shared_ptr<CharmmParameters> CharmmContext::getPrm(void) { return m_Prm; }
+std::shared_ptr<CharmmParameters> CharmmContext::getPrm(void) {
+  return m_ForceManager->getPrm();
+}
 
 std::shared_ptr<ForceManager> CharmmContext::getForceManager(void) {
+  // A constructor cannot store the manager's backlink, so a request for the
+  // manager stores it. The manager's setters reach this context through it.
+  if (!m_ForceManager->hasCharmmContext())
+    this->linkBackForceManager();
+
   return m_ForceManager;
 }
 
@@ -1179,12 +1099,12 @@ CudaContainer<double> &CharmmContext::getVirial(void) {
 
 std::vector<Bond> &CharmmContext::getBonds(void) {
   this->requirePsf();
-  return m_Psf->getBonds();
+  return m_ForceManager->getPsf()->getBonds();
 }
 
 std::vector<Int4> &CharmmContext::getWaterMolecules(void) {
   this->requirePsf();
-  return m_Psf->getWaterMolecules();
+  return m_ForceManager->getPsf()->getWaterMolecules();
 }
 
 CudaContainer<Int4> &CharmmContext::getShakeAtoms(void) {
@@ -1363,9 +1283,10 @@ void CharmmContext::imageCentering(void) {
 
   this->requireInitializedForceManager();
   this->requirePsf();
-  APOCHARMM_REQUIRE(
-      m_HasBoxDimensions && hasValidBoxDimensions(m_BoxDimensions),
-      ApoCharmmErrorCode::NotInitialized, "Box dimensions are not set");
+  const std::vector<double> &boxDimensions = this->getBoxDimensions();
+  APOCHARMM_REQUIRE(hasValidBoxDimensions(boxDimensions),
+                    ApoCharmmErrorCode::NotInitialized,
+                    "Box dimensions are not set");
 
   double *forces = this->getForces()->xyz();
   const int forceStride = this->getForceStride();
@@ -1382,8 +1303,9 @@ void CharmmContext::imageCentering(void) {
       m_CoordinatesChargesDP.getDeviceArray().data(),
       m_CoordinatesChargesSP.getDeviceArray().data(),
       m_VelocitiesInverseMasses.getDeviceArray().data(), forces, forceStride,
-      m_Groups.getDeviceArray().data(), numGroups, m_BoxDimensions[0],
-      m_BoxDimensions[1], m_BoxDimensions[2], m_Pbc));
+      m_Groups.getDeviceArray().data(), numGroups, boxDimensions[0],
+      boxDimensions[1], boxDimensions[2],
+      this->getPeriodicBoundaryCondition()));
 
   cudaCheck(cudaDeviceSynchronize());
 
@@ -1397,6 +1319,7 @@ void CharmmContext::resetNeighborList(void) {
 
   m_ForceManager->resetNeighborList(
       m_CoordinatesChargesSP.getDeviceArray().data());
+  m_ForceManager->m_ImagesStale = false;
 
   return;
 }
@@ -1406,6 +1329,14 @@ void CharmmContext::calculatePotentialEnergy(const bool reset,
   this->makeDeviceCurrent();
 
   this->requireInitializedForceManager();
+
+  // A setter only marks the images. They are centered, and the neighbor list
+  // is built, here, as part of the set-up. The integrators and the minimizers
+  // center before they calculate forces, so only a direct call gets here.
+  if (this->hasMarkedImages()) {
+    const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+    this->resetNeighborList();
+  }
 
   APOCHARMM_REQUIRE(
       !print || !m_ForceManager->isComposite(),
@@ -1427,6 +1358,14 @@ void CharmmContext::calculateForces(const bool reset, const bool calcEnergy,
   this->makeDeviceCurrent();
 
   this->requireInitializedForceManager();
+
+  // A setter only marks the images. They are centered, and the neighbor list
+  // is built, here, as part of the set-up. The integrators and the minimizers
+  // center before they calculate forces, so only a direct call gets here.
+  if (this->hasMarkedImages()) {
+    const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
+    this->resetNeighborList();
+  }
 
   m_ForceManager->calcForce(m_CoordinatesChargesSP.getDeviceArray().data(),
                             reset, calcEnergy, calcVirial);
@@ -1450,11 +1389,12 @@ void CharmmContext::writeCoordinates(
   m_CoordinatesChargesDP.transferToHost(cudaStreamLegacy);
   const std::vector<Double4> &xyzq = m_CoordinatesChargesDP.getHostArray();
 
+  const std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
   const std::vector<std::string> &segmentIdentifiers =
-      m_Psf->getSegmentIdentifiers();
-  const std::vector<int> &residueIdentifiers = m_Psf->getResidueIdentifiers();
-  const std::vector<std::string> &residueNames = m_Psf->getResidueNames();
-  const std::vector<std::string> &atomNames = m_Psf->getAtomNames();
+      psf->getSegmentIdentifiers();
+  const std::vector<int> &residueIdentifiers = psf->getResidueIdentifiers();
+  const std::vector<std::string> &residueNames = psf->getResidueNames();
+  const std::vector<std::string> &atomNames = psf->getAtomNames();
 
   // The card holds the title, the atom count followed by EXT, and one
   // (2I10,2X,A8,2X,A8,3F20.10,2X,A8,2X,A8,F20.10) record per atom. An A8 field
@@ -1496,8 +1436,6 @@ void CharmmContext::writeCoordinates(
 }
 
 void CharmmContext::linkBackForceManager(void) {
-  this->requireForceManager();
-
   std::shared_ptr<CharmmContext> self = this->weak_from_this().lock();
   if (self == nullptr)
     return;
@@ -1514,17 +1452,18 @@ void CharmmContext::requireCrystalBox(void) const {
                     ApoCharmmErrorCode::NotInitialized,
                     "Crystal type must be configured before this operation");
 
-  APOCHARMM_REQUIRE(
-      m_HasBoxDimensions && hasValidBoxDimensions(m_BoxDimensions),
-      ApoCharmmErrorCode::NotInitialized,
-      "Crystal box requires exactly 3 finite positive dimensions; observed " +
-          (m_HasBoxDimensions ? describeBoxDimensions(m_BoxDimensions)
-                              : std::string("none")));
+  // A box is either unset or valid, so an invalid one was never set.
+  const std::vector<double> &boxDimensions = this->getBoxDimensions();
 
   APOCHARMM_REQUIRE(
-      hasCompatibleCrystalDimensions(m_BoxDimensions, m_CrystalType),
+      hasValidBoxDimensions(boxDimensions), ApoCharmmErrorCode::NotInitialized,
+      "Crystal box requires exactly 3 finite positive dimensions; observed "
+      "none");
+
+  APOCHARMM_REQUIRE(
+      hasCompatibleCrystalDimensions(boxDimensions, m_CrystalType),
       ApoCharmmErrorCode::InvalidArgument,
-      "Box dimensions " + describeBoxDimensions(m_BoxDimensions) +
+      "Box dimensions " + describeBoxDimensions(boxDimensions) +
           " are incompatible with the " + describeCrystalType(m_CrystalType) +
           " crystal type");
 
@@ -1587,7 +1526,9 @@ void CharmmContext::acquireDevice(void) {
  * The table comes from apo::WriteEnergyTable(), the layout of CHARMM's PRINTE.
  * The helper transfers total potential energy to host, synchronizes and
  * extracts forces, and computes GRMS as the square root of the sum of squared
- * force components divided by the atom count.
+ * force components divided by three times the number of free atoms, the count
+ * that CHARMM's PRINTE divides by. The forces of fixed atoms are zero by
+ * then, and GRMS is zero when every atom is fixed.
  *
  * The first printed delta is zero. Later deltas are measured relative to the
  * previous table printed by this context, not relative to the previous force
@@ -1618,8 +1559,11 @@ void CharmmContext::printEnergyTable(void) {
       m_HasPreviousPrintedPotentialEnergy
           ? properties.potentialEnergy - m_PreviousPrintedPotentialEnergy
           : 0.0;
-  properties.gradientRms =
-      std::sqrt(squaredGradientNorm / static_cast<double>(numAtoms));
+  const double numComponents =
+      3.0 * static_cast<double>(m_NumAtoms - m_NumFixedAtoms);
+  properties.gradientRms = (numComponents > 0.0)
+                               ? std::sqrt(squaredGradientNorm / numComponents)
+                               : 0.0;
 
   std::ostringstream output;
   apo::WriteEnergyTable(output, apo::EnergyTableType::ENER, true,
@@ -1636,13 +1580,10 @@ void CharmmContext::printEnergyTable(void) {
 }
 
 void CharmmContext::syncStateFromForceManager(void) {
-  this->requireForceManager();
-
-  std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
+  const std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
   if (psf != nullptr) {
     const bool needToInitializeAtoms = (m_NumAtoms != psf->getNumAtoms());
 
-    m_Psf = psf;
     m_Groups.set(psf->getGroups());
     this->setNumAtoms(psf->getNumAtoms());
 
@@ -1653,101 +1594,25 @@ void CharmmContext::syncStateFromForceManager(void) {
     }
   }
 
-  std::shared_ptr<CharmmParameters> prm = m_ForceManager->getPrm();
-  if (prm != nullptr)
-    m_Prm = prm;
-
-  const std::vector<double> &candidateBox = m_ForceManager->getBoxDimensions();
-  APOCHARMM_REQUIRE(
-      !hasValidBoxDimensions(candidateBox) ||
-          hasCompatibleCrystalDimensions(candidateBox, m_CrystalType),
-      ApoCharmmErrorCode::InvalidArgument,
-      "Box dimensions " + describeBoxDimensions(candidateBox) +
-          " are incompatible with the " + describeCrystalType(m_CrystalType) +
-          " crystal type");
-  m_BoxDimensions = candidateBox;
-  m_HasBoxDimensions = hasValidBoxDimensions(m_BoxDimensions);
-
-  m_Pbc = m_ForceManager->getPeriodicBoundaryCondition();
-  m_HasPbc = true;
-
-  return;
-}
-
-void CharmmContext::syncForceManagerFromState(void) {
-  this->requireForceManager();
-
-  if (m_Psf != nullptr)
-    m_ForceManager->setPsf(m_Psf);
-  else {
-    std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
-    if (psf != nullptr) {
-      const bool needToInitializeAtoms = (m_NumAtoms != psf->getNumAtoms());
-
-      m_Psf = psf;
-      m_Groups.set(psf->getGroups());
-      this->setNumAtoms(psf->getNumAtoms());
-
-      if (needToInitializeAtoms) {
-        this->setCharges(psf->getCharges());
-        this->setMasses(psf->getMasses());
-        this->setFixedAtomFlags(psf->getFixedAtomFlags());
-      }
-    }
-  }
-
-  if (m_Prm != nullptr)
-    m_ForceManager->setPrm(m_Prm);
-  else {
-    std::shared_ptr<CharmmParameters> prm = m_ForceManager->getPrm();
-    if (prm != nullptr)
-      m_Prm = prm;
-  }
-
-  if (m_HasBoxDimensions) {
-    APOCHARMM_REQUIRE(
-        hasCompatibleCrystalDimensions(m_BoxDimensions, m_CrystalType),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions " + describeBoxDimensions(m_BoxDimensions) +
-            " are incompatible with the " + describeCrystalType(m_CrystalType) +
-            " crystal type");
-    m_ForceManager->setBoxDimensions(m_BoxDimensions);
-  } else {
-    const std::vector<double> &candidateBox =
-        m_ForceManager->getBoxDimensions();
-    APOCHARMM_REQUIRE(
-        !hasValidBoxDimensions(candidateBox) ||
-            hasCompatibleCrystalDimensions(candidateBox, m_CrystalType),
-        ApoCharmmErrorCode::InvalidArgument,
-        "Box dimensions " + describeBoxDimensions(candidateBox) +
-            " are incompatible with the " + describeCrystalType(m_CrystalType) +
-            " crystal type");
-    m_BoxDimensions = candidateBox;
-    m_HasBoxDimensions = hasValidBoxDimensions(m_BoxDimensions);
-  }
-
-  if (m_HasPbc)
-    m_ForceManager->setPeriodicBoundaryCondition(m_Pbc);
-  else {
-    m_Pbc = m_ForceManager->getPeriodicBoundaryCondition();
-    m_HasPbc = true;
-  }
-
   return;
 }
 
 bool CharmmContext::hasCompleteForceManagerState(void) const {
-  return ((m_ForceManager != nullptr) && (m_Psf != nullptr) &&
-          (m_Prm != nullptr) && (m_HasBoxDimensions) &&
-          (hasValidBoxDimensions(m_BoxDimensions)));
+  return ((m_ForceManager->getPsf() != nullptr) &&
+          (m_ForceManager->getPrm() != nullptr) &&
+          hasValidBoxDimensions(m_ForceManager->getBoxDimensions()));
 }
 
 void CharmmContext::initializeForceManagerIfReady(void) {
-  if (m_ForceManager == nullptr)
-    return;
+  if (m_ForceManager->isInitialized()) {
+    // A manager without a backlink can be initialized on its own, with a PSF
+    // whose atom data the context has not imported.
+    const std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
+    if (psf != nullptr && m_NumAtoms != psf->getNumAtoms())
+      this->syncStateFromForceManager();
 
-  if (m_ForceManager->isInitialized())
     return;
+  }
 
   if (!this->hasCompleteForceManagerState())
     return;
@@ -1759,21 +1624,12 @@ void CharmmContext::initializeForceManagerIfReady(void) {
 }
 
 void CharmmContext::requirePsf(void) const {
-  APOCHARMM_REQUIRE(m_Psf != nullptr, ApoCharmmErrorCode::NotInitialized,
-                    "CharmmPSF is not set");
-  return;
-}
-
-void CharmmContext::requireForceManager(void) const {
-  APOCHARMM_REQUIRE(m_ForceManager != nullptr,
-                    ApoCharmmErrorCode::NotInitialized,
-                    "ForceManager is not set");
+  APOCHARMM_REQUIRE(m_ForceManager->getPsf() != nullptr,
+                    ApoCharmmErrorCode::NotInitialized, "CharmmPSF is not set");
   return;
 }
 
 void CharmmContext::requireInitializedForceManager(void) const {
-  this->requireForceManager();
-
   APOCHARMM_REQUIRE(m_ForceManager->isInitialized(),
                     ApoCharmmErrorCode::NotInitialized,
                     "ForceManager is not initialized");
@@ -1784,39 +1640,19 @@ void CharmmContext::requireInitializedForceManager(void) const {
 /**
  * @brief Implements the context-to-force-manager setup transition.
  *
- * A present manager first receives a weak backlink when possible. Complete
- * state then triggers one initialization transition. Every initialized state
- * recomputes degree-of-freedom accounting, and a transition that occurs after
- * coordinates were supplied performs one image-centering and neighbor-list
- * rebuild.
- *
- * The `forceManagerWasInitialized` and
- * `forceManagerWasInitializedHere` flags prevent the initialization path from
- * rebuilding the neighbor list twice.
+ * The manager first receives a weak backlink when possible. Complete
+ * state then triggers one initialization transition, and every initialized
+ * state recomputes degree-of-freedom accounting. The images are centered, and
+ * the neighbor list is built, by the next force calculation.
  */
 void CharmmContext::finalizeSetupIfReady(void) {
-  if (m_ForceManager == nullptr)
-    return;
-
-  const bool forceManagerWasInitialized = m_ForceManager->isInitialized();
-
   if (!m_ForceManager->hasCharmmContext())
     this->linkBackForceManager();
 
   this->initializeForceManagerIfReady();
 
-  const bool forceManagerWasInitializedHere =
-      (!forceManagerWasInitialized && m_ForceManager->isInitialized());
-
   if (m_ForceManager->isInitialized())
     this->useHolonomicConstraints(m_UsingHolonomicConstraints);
-
-  // The first neighbor list after the initialization is context set-up. Later
-  // calls, such as the piston's box update in every step, take other branches.
-  if (forceManagerWasInitializedHere && m_HasCoordinates) {
-    const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
-    this->resetNeighborList();
-  }
 
   return;
 }

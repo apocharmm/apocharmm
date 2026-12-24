@@ -93,8 +93,8 @@ Failures use [ApoCharmmError](@ref ApoCharmmError):
 - `ApoCharmmErrorCode::InvalidArgument` reports invalid settings, a null or
   second context, a non-positive cycle count, and a context whose atoms are all
   fixed.
-- `ApoCharmmErrorCode::NotInitialized` reports a missing context or a missing
-  or uninitialized force manager.
+- `ApoCharmmErrorCode::NotInitialized` reports a missing context or an
+  uninitialized force manager.
 - `ApoCharmmErrorCode::NotImplemented` reports a composite force manager.
 - `ApoCharmmErrorCode::Runtime` reports SHAKE that does not converge within
   501 sweeps, an ABNR second-derivative matrix that cannot be diagonalized, an

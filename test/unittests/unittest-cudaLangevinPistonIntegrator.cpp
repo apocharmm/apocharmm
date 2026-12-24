@@ -1049,18 +1049,23 @@ TEST_CASE("CudaLangevinPistonIntegratorReinitializesChangedCrystalPhase") {
   CHECK(integrator->getTotNumSteps() == completedSteps + 1);
 }
 
-TEST_CASE("CudaLangevinPistonIntegratorRejectsMutatedCrystalBox") {
+TEST_CASE("CudaLangevinPistonIntegratorRejectsMismatchedCrystalBox") {
   auto ctx = CreatePistonContext(CRYSTAL::CUBIC);
   auto integrator = std::make_shared<CudaLangevinPistonIntegrator>(TIME_STEP);
   integrator->setCharmmContext(ctx);
-  ctx->getBoxDimensions()[1] = 51.0;
+
+  // The setter stores a box that does not fit the cubic type, and the piston
+  // reports the pair when it uses it.
+  ctx->setBoxDimensions({50.0, 51.0, 50.0});
   const std::string message =
       "Box dimensions (50.000000, 51.000000, 50.000000) are incompatible "
       "with the cubic (X == Y == Z) crystal type";
-  apo_test::CheckApoCharmmError([&]() { integrator->initialize(); },
-                                ApoCharmmErrorCode::InvalidArgument, message);
-  apo_test::CheckApoCharmmError([&]() { integrator->propagate(1); },
-                                ApoCharmmErrorCode::InvalidArgument, message);
+  apo_test::CheckApoCharmmError(
+      [&integrator](void) { integrator->initialize(); },
+      ApoCharmmErrorCode::InvalidArgument, message);
+  apo_test::CheckApoCharmmError(
+      [&integrator](void) { integrator->propagate(1); },
+      ApoCharmmErrorCode::InvalidArgument, message);
 }
 
 TEST_CASE("CudaLangevinPistonIntegratorRestartValidation") {

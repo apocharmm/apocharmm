@@ -109,10 +109,16 @@ attachment a setter uploads the value it changed on the integrator stream, and
 every public method that does CUDA work first calls `makeDeviceCurrent()`, which
 makes the context's GPU current.
 
-A context used for propagation must have a non-null, initialized
+A context used for propagation must have an initialized
 [ForceManager](@ref ForceManager), and
 [propagate()](@ref CudaIntegrator::propagate) checks context and force-manager
 readiness before changing the trajectory.
+
+A context setter stores its value and marks the images, and a force
+calculation of the context centers marked images, which moves coordinates. The
+start-up and the steps keep copies of the coordinates across their force
+calculations, so `centerMarkedImages()` centers marked images through
+`resetNeighborList()` before a start-up and before every step.
 
 For [CudaLangevinPistonIntegrator](@ref CudaLangevinPistonIntegrator), call
 [CharmmContext::setCrystalType()](@ref CharmmContext::setCrystalType) before

@@ -113,11 +113,11 @@ masses and friction after attachment. A mass vector must contain exactly one,
 two, or three values according to the context's layout. Each value is a mass
 per Cartesian axis in atomic mass units, so a cubic degree of freedom moves with
 three times its value and the tetragonal X/Y degree of freedom with twice its
-value; `estimatePistonMass()` returns 0.02 times the total mass, a common
+value. `estimatePistonMass()` returns 0.02 times the total mass, a common
 choice. Reinitializing the same crystal preserves these configured masses and
-friction. Both initialization and each piston step validate that the context's
-finite positive box matches its declared symmetry; equal edge lengths do not
-relabel an explicitly orthorhombic context.
+friction. Attachment, `initialize()`, and every `propagate()` call check that
+the context's finite positive box matches its declared symmetry. Equal edge
+lengths do not relabel an explicitly orthorhombic context.
 
 Change a context's crystal type only between completed propagation calls.
 For example, after cubic equilibration, select `CrystalType.ORTHORHOMBIC` on

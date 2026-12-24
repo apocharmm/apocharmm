@@ -1061,12 +1061,6 @@ apo_charmm_context_get_force_manager(apo_force_manager **out,
 
         std::shared_ptr<ForceManager> fm = context->object->getForceManager();
 
-        if (fm == nullptr) {
-          return apo_c::set_last_error(APO_STATUS_NOT_INITIALIZED,
-                                       function_name,
-                                       "ForceManager is not set");
-        }
-
         std::unique_ptr<apo_force_manager> handle(new apo_force_manager());
         handle->object = fm;
         handle->psf = fm->getPsf();

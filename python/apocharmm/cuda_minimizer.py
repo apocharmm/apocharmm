@@ -532,9 +532,11 @@ class CudaMinimizer(_ApoObject):
         @throws ValueError If the value does not fit a C `int`.
         @throws RuntimeError If the wrapper has been closed.
         @throws ApoCharmmError With native status
-        `APO_STATUS_INVALID_ARGUMENT` if `num_steps` is not positive or every
-        atom is fixed, `APO_STATUS_NOT_INITIALIZED` if no context is attached
-        or its force manager is not initialized, `APO_STATUS_NOT_IMPLEMENTED`
+        `APO_STATUS_INVALID_ARGUMENT` if `num_steps` is not positive, every
+        atom is fixed, or the cutoff or the switching distances of the force
+        manager do not fit, `APO_STATUS_NOT_INITIALIZED` if no context is
+        attached or its force manager is not initialized,
+        `APO_STATUS_NOT_IMPLEMENTED`
         for a composite force manager, `APO_STATUS_CUDA_ERROR` for a CUDA
         failure, or
         `APO_STATUS_RUNTIME_ERROR` if SHAKE does not converge, ABNR cannot

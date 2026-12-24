@@ -519,26 +519,6 @@ TEST_CASE("RestartSubscriberUpdateValidatesRequiredState") {
 
     apo_test::RemoveIfExists(fileName);
   }
-
-  SECTION("RequiresBoxDimensions") {
-    const std::string fileName = "tmpRestartSubscriberMissingBoxDimensions.rst";
-    apo_test::RemoveIfExists(fileName);
-
-    auto ctx = CreateContext(true);
-    auto integrator = CreateNoseHooverIntegrator(ctx);
-    ctx->getBoxDimensions().clear();
-
-    RestartSubscriber rst(fileName, REPORT_FREQUENCY);
-    rst.setCharmmContext(ctx);
-    rst.setIntegrator(integrator);
-
-    apo_test::CheckApoCharmmError(
-        [&]() { rst.update(); }, ApoCharmmErrorCode::NotInitialized,
-        "Crystal box requires exactly 3 finite positive dimensions; observed "
-        "()");
-
-    apo_test::RemoveIfExists(fileName);
-  }
 }
 
 TEST_CASE("RestartSubscriberUpdateReportsOutputOpenFailure") {
@@ -1182,6 +1162,17 @@ TEST_CASE("RestartSubscriberLangevinPistonTrajectoryEquivalence") {
   CheckLangevinPistonStateMatches(*integrator1, *integrator2);
   CheckLangevinPistonStateMatches(*integrator1, *integrator3);
   CheckLangevinPistonStateMatches(*integrator2, *integrator3);
+
+  // A restart load stores the box of the file and keeps the FFT grid of the
+  // context.
+  auto ctx4 = CreateContext(false);
+  auto integrator4 = CreateLangevinPistonIntegrator(ctx4);
+  const double largerLength = BOX_DIMENSIONS[0] + 8.0;
+  ctx4->setBoxDimensions({largerLength, largerLength, largerLength});
+  const std::vector<int> grid = ctx4->getFFTGrid();
+  integrator4->initializeFromRestartFile(fileName);
+  CHECK(ctx4->getFFTGrid() == grid);
+  CHECK(ctx4->getBoxDimensions()[0] != largerLength);
 
   apo_test::RemoveIfExists(fileName);
 }

@@ -95,25 +95,30 @@ apo_force_manager_destroy(apo_force_manager *force_manager);
  * @brief Sets three orthorhombic box dimensions.
  *
  * The values are copied before return. Existing native and subscribed force
- * objects receive the update when present.
+ * objects receive the update when present, and an FFT grid that was never set
+ * follows the new box. When the manager serves a context, the call runs the
+ * context's setter (see @ref apo_charmm_context_set_box_dimensions): the
+ * images are marked for centering, and a manager that the box completes is
+ * initialized.
  *
  * @param[in] force_manager Borrowed non-null live manager handle.
  * @param[in] box_dimensions Non-null buffer of exactly three `double` values in
  * `[x, y, z]` order, in angstroms.
- * @param[in] box_dimensions_len Number of elements in `box_dimensions`; it must
- * be exactly `3`.
+ * @param[in] box_dimensions_len Number of elements in `box_dimensions`, which
+ * must be exactly `3`.
  *
  * @return `APO_STATUS_OK` on success.
  * @return `APO_STATUS_INVALID_ARGUMENT` if the handle or buffer is invalid, the
  * length is not `3`, or any value is non-finite or not positive.
  * @return `APO_STATUS_CUDA_ERROR` if an existing native or subscribed force
- * reports a categorized CUDA failure while receiving the box.
+ * reports a categorized CUDA failure while receiving the box, or an
+ * initialization that the box completes fails in CUDA.
  * @return `APO_STATUS_RUNTIME_ERROR` if temporary native vector allocation or
  * another uncategorized native operation fails.
  *
  * @post On success, the manager stores the copied dimensions.
- * @post Success clears the thread-local diagnostic; failure leaves a nonempty
- * diagnostic available through @ref apo_last_error.
+ * @post Success clears the thread-local diagnostic, and failure leaves a
+ * nonempty diagnostic available through @ref apo_last_error.
  *
  * @warning A downstream force failure can occur after the manager and earlier
  * force objects have accepted the new box.
@@ -154,10 +159,10 @@ APOCHARMM_C_API apo_status apo_force_manager_set_kappa(
  * @return `APO_STATUS_RUNTIME_ERROR` if native diagnostic construction or
  * another uncategorized standard operation fails.
  *
- * @post Success clears the thread-local diagnostic; failure leaves a nonempty
- * diagnostic available through @ref apo_last_error.
- * @note Native initialization later requires the cutoff not to exceed half the
- * X box length.
+ * @post Success clears the thread-local diagnostic, and failure leaves a
+ * nonempty diagnostic available through @ref apo_last_error.
+ * @note A force calculation requires the cutoff not to exceed half the X box
+ * length. The cutoff and the box can be set in either order.
  */
 APOCHARMM_C_API apo_status apo_force_manager_set_cutoff(
     apo_force_manager *force_manager, const double cutoff);
@@ -175,10 +180,10 @@ APOCHARMM_C_API apo_status apo_force_manager_set_cutoff(
  * @return `APO_STATUS_RUNTIME_ERROR` if native diagnostic construction or
  * another uncategorized standard operation fails.
  *
- * @post Success clears the thread-local diagnostic; failure leaves a nonempty
- * diagnostic available through @ref apo_last_error.
- * @note Initialization and direct-space rebuilds require
- * `ctonnb < ctofnb < cutoff`; this setter does not check the order.
+ * @post Success clears the thread-local diagnostic, and failure leaves a
+ * nonempty diagnostic available through @ref apo_last_error.
+ * @note A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+ * values can be set in any order, before or after the box.
  */
 APOCHARMM_C_API apo_status apo_force_manager_set_ctonnb(
     apo_force_manager *force_manager, const double ctonnb);
@@ -196,10 +201,10 @@ APOCHARMM_C_API apo_status apo_force_manager_set_ctonnb(
  * @return `APO_STATUS_RUNTIME_ERROR` if native diagnostic construction or
  * another uncategorized standard operation fails.
  *
- * @post Success clears the thread-local diagnostic; failure leaves a nonempty
- * diagnostic available through @ref apo_last_error.
- * @note Initialization and direct-space rebuilds require
- * `ctonnb < ctofnb < cutoff`; this setter does not check the order.
+ * @post Success clears the thread-local diagnostic, and failure leaves a
+ * nonempty diagnostic available through @ref apo_last_error.
+ * @note A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+ * values can be set in any order, before or after the box.
  */
 APOCHARMM_C_API apo_status apo_force_manager_set_ctofnb(
     apo_force_manager *force_manager, const double ctofnb);
@@ -207,12 +212,13 @@ APOCHARMM_C_API apo_status apo_force_manager_set_ctofnb(
 /**
  * @brief Sets the three PME FFT grid dimensions.
  *
- * The input values are copied before return.
+ * The input values are copied before return. A grid that was never set
+ * follows the box, and a grid that is set here stays as set.
  *
  * @param[in] force_manager Borrowed non-null live manager handle.
  * @param[in] grid Non-null buffer of exactly three positive `int` values in
  * `[x, y, z]` axis order.
- * @param[in] grid_len Number of elements in `grid`; it must be exactly `3`.
+ * @param[in] grid_len Number of elements in `grid`, which must be exactly `3`.
  *
  * @return `APO_STATUS_OK` on success.
  * @return `APO_STATUS_INVALID_ARGUMENT` if the handle or buffer is invalid, the
@@ -220,8 +226,8 @@ APOCHARMM_C_API apo_status apo_force_manager_set_ctofnb(
  * @return `APO_STATUS_RUNTIME_ERROR` if native diagnostic construction or
  * another uncategorized standard operation fails.
  *
- * @post Success clears the thread-local diagnostic; failure leaves a nonempty
- * diagnostic available through @ref apo_last_error.
+ * @post Success clears the thread-local diagnostic, and failure leaves a
+ * nonempty diagnostic available through @ref apo_last_error.
  */
 APOCHARMM_C_API apo_status apo_force_manager_set_fft_grid(
     apo_force_manager *force_manager, const int *grid, const size_t grid_len);
@@ -249,18 +255,26 @@ APOCHARMM_C_API apo_status apo_force_manager_set_pme_spline_order(
 /**
  * @brief Sets the periodic boundary condition.
  *
+ * When the manager serves a context, the call runs the context's setter (see
+ * @ref apo_charmm_context_set_periodic_boundary_condition): after a change,
+ * the next force calculation centers the coordinates under the new condition
+ * and rebuilds the neighbor list.
+ *
  * @param[in] force_manager Borrowed non-null live manager handle.
  * @param[in] pbc Either `APO_PBC_P1` or `APO_PBC_P21`. `APO_PBC_UNSET` is an
  * invalid sentinel and does not select an aperiodic system.
  *
  * @return `APO_STATUS_OK` on success.
  * @return `APO_STATUS_INVALID_ARGUMENT` if the handle is invalid, `pbc` is
- * `APO_PBC_UNSET`, or `pbc` is not a delcared @ref apo_pbc value.
+ * `APO_PBC_UNSET`, `pbc` is not a declared @ref apo_pbc value, or a subscribed
+ * force does not support `pbc`.
+ * @return `APO_STATUS_CUDA_ERROR` if an initialization that the call completes
+ * fails in CUDA.
  * @return `APO_STATUS_RUNTIME_ERROR` if an uncategorized standard operation
  * fails.
  *
- * @post Success clears the thread-local diagnostic; failure leaves a nonempty
- * diagnostic available through @ref apo_last_error.
+ * @post Success clears the thread-local diagnostic, and failure leaves a
+ * nonempty diagnostic available through @ref apo_last_error.
  */
 APOCHARMM_C_API apo_status apo_force_manager_set_periodic_boundary_condition(
     apo_force_manager *force_manager, const apo_pbc pbc);

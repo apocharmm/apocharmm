@@ -134,8 +134,8 @@ them for the double-precision vector.
 Coordinates and its file readers perform no device allocation or transfer.
 `CharmmContext::setCoordinates()` copies the double-precision records into the
 context's coordinate/charge mirrors, preserves existing charges, transfers both
-context mirrors to device, and can image coordinates and rebuild the neighbor
-list when the force manager is already initialized.
+context mirrors to device, and marks the images, which the next force
+calculation centers before it rebuilds the neighbor list.
 
 ## Errors
 

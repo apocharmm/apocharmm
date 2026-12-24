@@ -67,12 +67,24 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   `cufftCheck` does the same for cuFFT failures. (#11)
 - `setPmeSplineOrder()` accepts only the spline orders 4, 6, and 8 that the
   PME kernels implement. (#11)
+- Every `CharmmContext` has a `ForceManager`, which alone stores the PSF, the
+  parameters, the box, and the periodic boundary condition. (#PR)
+- The box, cutoff, switching-distance, and crystal-type setters can be called
+  in any order. A force calculation checks the distances against the box, and
+  the piston and the restart files check the crystal type. (#PR)
+- Setters store coordinates, the box, and the periodic boundary condition as
+  given. The next force calculation centers the images and rebuilds the
+  neighbor list. (#PR)
+- An FFT grid that was never set follows every box that `setBoxDimensions()`
+  sets. (#PR)
 
 ### Removed
 
 - The neighbor list's self-test routines, which could not be enabled. (#11)
 - The unused P21 neighbor-list builder sources and the unused P21 grid-filling
   code. (#PR)
+- The copy constructor of `CharmmContext`, the writable `getBoxDimensions()`
+  overloads, and the errors for a context without a force manager. (#PR)
 
 ### Fixed
 
@@ -97,5 +109,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   list keeps, so the full virial tensor matches CHARMM's. (#PR)
 - The P21 reciprocal energy is halved only when an energy is computed, so the
   stored term no longer shrinks on force-only evaluations. (#PR)
+- The `GRMS` of the `ENER` table divides by three times the number of free
+  atoms, as CHARMM does. (#PR)
+- A cutoff that the box no longer fits is reported, also after the cutoff or
+  the box changed. (#PR)
+- A force subscribed to a `ForceManager` receives the double-precision box at
+  initialization, as at every box update. (#PR)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

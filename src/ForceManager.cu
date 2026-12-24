@@ -33,6 +33,7 @@ ForceManager::ForceManager(void) {
   m_BondedForceDirty = false;
   m_ReciprocalForceDirty = false;
   m_DirectForceDirty = false;
+  m_ImagesStale = true;
 
   m_BondedStream = nullptr;
   m_ReciprocalStream = nullptr;
@@ -44,9 +45,6 @@ ForceManager::ForceManager(void) {
   m_DirectForceValues = nullptr;
   m_TotalForceValues = nullptr;
 
-  m_BoxX = -9999.9999f;
-  m_BoxY = -9999.9999f;
-  m_BoxZ = -9999.9999f;
   m_BoxDimensions = {-9999.9999, -9999.9999, -9999.9999};
 
   m_Kappa = 0.34;
@@ -57,10 +55,12 @@ ForceManager::ForceManager(void) {
   m_NfftX = -1;
   m_NfftY = -1;
   m_NfftZ = -1;
+  m_HasFFTGrid = false;
 
   m_PmeSplineOrder = 4;
 
   m_Pbc = PBC::P1;
+  m_HasPbc = false;
 
   m_BondedForcePtr = nullptr;
   m_ReciprocalForcePtr = nullptr;
@@ -90,9 +90,6 @@ ForceManager::ForceManager(const ForceManager &other) : ForceManager() {
   if (other.m_Prm != nullptr)
     m_Prm = std::make_shared<CharmmParameters>(*other.m_Prm);
 
-  m_BoxX = other.m_BoxX;
-  m_BoxY = other.m_BoxY;
-  m_BoxZ = other.m_BoxZ;
   m_BoxDimensions = other.m_BoxDimensions;
 
   m_Kappa = other.m_Kappa;
@@ -103,10 +100,12 @@ ForceManager::ForceManager(const ForceManager &other) : ForceManager() {
   m_NfftX = other.m_NfftX;
   m_NfftY = other.m_NfftY;
   m_NfftZ = other.m_NfftZ;
+  m_HasFFTGrid = other.m_HasFFTGrid;
 
   m_PmeSplineOrder = other.m_PmeSplineOrder;
 
   m_Pbc = other.m_Pbc;
+  m_HasPbc = other.m_HasPbc;
 
   m_VdwType = other.m_VdwType;
 
@@ -131,9 +130,14 @@ void ForceManager::setPsf(std::shared_ptr<CharmmPSF> psf) {
   APOCHARMM_REQUIRE(psf != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmPSF must not be null");
 
-  m_Psf = psf;
-  // If changing the CharmmPSF, set "initialized" flag to FALSE
-  m_IsInitialized = false;
+  // The context imports the atom data of the PSF and stores the PSF here.
+  const std::shared_ptr<CharmmContext> context = this->lockAttachedContext();
+  if (context != nullptr) {
+    context->setPsf(psf);
+    return;
+  }
+
+  this->applyPsf(psf);
 
   return;
 }
@@ -142,20 +146,21 @@ void ForceManager::setPrm(std::shared_ptr<CharmmParameters> prm) {
   APOCHARMM_REQUIRE(prm != nullptr, ApoCharmmErrorCode::InvalidArgument,
                     "CharmmParameters must not be null");
 
-  m_Prm = prm;
-
-  if (m_IsInitialized) {
-    m_BondedForceDirty = true;
-    m_DirectForceDirty = true;
+  // The context stores the parameters here and completes a pending
+  // initialization.
+  const std::shared_ptr<CharmmContext> context = this->lockAttachedContext();
+  if (context != nullptr) {
+    context->setPrm(prm);
+    return;
   }
+
+  this->applyPrm(prm);
 
   return;
 }
 
 void ForceManager::addPsf(const std::filesystem::path &psfPath) {
-  m_Psf = std::make_shared<CharmmPSF>(psfPath);
-  // If changing the CharmmPSF, set "initialized" flag to FALSE
-  m_IsInitialized = false;
+  this->setPsf(std::make_shared<CharmmPSF>(psfPath));
   return;
 }
 
@@ -170,23 +175,16 @@ void ForceManager::addPrm(const std::vector<std::filesystem::path> &prmList) {
 }
 
 void ForceManager::setBoxDimensions(const std::vector<double> &boxDimensions) {
-  this->makeDeviceCurrent();
   this->checkBoxDimensions(boxDimensions);
-  m_BoxDimensions = boxDimensions;
 
-  m_BoxX = static_cast<float>(boxDimensions[0]);
-  m_BoxY = static_cast<float>(boxDimensions[1]);
-  m_BoxZ = static_cast<float>(boxDimensions[2]);
+  // The context stores the lengths here and marks the images for centering.
+  const std::shared_ptr<CharmmContext> context = this->lockAttachedContext();
+  if (context != nullptr) {
+    context->setBoxDimensions(boxDimensions);
+    return;
+  }
 
-  if (m_BondedForcePtr != nullptr)
-    m_BondedForcePtr->setBoxDimensions(boxDimensions);
-  if (m_ReciprocalForcePtr != nullptr)
-    m_ReciprocalForcePtr->setBoxDimensions(boxDimensions);
-  if (m_DirectForcePtr != nullptr)
-    m_DirectForcePtr->setBoxDimensions(boxDimensions);
-
-  for (ForceView &forceView : m_ForceViews)
-    forceView.setBoxDimensions(boxDimensions);
+  this->applyBoxDimensions(boxDimensions);
 
   return;
 }
@@ -284,6 +282,9 @@ void ForceManager::setFFTGrid(const int nfftx, const int nffty,
                     "NFFTZ must be positive; observed " +
                         std::to_string(nfftz));
 
+  // A grid that is set here does not follow the box.
+  m_HasFFTGrid = true;
+
   if ((m_NfftX == nfftx) && (m_NfftY == nffty) && (m_NfftZ == nfftz))
     return;
 
@@ -318,15 +319,14 @@ void ForceManager::setPmeSplineOrder(const int pmeSplineOrder) {
 void ForceManager::setPeriodicBoundaryCondition(const PBC pbc) {
   this->checkPBCCompatibility(pbc);
 
-  if (m_Pbc == pbc)
+  // The context stores the value here. A changed condition marks the images.
+  const std::shared_ptr<CharmmContext> context = this->lockAttachedContext();
+  if (context != nullptr) {
+    context->setPeriodicBoundaryCondition(pbc);
     return;
-
-  m_Pbc = pbc;
-
-  if (m_IsInitialized) {
-    m_ReciprocalForceDirty = true;
-    m_DirectForceDirty = true;
   }
+
+  this->applyPeriodicBoundaryCondition(pbc);
 
   return;
 }
@@ -509,10 +509,6 @@ const std::vector<double> &ForceManager::getBoxDimensions(void) const {
   return m_BoxDimensions;
 }
 
-std::vector<double> &ForceManager::getBoxDimensions(void) {
-  return m_BoxDimensions;
-}
-
 float ForceManager::getKappa(void) const { return m_Kappa; }
 
 float ForceManager::getCutoff(void) const { return m_Cutoff; }
@@ -667,33 +663,24 @@ void ForceManager::initialize(void) {
       m_Prm != nullptr, ApoCharmmErrorCode::NotInitialized,
       "CharmmParameters must be set before initializing ForceManager");
   APOCHARMM_REQUIRE(
-      (m_BoxX != -9999.9999f) && (m_BoxY != -9999.9999f) &&
-          (m_BoxZ != -9999.9999f),
+      (m_BoxDimensions[0] != -9999.9999) &&
+          (m_BoxDimensions[1] != -9999.9999) &&
+          (m_BoxDimensions[2] != -9999.9999),
       ApoCharmmErrorCode::NotInitialized,
       "Box dimensions must be set before initializing ForceManager");
 
-  APOCHARMM_REQUIRE((m_Cutoff > 0.0f) && (m_Cutoff <= m_BoxX / 2.0f),
-                    ApoCharmmErrorCode::InvalidArgument,
-                    "Cutoff must be positive and not exceed half the X box "
-                    "dimension; cutoff " +
-                        std::to_string(m_Cutoff) + ", X box dimension " +
-                        std::to_string(m_BoxX));
-
   this->checkPBCCompatibility(m_Pbc);
 
-  // If nfft not given, use values via truncating
-  if ((m_NfftX <= 0) || (m_NfftY <= 0) || (m_NfftZ <= 0)) {
-    std::vector<int> nfft = this->computeFFTGridSize();
-    this->setFFTGrid(nfft[0], nfft[1], nfft[2]);
-  }
+  // A grid that was never set follows the box that a caller sets. A manager
+  // whose box was stored another way gets its grid here.
+  if ((m_NfftX <= 0) || (m_NfftY <= 0) || (m_NfftZ <= 0))
+    this->refreshAutomaticFFTGrid();
 
   const int numAtoms = m_Psf->getNumAtoms();
 
   APOCHARMM_REQUIRE(numAtoms > 0, ApoCharmmErrorCode::Runtime,
                     "CharmmPSF atom count must be positive; observed " +
                         std::to_string(numAtoms));
-
-  this->checkSwitchingDistances();
 
   // A repeated initialization first frees everything the previous one made, and
   // the manager is not initialized until the end. Everything is made on the
@@ -739,14 +726,16 @@ void ForceManager::initialize(void) {
   m_DirectForceValues = std::make_shared<Force<long long int>>();
   m_DirectForceValues->realloc(numAtoms, 1.5f);
 
-  this->rebuildDirectForce();
+  // The direct-space force is built here only when its distances fit. A force
+  // calculation builds it otherwise, or reports the distances that still do
+  // not fit, so the cutoff and the box can be set in either order.
+  const bool hasUsableDistances = this->hasUsableNonbondedDistances();
+  if (hasUsableDistances)
+    this->rebuildDirectForce();
 
   // Initialize any forces that are already subscribed
-  for (ForceView &forceView : m_ForceViews) {
-    forceView.initialize(numAtoms, {static_cast<double>(m_BoxX),
-                                    static_cast<double>(m_BoxY),
-                                    static_cast<double>(m_BoxZ)});
-  }
+  for (ForceView &forceView : m_ForceViews)
+    forceView.initialize(numAtoms, m_BoxDimensions);
 
   m_ForceManagerStream = std::make_shared<cudaStream_t>();
   cudaCheck(cudaStreamCreate(m_ForceManagerStream.get()));
@@ -759,7 +748,10 @@ void ForceManager::initialize(void) {
 
   m_BondedForceDirty = false;
   m_ReciprocalForceDirty = false;
-  m_DirectForceDirty = false;
+  m_DirectForceDirty = !hasUsableDistances;
+
+  // A newly built direct-space force has no neighbor list.
+  m_ImagesStale = true;
 
   m_IsInitialized = true;
 
@@ -776,7 +768,10 @@ void ForceManager::resetNeighborList(const Float4 *xyzq) {
   if (m_DirectForceDirty) {
     // JEG260903: Reconstructing the direct backend also builds its new neighbor
     // list.
-    this->rebuildDirtyForces(xyzq);
+    // Distances that do not fit are left to the force calculation, which
+    // reports them.
+    if (this->hasUsableNonbondedDistances())
+      this->rebuildDirtyForces(xyzq);
     return;
   }
 
@@ -1251,22 +1246,22 @@ void ForceManager::initializeHolonomicConstraintsVariables(void) {
 
 std::vector<int> ForceManager::computeFFTGridSize(void) {
   this->checkBoxDimensions(m_BoxDimensions);
-  int fx = 2 * (static_cast<int>(m_BoxX) / 2);
-  int fy = 2 * (static_cast<int>(m_BoxY) / 2);
-  int fz = 2 * (static_cast<int>(m_BoxZ) / 2);
+  int fx = 2 * (static_cast<int>(m_BoxDimensions[0]) / 2);
+  int fy = 2 * (static_cast<int>(m_BoxDimensions[1]) / 2);
+  int fz = 2 * (static_cast<int>(m_BoxDimensions[2]) / 2);
   if (fx < 2) {
     fx = 2;
-    APOCHARMM_WARN("The X box dimension " + std::to_string(m_BoxX) +
+    APOCHARMM_WARN("The X box dimension " + std::to_string(m_BoxDimensions[0]) +
                    " A is very small, so the FFT grid has 2 points along X");
   }
   if (fy < 2) {
     fy = 2;
-    APOCHARMM_WARN("The Y box dimension " + std::to_string(m_BoxY) +
+    APOCHARMM_WARN("The Y box dimension " + std::to_string(m_BoxDimensions[1]) +
                    " A is very small, so the FFT grid has 2 points along Y");
   }
   if (fz < 2) {
     fz = 2;
-    APOCHARMM_WARN("The Z box dimension " + std::to_string(m_BoxZ) +
+    APOCHARMM_WARN("The Z box dimension " + std::to_string(m_BoxDimensions[2]) +
                    " A is very small, so the FFT grid has 2 points along Z");
   }
   return {fx, fy, fz};
@@ -1293,6 +1288,95 @@ void ForceManager::checkBoxDimensions(
   return;
 }
 
+std::shared_ptr<CharmmContext> ForceManager::lockAttachedContext(void) const {
+  std::shared_ptr<CharmmContext> context = m_Context.lock();
+
+  // A backlink to a context that holds another manager forwards nothing.
+  if (context != nullptr && context->getForceManager().get() != this)
+    context.reset();
+
+  return context;
+}
+
+void ForceManager::applyPsf(std::shared_ptr<CharmmPSF> psf) {
+  m_Psf = psf;
+  // If changing the CharmmPSF, set "initialized" flag to FALSE
+  m_IsInitialized = false;
+
+  return;
+}
+
+void ForceManager::applyPrm(std::shared_ptr<CharmmParameters> prm) {
+  m_Prm = prm;
+
+  if (m_IsInitialized) {
+    m_BondedForceDirty = true;
+    m_DirectForceDirty = true;
+  }
+
+  return;
+}
+
+void ForceManager::applyBoxDimensions(
+    const std::vector<double> &boxDimensions) {
+  this->updateBoxDimensions(boxDimensions);
+
+  // A grid that was never set follows the box that the caller sets, and the
+  // context centers the images in that box before its next force calculation.
+  this->refreshAutomaticFFTGrid();
+  m_ImagesStale = true;
+
+  return;
+}
+
+void ForceManager::updateBoxDimensions(
+    const std::vector<double> &boxDimensions) {
+  this->makeDeviceCurrent();
+
+  m_BoxDimensions = boxDimensions;
+
+  if (m_BondedForcePtr != nullptr)
+    m_BondedForcePtr->setBoxDimensions(boxDimensions);
+  if (m_ReciprocalForcePtr != nullptr)
+    m_ReciprocalForcePtr->setBoxDimensions(boxDimensions);
+  if (m_DirectForcePtr != nullptr)
+    m_DirectForcePtr->setBoxDimensions(boxDimensions);
+
+  for (ForceView &forceView : m_ForceViews)
+    forceView.setBoxDimensions(boxDimensions);
+
+  // Distances that the new box no longer fits are reported by the next force
+  // calculation.
+  if (m_IsInitialized && !this->hasUsableNonbondedDistances())
+    m_DirectForceDirty = true;
+
+  return;
+}
+
+void ForceManager::applyPeriodicBoundaryCondition(const PBC pbc) {
+  this->checkPBCCompatibility(pbc);
+
+  // A condition that was set, also to the stored value, goes to a manager
+  // that replaces this one.
+  m_HasPbc = true;
+
+  if (m_Pbc == pbc)
+    return;
+
+  // The context centers the images under the new condition before its next
+  // force calculation.
+  m_ImagesStale = true;
+
+  m_Pbc = pbc;
+
+  if (m_IsInitialized) {
+    m_ReciprocalForceDirty = true;
+    m_DirectForceDirty = true;
+  }
+
+  return;
+}
+
 void ForceManager::checkPBCCompatibility(const PBC pbc) const {
   APOCHARMM_REQUIRE(
       (pbc == PBC::P1) || (pbc == PBC::P21),
@@ -1306,6 +1390,32 @@ void ForceManager::checkPBCCompatibility(const PBC pbc) const {
         "Subscribed force does not support periodic boundary condition value " +
             std::to_string(static_cast<int>(pbc)));
   }
+
+  return;
+}
+
+bool ForceManager::hasUsableNonbondedDistances(void) const {
+  // The cutoff is single precision, so half the box length is compared in
+  // single precision too. A cutoff of exactly half the box then passes for
+  // every box length.
+  return (m_Ctonnb < m_Ctofnb) && (m_Ctofnb < m_Cutoff) &&
+         (m_Cutoff <= static_cast<float>(m_BoxDimensions[0]) / 2.0f);
+}
+
+void ForceManager::refreshAutomaticFFTGrid(void) {
+  if (m_HasFFTGrid)
+    return;
+
+  const std::vector<int> grid = this->computeFFTGridSize();
+  if ((m_NfftX == grid[0]) && (m_NfftY == grid[1]) && (m_NfftZ == grid[2]))
+    return;
+
+  m_NfftX = grid[0];
+  m_NfftY = grid[1];
+  m_NfftZ = grid[2];
+
+  if (m_IsInitialized)
+    m_ReciprocalForceDirty = true;
 
   return;
 }
@@ -1391,9 +1501,17 @@ void ForceManager::rebuildDirectForce(void) {
   // constructor requires its legacy texture references to be unbound.
   m_DirectForcePtr.reset();
 
+  const int numEnergyTerms = m_DirectEnergyVirial.getN();
+
   auto rebuiltForce =
       std::make_unique<CudaPMEDirectForce<long long int, float>>(
           m_DirectEnergyVirial, "vdw", "elec", "ewex");
+
+  // The first direct-space force adds its energy terms, which moves the energy
+  // and virial storage to a new buffer. A force calculation clears that
+  // storage before it rebuilds a force, so the new buffer is cleared here.
+  if (m_DirectEnergyVirial.getN() != numEnergyTerms)
+    m_DirectEnergyVirial.clear(*m_DirectStream);
 
   const bool qP21 = (m_Pbc == PBC::P21);
 
@@ -1403,7 +1521,8 @@ void ForceManager::rebuildDirectForce(void) {
 
   // JEG261118: The backend takes the switching end (CHARMM CTOFNB) as roff and
   // the switching start (CHARMM CTONNB) as ron.
-  rebuiltForce->setup(m_BoxX, m_BoxY, m_BoxZ, m_Kappa, m_Ctofnb, m_Ctonnb, 1.0,
+  rebuiltForce->setup(m_BoxDimensions[0], m_BoxDimensions[1],
+                      m_BoxDimensions[2], m_Kappa, m_Ctofnb, m_Ctonnb, 1.0,
                       m_VdwType, EWALD, qP21);
   rebuiltForce->setBoxDimensions(m_BoxDimensions);
   rebuiltForce->setStream(m_DirectStream);
@@ -1438,6 +1557,12 @@ void ForceManager::rebuildDirtyForces(const Float4 *xyzq) {
                       "Coordinate-charge array must not be null when "
                       "rebuilding the direct-space force");
     this->checkSwitchingDistances();
+    APOCHARMM_REQUIRE(this->hasUsableNonbondedDistances(),
+                      ApoCharmmErrorCode::InvalidArgument,
+                      "Cutoff must be positive and not exceed half the X box "
+                      "dimension; cutoff " +
+                          std::to_string(m_Cutoff) + ", X box dimension " +
+                          std::to_string(m_BoxDimensions[0]));
   }
 
   // Leave the manager uninitialized if any reconstruction or neighbor-list

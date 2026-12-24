@@ -511,6 +511,12 @@ class CharmmContext(_ApoObject):
         the new manager becomes their native source. A manager initialized
         on another GPU moves to the context's GPU.
 
+        The PSF, the parameters, the box, and a periodic boundary condition
+        that was set on the manager that is replaced are stored in the new
+        manager. The nonbonded settings (kappa, the cutoff, the switching
+        distances, the FFT grid, the spline order, and the van der Waals model)
+        are the new manager's own.
+
         @param[in] force_manager Live `ForceManager` wrapper.
 
         @throws TypeError If `force_manager` is not a `ForceManager`.
@@ -550,7 +556,10 @@ class CharmmContext(_ApoObject):
         exactly four values.
         @throws RuntimeError If this context is closed.
         @throws ApoCharmmError If the atom count is unset, the row count is
-        wrong, or native transfer or neighbor-list work fails.
+        wrong, or the native transfer fails.
+
+        @post The coordinates are stored as given. The next force calculation
+        centers the images and rebuilds the neighbor list.
         """
         _initialize_prototypes()
 
@@ -588,7 +597,10 @@ class CharmmContext(_ApoObject):
         @throws RuntimeError If this context or a supplied `CharmmCrd` is
         closed.
         @throws ApoCharmmError If the atom count is unset, the coordinate count
-        is wrong, or native transfer or neighbor-list work fails.
+        is wrong, or the native transfer fails.
+
+        @post The coordinates are stored as given. The next force calculation
+        centers the images and rebuilds the neighbor list.
         """
         _initialize_prototypes()
 
@@ -777,11 +789,13 @@ class CharmmContext(_ApoObject):
         @throws ValueError If the integer is not a declared enum value.
         @throws RuntimeError If this context is closed.
         @throws ApoCharmmError If `pbc` is `PeriodicBoundaryCondition.UNSET`, a
-        force subscribed to the manager does not support `pbc`, or native
-        propagation, initialization, imaging, or neighbor-list rebuilding fails.
+        force subscribed to the manager does not support `pbc`, or a triggered
+        native initialization fails.
 
         @post If the manager rejects `pbc`, the context and the manager keep
         their previous condition.
+        @post After a change, the next force calculation centers the
+        coordinates under the new condition and rebuilds the neighbor list.
         """
         _initialize_prototypes()
 
@@ -801,7 +815,9 @@ class CharmmContext(_ApoObject):
         @brief Selects the context's authoritative crystal type.
 
         `crystal_type` is normalized through `CrystalType` before its integer
-        value is passed to the C ABI.
+        value is passed to the C ABI. The type and the box are stored
+        independently, so they can be set in either order. A piston integrator
+        and the restart reader and writer check the pair when they use it.
 
         @param[in] crystal_type `CrystalType` or matching integer value.
         `CUBIC`, `TETRAGONAL`, and `ORTHORHOMBIC`, with values `1`, `2`, and
@@ -812,18 +828,18 @@ class CharmmContext(_ApoObject):
         enumeration.
         @throws ValueError If the integer is not a declared enum value.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If `crystal_type` is `CrystalType.UNSET` or the
-        existing box is incompatible with the requested type.
+        @throws ApoCharmmError If `crystal_type` is `CrystalType.UNSET`.
 
         @note Set the type before attaching a piston integrator or importing or
-        exporting a restart. A compatible change is allowed between completed
-        propagation calls; repeating the same selection is allowed. After a
-        change, call `initialize()` on each attached piston integrator before
-        accessing piston state, propagating, or importing/exporting a restart,
-        then configure custom new-layout piston masses if needed. Friction is
-        retained; set it only when deliberately changing it. Box lengths remain
-        adjustable within the selected symmetry and never imply a type.
-        Serialize these operations with propagation.
+        exporting a restart. A change is allowed between completed propagation
+        calls, and repeating the same selection is allowed. After a change,
+        call `initialize()` on each attached piston integrator before accessing
+        piston state, propagating, or importing/exporting a restart, then
+        configure custom new-layout piston masses if needed. Friction is
+        retained, so set it only when deliberately changing it. Box lengths
+        remain adjustable and never imply a type, and lengths that do not fit
+        the type are reported where the pair is used. Serialize these
+        operations with propagation.
         """
         _initialize_prototypes()
 
@@ -843,7 +859,11 @@ class CharmmContext(_ApoObject):
         @brief Sets orthorhombic box dimensions.
 
         `box_dimensions` is converted to a temporary contiguous `double`
-        buffer. It must contain exactly `[x, y, z]` lengths in angstroms.
+        buffer. It must contain exactly `[x, y, z]` lengths in angstroms. The
+        crystal type is not consulted, and the cutoff can be set before or
+        after the box. An FFT grid that was never set follows the new box. The
+        next force calculation centers the images in the new box, rebuilds the
+        neighbor list, and reports a cutoff that exceeds half the X length.
 
         @param[in] box_dimensions Sequence of exactly three numeric values.
 
@@ -852,9 +872,7 @@ class CharmmContext(_ApoObject):
         @throws ValueError If scalar conversion raises `ValueError`.
         @throws RuntimeError If this context is closed.
         @throws ApoCharmmError If the length is not three, a dimension is not
-        finite and positive, the lengths do not match the configured crystal
-        type, attached force configuration is invalid, or native initialization
-        or neighbor-list work fails.
+        finite and positive, or a triggered native initialization fails.
         """
         _initialize_prototypes()
 
@@ -904,8 +922,7 @@ class CharmmContext(_ApoObject):
         @param[in] flag Boolean selection.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If the native context has no PSF or no force
-        manager.
+        @throws ApoCharmmError If the native context has no PSF.
         """
         _initialize_prototypes()
 
@@ -951,10 +968,11 @@ class CharmmContext(_ApoObject):
 
         @throws TypeError If `kappa` cannot initialize `ctypes.c_double`.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or native
-        validation fails.
+        @throws ApoCharmmError If native validation fails.
 
-        @warning Configure this value before force-manager initialization.
+        @note The value can be set before or after the box. An initialized
+        force manager rebuilds its reciprocal- and direct-space forces before
+        the next force calculation.
         """
         _initialize_prototypes()
 
@@ -974,10 +992,10 @@ class CharmmContext(_ApoObject):
 
         @throws TypeError If `cutoff` cannot initialize `ctypes.c_double`.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or native
-        validation fails.
+        @throws ApoCharmmError If native validation fails.
 
-        @warning Configure this value before force-manager initialization.
+        @note A force calculation requires the cutoff not to exceed half the X
+        box length. The cutoff and the box can be set in either order.
         """
         _initialize_prototypes()
 
@@ -997,12 +1015,10 @@ class CharmmContext(_ApoObject):
 
         @throws TypeError If `ctonnb` cannot initialize `ctypes.c_double`.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or native
-        validation fails.
+        @throws ApoCharmmError If native validation fails.
 
-        @note Force-manager initialization and direct-space rebuilds require
-        `ctonnb < ctofnb < cutoff`. Configure it before force-manager
-        initialization.
+        @note A force calculation requires `ctonnb < ctofnb < cutoff`. The
+        three values can be set in any order, before or after the box.
         """
         _initialize_prototypes()
 
@@ -1022,12 +1038,10 @@ class CharmmContext(_ApoObject):
 
         @throws TypeError If `ctofnb` cannot initialize `ctypes.c_double`.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or native
-        validation fails.
+        @throws ApoCharmmError If native validation fails.
 
-        @note Force-manager initialization and direct-space rebuilds require
-        `ctonnb < ctofnb < cutoff`. Configure it before force-manager
-        initialization.
+        @note A force calculation requires `ctonnb < ctofnb < cutoff`. The
+        three values can be set in any order, before or after the box.
         """
         _initialize_prototypes()
 
@@ -1051,10 +1065,11 @@ class CharmmContext(_ApoObject):
         converted with `int()`.
         @throws ValueError If integer conversion fails.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If the length is not three, a dimension is not
-        positive, or no force manager is attached.
+        @throws ApoCharmmError If the length is not three or a dimension is not
+        positive.
 
-        @warning Configure the grid before force-manager initialization.
+        @note A grid that was never set follows the box. A grid that is set
+        here stays as set.
         """
         _initialize_prototypes()
 
@@ -1078,10 +1093,10 @@ class CharmmContext(_ApoObject):
 
         @throws TypeError If `order` cannot initialize `ctypes.c_int`.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If `order` is not 4, 6, or 8, or no force
-        manager is attached.
+        @throws ApoCharmmError If `order` is not 4, 6, or 8.
 
-        @warning Configure the order before force-manager initialization.
+        @note An initialized force manager rebuilds its reciprocal-space force
+        before the next force calculation.
         """
         _initialize_prototypes()
 
@@ -1103,10 +1118,11 @@ class CharmmContext(_ApoObject):
         @throws TypeError If `vdw_type` cannot be interpreted by the enum.
         @throws ValueError If it is not a declared Python enum value.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If the normalized value is `VdwType.NONE`, no
-        force manager is attached, or native validation fails.
+        @throws ApoCharmmError If the normalized value is `VdwType.NONE` or
+        native validation fails.
 
-        @warning Configure the model before force-manager initialization.
+        @note An initialized force manager rebuilds its direct-space force
+        before the next force calculation.
         """
         _initialize_prototypes()
 
@@ -1382,8 +1398,7 @@ class CharmmContext(_ApoObject):
         @return Python `float` in inverse angstroms.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or the native
-        getter fails.
+        @throws ApoCharmmError If the native getter fails.
         """
         _initialize_prototypes()
 
@@ -1400,8 +1415,7 @@ class CharmmContext(_ApoObject):
         @return Python `float` in angstroms.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or the native
-        getter fails.
+        @throws ApoCharmmError If the native getter fails.
         """
         _initialize_prototypes()
 
@@ -1418,8 +1432,7 @@ class CharmmContext(_ApoObject):
         @return Python `float` in angstroms.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or the native
-        getter fails.
+        @throws ApoCharmmError If the native getter fails.
         """
         _initialize_prototypes()
 
@@ -1436,8 +1449,7 @@ class CharmmContext(_ApoObject):
         @return Python `float` in angstroms.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or the native
-        getter fails.
+        @throws ApoCharmmError If the native getter fails.
         """
         _initialize_prototypes()
 
@@ -1454,8 +1466,8 @@ class CharmmContext(_ApoObject):
         @return New `(nfftx, nffty, nfftz)` tuple of dimensionless grid sizes.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached, the native grid
-        does not contain exactly three values, or output validation fails.
+        @throws ApoCharmmError If the native grid does not contain exactly three
+        values or output validation fails.
         """
         _initialize_prototypes()
 
@@ -1474,8 +1486,7 @@ class CharmmContext(_ApoObject):
         @return Python `int` containing the dimensionless order.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or the native
-        getter fails.
+        @throws ApoCharmmError If the native getter fails.
         """
         _initialize_prototypes()
 
@@ -1494,8 +1505,7 @@ class CharmmContext(_ApoObject):
         @return `VdwType` mapped from the native model code.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If no force manager is attached or the native
-        getter fails.
+        @throws ApoCharmmError If the native getter fails.
         @throws ValueError If a successful native call returns an integer not
         represented by `VdwType`.
         """
@@ -1513,7 +1523,7 @@ class CharmmContext(_ApoObject):
 
         When construction or `setForceManager()` retained a wrapper, that same
         Python object is returned. Otherwise, the C ABI creates a newly owned
-        force-manager handle sharing the native manager; the wrapper takes
+        force-manager handle sharing the native manager, and the wrapper takes
         ownership of that handle and is cached by this context.
 
         Closing the returned `ForceManager` releases only its C handle. The
@@ -1523,8 +1533,7 @@ class CharmmContext(_ApoObject):
 
         @throws RuntimeError If the context must access its native handle after
         closure.
-        @throws ApoCharmmError If the native context has no force manager or C
-        handle creation fails.
+        @throws ApoCharmmError If C handle creation fails.
         """
         _initialize_prototypes()
 
@@ -1574,14 +1583,17 @@ class CharmmContext(_ApoObject):
 
         The Python wrapper always passes `reset=False`. When `print_energy` is
         truthy, the native context writes a CHARMM-style energy table to
-        standard output.
+        standard output. When a setter changed the coordinates, the box, the
+        periodic boundary condition, or the manager since the images were last
+        centered, the call first centers them and rebuilds the neighbor list.
 
         @param[in] print_energy Boolean selecting native energy-table output.
 
         @throws RuntimeError If this context is closed.
         @throws ApoCharmmError If the force manager is not initialized,
-        composite-manager printing is unsupported, or native force or CUDA work
-        fails.
+        `ctonnb < ctofnb < cutoff` does not hold, the cutoff exceeds half the X
+        box length, composite-manager printing is unsupported, or native force
+        or CUDA work fails.
         """
         _initialize_prototypes()
 

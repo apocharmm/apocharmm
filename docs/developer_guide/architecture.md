@@ -24,12 +24,13 @@ A simulation is built from a few objects:
   [CharmmCrd](@ref coordinates_internals) read CHARMM's parameter, topology,
   and coordinate files into host memory.
 - [CharmmContext](@ref charmm_context_internals) holds the molecular state:
-  coordinates and charges, velocities and inverse masses, the box, the fixed
-  atoms, and the holonomic-constraint setting. It owns a
+  coordinates and charges, velocities and inverse masses, the fixed atoms, and
+  the holonomic-constraint setting. It owns a
   [ForceManager](@ref force_manager_internals).
-- The force manager owns the bonded, direct-space, and reciprocal-space forces
-  and the forces subscribed to it, such as the restraints, and adds up their
-  energies, forces, and virials.
+- The force manager stores the PSF, the parameters, the box, and the periodic
+  boundary condition. It owns the bonded, direct-space, and reciprocal-space
+  forces and the forces subscribed to it, such as the restraints, and adds up
+  their energies, forces, and virials.
 - An integrator from the [CudaIntegrator](@ref cuda_integrators_internals)
   family or a [minimizer](@ref cuda_minimizers_internals) attaches to a context
   and moves its atoms. [Subscribers](@ref subscriber_internals) attach to an

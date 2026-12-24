@@ -193,7 +193,7 @@ MinimizationExitReason CudaMinimizer::minimize(const int numSteps) {
 
   const std::shared_ptr<ForceManager> forceManager =
       m_Context->getForceManager();
-  APOCHARMM_REQUIRE(forceManager != nullptr && forceManager->isInitialized(),
+  APOCHARMM_REQUIRE(forceManager->isInitialized(),
                     ApoCharmmErrorCode::NotInitialized,
                     "Minimization requires an initialized ForceManager");
 

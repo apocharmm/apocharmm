@@ -90,12 +90,13 @@ APOCHARMM_C_API apo_status apo_cuda_integrator_set_time_step(
  *
  * @param[in] integrator Borrowed live base view. The pointer may not be `NULL`.
  * @param[in] context Borrowed live context handle. The C handle is not
- * retained; the shared native context is retained on success.
+ * retained, and the shared native context is retained on success.
  *
  * @retval APO_STATUS_OK The context was retained and concrete initialization
  * completed.
  * @retval APO_STATUS_INVALID_ARGUMENT Either handle or native object is `NULL`,
- * or a context was already attached.
+ * a context was already attached, or the start-up calculates forces while the
+ * cutoff or the switching distances of the force manager do not fit.
  * @retval APO_STATUS_NOT_INITIALIZED The context atom count or a concrete
  * initialization prerequisite, such as piston crystal type, is absent.
  * @retval APO_STATUS_NOT_IMPLEMENTED The direct base initialization hook was

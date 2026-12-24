@@ -85,13 +85,25 @@ initialized flag becomes true only after every phase succeeds. From then on,
 every public method that does CUDA work first makes the recorded GPU current
 (`makeDeviceCurrent()`).
 
-Use configuration setters before the first initialization. Replacing the PSF
-clears the initialized flag. The next initialization frees the existing CUDA
-resources first.
+The box, the PBC, and the nonbonded settings can be set in any order. The
+context that holds a manager initializes it as soon as it has a PSF,
+parameters, and a box, also while the cutoff or the switching distances do not
+fit yet. It then lacks only its direct-space force.
+The next force calculation builds that force once `ctonnb < ctofnb < cutoff`
+holds and the cutoff does not exceed half the X box length, and reports the
+values otherwise. Replacing the PSF clears the initialized flag. The next
+initialization frees the existing CUDA resources first.
 Replacing the parameters or the PBC of an initialized manager keeps it
 initialized and marks the affected backends for rebuilding before the next
 force calculation, as do the kappa, cutoff, switching, FFT-grid, spline-order,
-and van der Waals setters.
+and van der Waals setters. An FFT grid that was never set with `setFFTGrid()`
+follows every box that a caller sets and stays when an integrator changes the
+box.
+
+A manager that serves a context hands a new PSF, parameter set, box, or PBC to
+the context's setter, which does the context's part, stores the value in the
+manager, and initializes a complete manager at once (see
+[CharmmContext Internals](@ref charmm_context_internals)).
 
 ## Ownership and Lifetime
 
@@ -104,6 +116,11 @@ The manager stores its [CharmmContext](@ref CharmmContext) association as a
 `std::weak_ptr`. The manager therefore does not keep the context alive. Calling
 [ForceManager::getContext](@ref ForceManager::getContext) acquires a new shared
 owner only while the context still exists.
+
+The PSF, the parameters, the box, and the PBC of a system are stored in the
+manager and nowhere else. While the backlink is alive and names the context
+that holds the manager, the manager's setters for these four run the context's
+setters. Without such a backlink they store the value themselves.
 
 A manager serves one context. When a context takes a manager initialized on
 another GPU, `adoptCurrentDevice()` frees the manager's GPU state and calls
@@ -191,7 +208,8 @@ Validated native failures use [ApoCharmmError](@ref ApoCharmmError).
 - `InvalidArgument` covers null collaborators, invalid box length or values,
   invalid scalar ranges, invalid FFT dimensions, a spline order other than 4,
   6, or 8, invalid VDW codes, invalid subscription resources, duplicates,
-  unknown subscriptions, and a cutoff larger than half the X box length.
+  unknown subscriptions, and, when forces are calculated, switching distances
+  that are out of order or a cutoff larger than half the X box length.
 - `NotInitialized` covers operations requiring a PSF or successful manager
   initialization and initialization attempted without required collaborators
   or box state.
@@ -314,15 +332,15 @@ the sum of `G` over the entry's i atoms and `g` is the gradient the entry adds
 to a j atom at `xj`. The reciprocal contribution to these four components is
 zero by symmetry.
 
-Mutable native accessors expose box, SHAKE, energy-virial, virial, and child
-storage directly. Mutation bypasses validation, propagation, and lifecycle
-logic.
+Mutable native accessors expose SHAKE, energy-virial, virial, and child storage
+directly. Mutation bypasses validation, propagation, and lifecycle logic.
 
 `ctonnb` and `ctofnb` have their CHARMM meaning: switching starts at `ctonnb`
-and ends at `ctofnb`, which is passed to the direct backend as `roff`.
-Initialization and every direct-space rebuild require
-`ctonnb < ctofnb < cutoff`; the setters themselves do not check the order, so
-the three values can be changed in any order.
+and ends at `ctofnb`, which is passed to the direct backend as `roff`. A force
+calculation requires `ctonnb < ctofnb < cutoff` and a cutoff of at most half
+the X box length, which `rebuildDirtyForces()` checks before it rebuilds the
+direct-space force. No setter checks them, so the three distances and the box
+can be set in any order.
 
 The base manager is not composite. Its child-manager and child-energy
 operations reject use, although mutable child storage remains exposed for
@@ -378,21 +396,26 @@ enqueue, and aggregate phases. Destruction explicitly destroys CUDA streams and
 graph objects through non-throwing cleanup before ordinary member destruction
 releases remaining owners.
 
-Changing the PSF clears the initialized flag. Initialization calls the cleanup
+Changing the PSF clears the initialized flag, and a context that holds the
+manager initializes it again at once. Initialization calls the cleanup
 routine first, so a manager can be initialized again. A context moves a manager
 to another GPU through `adoptCurrentDevice()`, which also releases the
 subscribed forces. Changing the parameters or the PBC leaves the manager
-initialized and rebuilds the affected backends lazily.
+initialized and rebuilds the affected backends lazily. Every initialization,
+every box that a caller sets, and every change of the PBC marks the images
+(`m_ImagesStale`), and the context centers them and rebuilds the neighbor list
+before its next force calculation.
 
 ### Internal invariants
 
 The manager relies on these invariants:
 
 - PSF and parameter objects describe the same atom and force-field model.
-- `m_BoxDimensions` has three values and agrees with `m_BoxX`, `m_BoxY`, and
-  `m_BoxZ`.
+- `m_BoxDimensions` has three values, either the unset sentinels or finite
+  positive lengths.
 - Built-in streams, backends, and force arrays are all present when
-  `m_IsInitialized` is true.
+  `m_IsInitialized` is true, except the direct-space backend while the
+  nonbonded distances do not fit, which `m_DirectForceDirty` then records.
 - All subscription vectors have the same length.
 - Every subscription index describes one force, its stream, force storage,
   energy-virial storage, and tag.
@@ -476,6 +499,15 @@ calculation path when possible.
   and forces against OpenMM reference values, the bonded gradient against a
   finite difference, and that the CMAP virial does not change under a
   periodic-image shift.
+  It also compares the energies and the full virial tensor of a water box and
+  a POPC bilayer with CHARMM under P1 and P21 and of the doubled water box
+  under P1, and the forces of the water box under both conditions and of the
+  bilayer under P21, each through a manager alone. One case compares the P21
+  water box with half of its doubled P1 cell, and one checks that the P21
+  reciprocal energy survives force-only calls. Three cases cover the shared
+  state: the manager's setters for the PSF, the parameters, the box, and the
+  PBC reach its context, the nonbonded distances are checked when forces are
+  calculated, and an FFT grid that was never set follows the box.
 - `test/unittests/unittest-capiForceManager.cpp` covers C ABI ownership,
   validation, output state, status mapping, thread-local diagnostic
   behavior, and output getters that copy the native energy, negated force,
@@ -491,8 +523,8 @@ calculation path when possible.
 
 ### Visible architectural constraints
 
-The current implementation contains duplicated float and double box state,
-mutable accessors that bypass invariants, a non-transactional initialization
+The current implementation contains mutable accessors that bypass invariants,
+a non-transactional initialization
 path, a cached graph tied to specific force buffers, and a legacy incomplete
 host energy sum. These constraints should be preserved or explicitly resolved
 when reorganizing the subsystem.

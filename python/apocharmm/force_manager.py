@@ -238,9 +238,9 @@ class ForceManager(_ApoObject):
     also retains the collaborator wrappers.
 
     Configuration methods copy Python scalar or sequence data through the C ABI.
-    Force backends are initialized when the manager is attached to a
-    sufficiently configured `CharmmContext`, or through direct native C++
-    initialization; initialization is not exposed as a Python method.
+    The `CharmmContext` that holds the manager initializes the force backends
+    as soon as the manager has a PSF, parameters, and a box. Initialization is
+    not exposed as a Python method.
 
     After a calculation such as `CharmmContext.calculatePotentialEnergy()`,
     `getPotentialEnergy()`, `getForces()`, and `getVirial()` copy the aggregate
@@ -464,7 +464,10 @@ class ForceManager(_ApoObject):
 
         Every element is converted with `float()`, copied into a temporary
         contiguous `ctypes.c_double` buffer, and copied again by the native
-        manager.
+        manager. An FFT grid that was never set follows the new box. When this
+        manager serves a `CharmmContext`, the call is the same as
+        `CharmmContext.setBoxDimensions()`: the images are marked for
+        centering, and a manager that the box completes is initialized.
 
         @param[in] box_dimensions Iterable containing exactly three finite
         positive values in `[x, y, z]` order, in angstroms.
@@ -534,8 +537,8 @@ class ForceManager(_ApoObject):
         """
         @brief Sets the nonbonded switching onset, CHARMM CTONNB.
 
-        Initialization and direct-space rebuilds require
-        `ctonnb < ctofnb < cutoff`; this setter does not check the order.
+        A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+        values can be set in any order, before or after the box.
 
         @param[in] ctonnb Value accepted by `ctypes.c_double`, in angstroms.
         The narrowed native value must be finite and positive.
@@ -556,8 +559,8 @@ class ForceManager(_ApoObject):
         """
         @brief Sets the nonbonded switching cutoff, CHARMM CTOFNB.
 
-        Initialization and direct-space rebuilds require
-        `ctonnb < ctofnb < cutoff`; this setter does not check the order.
+        A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+        values can be set in any order, before or after the box.
 
         @param[in] ctofnb Value accepted by `ctypes.c_double`, in angstroms.
         The narrowed native value must be finite and positive.
@@ -579,7 +582,9 @@ class ForceManager(_ApoObject):
         @brief Sets the three PME FFT grid dimensions.
 
         Every element is converted with `int()`, copied into a temporary
-        contiguous `ctypes.c_int` buffer, and copied by the native manager.
+        contiguous `ctypes.c_int` buffer, and copied by the native manager. A
+        grid that was never set follows the box, and a grid that is set here
+        stays as set.
 
         @param[in] grid Iterable containing exactly three positive values in
         `[nfftx, nffty, nfftz]` order. Each value is converted with `int()`.
@@ -633,7 +638,11 @@ class ForceManager(_ApoObject):
         @brief Sets the periodic boundary condition.
 
         `pbc` is first converted to `PeriodicBoundaryCondition`, then forwarded
-        as its integer C representation.
+        as its integer C representation. When this manager serves a
+        `CharmmContext`, the call is the same as
+        `CharmmContext.setPeriodicBoundaryCondition()`: after a change, the
+        next force calculation centers the coordinates under the new condition
+        and rebuilds the neighbor list.
 
         @param[in] pbc `PeriodicBoundaryCondition` or corresponding integer.
         `P1` and `P21`, with values `1` and `2`, are accepted. `UNSET`, with
@@ -641,8 +650,9 @@ class ForceManager(_ApoObject):
 
         @throws ValueError If `pbc` is not a declared enum value.
         @throws RuntimeError If this wrapper is closed.
-        @throws ApoCharmmError If `pbc` is `PeriodicBoundaryCondition.UNSET`, or
-        native handle or enum validation otherwise fails.
+        @throws ApoCharmmError If `pbc` is `PeriodicBoundaryCondition.UNSET`, a
+        subscribed force does not support `pbc`, or native handle or enum
+        validation otherwise fails.
         """
         _initialize_prototypes()
 
@@ -839,9 +849,9 @@ class ForceManager(_ApoObject):
         """
         @brief Returns the three stored PME FFT dimensions.
 
-        @return New `(nfftx, nffty, nfftz)` tuple of Python integers. Before
-        explicit configuration or successful native initialization, the base
-        defaults are `(-1, -1, -1)`.
+        @return New `(nfftx, nffty, nfftz)` tuple of Python integers. A grid
+        that was never set follows the box, and each value is `-1` until a box
+        is set.
 
         @throws RuntimeError If this wrapper is closed.
         @throws ApoCharmmError If native handle or output-buffer validation

@@ -59,9 +59,9 @@ and copy assignment are deleted.
 ## Ownership and Lifetime
 
 The process-wide registry lives until the process ends. A context calls
-`acquireDevice()` once, when it is constructed (also as a copy), and
-`releaseDevice()` once, in its destructor. It records the index it received in
-between. Nothing else changes the counts.
+`acquireDevice()` once, when it is constructed, and `releaseDevice()` once, in
+its destructor. It records the index it received in between. Nothing else
+changes the counts.
 
 ## Errors
 

@@ -167,7 +167,7 @@ void CudaVelocityVerletIntegrator::initializeFromRestartFileImpl(
                                   snapshot.deltas[i][2];
   }
 
-  m_Context->setBoxDimensions(
+  this->updateBoxDimensions(
       {snapshot.box[0], snapshot.box[1], snapshot.box[2]});
 
   // The running temperature average continues over the file's window. The file

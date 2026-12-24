@@ -405,8 +405,12 @@ TEST_CASE("DcdSubscriberUpdateValidatesRequiredState") {
     const std::string fileName = "tmp_dcd_update_requires_box.dcd";
     apo_test::RemoveIfExists(fileName);
 
-    auto ctx = CreateContext();
-    ctx->getBoxDimensions()[0] = 0.0;
+    // A context that never got a box reports the manager's unset lengths.
+    auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                  "toppar_water_ions.str");
+    auto psf =
+        std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
     auto integrator = std::make_shared<TestDcdIntegrator>(TIME_STEP);
 
     DcdSubscriber subscriber(fileName, REPORT_FREQUENCY);

@@ -232,10 +232,6 @@ const std::vector<double> &ForceManagerComposite::getBoxDimensions(void) const {
   return m_Children[0]->getBoxDimensions();
 }
 
-std::vector<double> &ForceManagerComposite::getBoxDimensions(void) {
-  return m_Children[0]->getBoxDimensions();
-}
-
 CudaContainer<double> &ForceManagerComposite::getPotentialEnergy(void) {
   // JEG260413: This does the same thing as ForceManager::getPotentialEnergy().
   // So I'm not sure why we need to override it. Even if classes that inherit

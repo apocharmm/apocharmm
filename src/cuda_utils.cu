@@ -41,8 +41,8 @@ void ThrowCufftError(const cufftResult result,
                      const std::string_view sourceFile,
                      const std::string_view sourceFunction,
                      const int sourceLine) {
-  // cuFFT has no function that names a result, so the names from this table, in
-  // the order of the cufftResult enumerators.
+  // cuFFT has no function that names a result, so the names come from this
+  // table, in the order of the cufftResult enumerators.
   static constexpr std::string_view resultNames[] = {
       "CUFFT_SUCCESS",
       "CUFFT_INVALID_PLAN",

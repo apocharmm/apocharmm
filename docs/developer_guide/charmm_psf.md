@@ -260,10 +260,10 @@ derivation, aggregate calculations, and accessor definitions are in
 as plain C++.
 
 The native ownership graph has one `CharmmPSF` as the exclusive owner of all
-parsed and derived storage. ForceManager and CharmmContext normally hold the
-same PSF through `std::shared_ptr<CharmmPSF>`. They do not copy topology during
-ordinary association; the one exception is the context's device copy of the
-groups.
+parsed and derived storage. A ForceManager holds the PSF through
+`std::shared_ptr<CharmmPSF>`, and its CharmmContext reads it there. Neither
+copies topology during ordinary association. The one exception is the
+context's device copy of the groups.
 
 The public C ABI type is declared in
 `capi/include/apocharmm_c/CharmmPsf.h`. Its private definition in
@@ -335,8 +335,8 @@ Python file-name buffer limit.
   and the stored path.
 - [ForceManager Internals](@ref force_manager_internals) retains shared PSF
   ownership and initializes native force implementations.
-- [CharmmContext Internals](@ref charmm_context_internals) retains a PSF,
-  imports its charges and masses into simulation state, and keeps the device
-  copy of its groups.
+- [CharmmContext Internals](@ref charmm_context_internals) reads the PSF from
+  its force manager, imports its charges and masses into simulation state, and
+  keeps the device copy of its groups.
 - [ApoCharmmError Internals](@ref apocharmm_error_internals) documents native
   exceptions and C/Python error translation.

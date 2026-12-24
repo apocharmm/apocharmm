@@ -461,12 +461,76 @@ def check_output_getters() -> None:
     return
 
 
+def check_context_forwarding() -> None:
+    print("Checking that ForceManager setters reach the CharmmContext...")
+
+    fm = create_force_manager()
+    ctx = apo.CharmmContext(fm)
+
+    try:
+        apo_test.assert_equal(
+            "a manager without a box is not initialized", fm.isInitialized(), False
+        )
+
+        fm.setBoxDimensions((40.0, 40.0, 40.0))
+        apo_test.assert_equal(
+            "a box set on the manager completes the context's set-up",
+            fm.isInitialized(),
+            True,
+        )
+        apo_test.assert_equal(
+            "a box set on the manager is the context's box",
+            ctx.getBoxDimensions(),
+            (40.0, 40.0, 40.0),
+        )
+        apo_test.assert_equal(
+            "a box set on the manager sets the context's volume",
+            ctx.getVolume(),
+            64000.0,
+        )
+        apo_test.assert_equal(
+            "a grid that was never set follows the box",
+            fm.getFFTGrid(),
+            (40, 40, 40),
+        )
+
+        fm.setBoxDimensions((50.0, 52.0, 54.0))
+        apo_test.assert_equal(
+            "a grid that was never set follows the next box too",
+            fm.getFFTGrid(),
+            (50, 52, 54),
+        )
+
+        fm.setCutoff(30.0)
+        apo_test.expect_apo_error(
+            "the force calculation reports a cutoff that does not fit the box",
+            ctx.calculatePotentialEnergy,
+            apo.APO_STATUS_INVALID_ARGUMENT,
+            "Cutoff must be positive and not exceed half the X box dimension; "
+            "cutoff 30.000000, X box dimension 50.000000",
+            expected_context="CharmmContext.calculatePotentialEnergy(reset, print_energy)",
+        )
+
+        fm.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P21)
+        apo_test.assert_equal(
+            "a condition set on the manager is the context's condition",
+            ctx.getPeriodicBoundaryCondition(),
+            apo.PeriodicBoundaryCondition.P21,
+        )
+    finally:
+        ctx.close()
+        fm.close()
+
+    return
+
+
 def main(argc: int, argv: list[str]) -> int:
     check_default_state()
     check_setters_and_getters()
     check_validation()
     check_subscription_wrapper()
     check_output_getters()
+    check_context_forwarding()
 
     print("\033[32m" + "PASS: ForceManager Python API tests completed." + "\033[0m")
 

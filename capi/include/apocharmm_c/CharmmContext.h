@@ -183,6 +183,11 @@ apo_charmm_context_set_psf(apo_charmm_context *context, apo_charmm_psf *psf);
  * The input handle is borrowed. On success, the context handle retains shared
  * native ownership of the manager and any PSF or parameters imported from it.
  *
+ * The PSF, the parameters, the box, and a periodic boundary condition that was
+ * set on the manager that is replaced are stored in the new manager. The
+ * nonbonded settings (kappa, the cutoff, the switching distances, the FFT grid,
+ * the spline order, and the van der Waals model) are the new manager's own.
+ *
  * A manager initialized on another GPU moves to the context's GPU. A manager
  * serves one context, so one that is still attached to another live context is
  * rejected.
@@ -207,8 +212,8 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_force_manager(
  * @brief Sets coordinates and charges from a flat host buffer.
  *
  * The buffer contains `N` consecutive `[x, y, z, charge]` records. Coordinates
- * use angstroms and charges use elementary-charge units. The values are copied;
- * the caller retains ownership of the buffer.
+ * use angstroms and charges use elementary-charge units. The values are copied,
+ * and the caller retains ownership of the buffer.
  *
  * @param[in,out] context Borrowed non-NULL context handle.
  * @param[in] xyzq Borrowed contiguous `double` buffer. It must be non-NULL.
@@ -220,8 +225,11 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_force_manager(
  * is zero or not divisible by four, or the record count differs from the
  * context or initialized force-manager atom count.
  * @retval APO_STATUS_NOT_INITIALIZED The context atom count is not positive.
- * @retval APO_STATUS_CUDA_ERROR Transfer, image centering, synchronization, or
- * neighbor-list rebuilding failed.
+ * @retval APO_STATUS_CUDA_ERROR The transfer or a triggered initialization
+ * failed.
+ *
+ * @post The coordinates are stored as given. The next force calculation
+ * centers the images and rebuilds the neighbor list.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_coordinates_charges(
     apo_charmm_context *context, const double *xyzq, const size_t xyzq_len);
@@ -230,8 +238,8 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_coordinates_charges(
  * @brief Sets coordinates from a flat host buffer.
  *
  * The buffer contains `N` consecutive `[x, y, z]` records in angstroms.
- * Existing charges are preserved. The values are copied; the caller retains
- * ownership of the buffer.
+ * Existing charges are preserved. The values are copied, and the caller
+ * retains ownership of the buffer.
  *
  * @param[in,out] context Borrowed non-NULL context handle.
  * @param[in] xyz Borrowed contiguous `double` buffer. It must be non-NULL.
@@ -243,8 +251,11 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_coordinates_charges(
  * is zero or not divisible by three, or the record count differs from the atom
  * count.
  * @retval APO_STATUS_NOT_INITIALIZED The context atom count is not positive.
- * @retval APO_STATUS_CUDA_ERROR Transfer, image centering, synchronization, or
- * neighbor-list rebuilding failed.
+ * @retval APO_STATUS_CUDA_ERROR The transfer or a triggered initialization
+ * failed.
+ *
+ * @post The coordinates are stored as given. The next force calculation
+ * centers the images and rebuilds the neighbor list.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_coordinates_from_array(
     apo_charmm_context *context, const double *xyz, const size_t xyz_len);
@@ -264,8 +275,11 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_coordinates_from_array(
  * @retval APO_STATUS_INVALID_ARGUMENT A handle or native object is NULL, or
  * the coordinate count differs from the atom count.
  * @retval APO_STATUS_NOT_INITIALIZED The context atom count is not positive.
- * @retval APO_STATUS_CUDA_ERROR Transfer, image centering, synchronization, or
- * neighbor-list rebuilding failed.
+ * @retval APO_STATUS_CUDA_ERROR The transfer or a triggered initialization
+ * failed.
+ *
+ * @post The coordinates are stored as given. The next force calculation
+ * centers the images and rebuilds the neighbor list.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_coordinates(
     apo_charmm_context *context, const apo_charmm_crd *crd);
@@ -390,11 +404,12 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_masses(
  * is `APO_PBC_UNSET`, `pbc` is not a declared value, a force subscribed to the
  * attached manager does not support `pbc`, or completed force configuration
  * is invalid.
- * @retval APO_STATUS_CUDA_ERROR Triggered initialization, image centering,
- * synchronization, or neighbor-list rebuilding failed.
+ * @retval APO_STATUS_CUDA_ERROR A triggered initialization failed.
  *
  * @post If the attached manager rejects `pbc`, the context and the manager
  * keep their previous condition.
+ * @post After a change, the next force calculation centers the coordinates
+ * under the new condition and rebuilds the neighbor list.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_periodic_boundary_condition(
     apo_charmm_context *context, const apo_pbc pbc);
@@ -402,27 +417,30 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_periodic_boundary_condition(
 /**
  * @brief Selects the context's authoritative crystal type.
  *
+ * The type and the box are stored independently, so they can be set in either
+ * order. A Langevin-piston integrator and the restart reader and writer check
+ * the pair when they use it.
+ *
  * @param[in] context Borrowed non-NULL context handle.
  * @param[in] crystal_type `APO_CRYSTAL_TYPE_CUBIC`,
  * `APO_CRYSTAL_TYPE_TETRAGONAL`, or `APO_CRYSTAL_TYPE_ORTHORHOMBIC`.
  * `APO_CRYSTAL_TYPE_UNSET` is an invalid sentinel and does not select an
  * aperiodic system.
  *
- * @retval APO_STATUS_OK The requested compatible type was recorded, including
- * an unchanged selection. The type is never inferred from box dimensions.
- * @retval APO_STATUS_INVALID_ARGUMENT The handle or native object is NULL,
- * `crystal_type` is `APO_CRYSTAL_TYPE_UNSET` or not a declared value, or an
- * existing box is incompatible with the requested type.
+ * @retval APO_STATUS_OK The requested type was recorded, including an
+ * unchanged selection. The type is never inferred from box dimensions.
+ * @retval APO_STATUS_INVALID_ARGUMENT The handle or native object is NULL, or
+ * `crystal_type` is `APO_CRYSTAL_TYPE_UNSET` or not a declared value.
  *
  * @note Configure this before attaching a Langevin-piston integrator or
- * reading/writing a restart file. A compatible type change is allowed between
- * completed propagation calls. After a change, reinitialize each attached
- * piston integrator with @ref apo_cuda_integrator_initialize before accessing
- * piston state, propagating, or reading/writing a restart file. Then configure
- * the new phase's custom piston masses if needed. Friction is retained and only
- * needs setting when deliberately changed. Box lengths remain adjustable while
- * respecting the selected symmetry. Serialize these operations with
- * propagation.
+ * reading/writing a restart file. A type change is allowed between completed
+ * propagation calls. After a change, reinitialize each attached piston
+ * integrator with @ref apo_cuda_integrator_initialize before accessing piston
+ * state, propagating, or reading/writing a restart file. Then configure the
+ * new phase's custom piston masses if needed. Friction is retained and only
+ * needs setting when deliberately changed. Box lengths remain adjustable, and
+ * lengths that do not fit the type are reported where the pair is used.
+ * Serialize these operations with propagation.
  * @post A failed validation leaves the stored crystal type unchanged.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_crystal_type(
@@ -438,10 +456,14 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_crystal_type(
  *
  * @retval APO_STATUS_OK The dimensions were copied and propagated.
  * @retval APO_STATUS_INVALID_ARGUMENT A handle or buffer is NULL, the length
- * is not three, a dimension is non-finite or not positive, the lengths do not
- * match the configured crystal type, or the cutoff exceeds half the X length.
- * @retval APO_STATUS_CUDA_ERROR Triggered initialization, image centering,
- * synchronization, or neighbor-list rebuilding failed.
+ * is not three, or a dimension is non-finite or not positive.
+ * @retval APO_STATUS_CUDA_ERROR A triggered initialization or the update of an
+ * existing force failed.
+ *
+ * @note The crystal type is not consulted, and the cutoff can be set before or
+ * after the box. An FFT grid that was never set follows the new box. The next
+ * force calculation centers the images in the new box, rebuilds the neighbor
+ * list, and reports a cutoff that exceeds half the X length.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_box_dimensions(
     apo_charmm_context *context, const double *box_dimensions,
@@ -473,8 +495,7 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_random_seed(
  * @retval APO_STATUS_OK The flag and degree-of-freedom count were updated.
  * @retval APO_STATUS_INVALID_ARGUMENT The context handle or native object is
  * NULL.
- * @retval APO_STATUS_NOT_INITIALIZED The native context has no PSF or no force
- * manager.
+ * @retval APO_STATUS_NOT_INITIALIZED The native context has no PSF.
  */
 APOCHARMM_C_API
 apo_status apo_charmm_context_use_holonomic_constraints(
@@ -509,9 +530,10 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_fixed_atoms(
  * @retval APO_STATUS_OK The stored value was updated.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or the converted
  * value is non-finite or negative.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @warning Configure this value before force-manager initialization.
+ * @note The value can be set before or after the box. An initialized force
+ * manager rebuilds its reciprocal- and direct-space forces before the next
+ * force calculation.
  */
 APOCHARMM_C_API apo_status
 apo_charmm_context_set_kappa(apo_charmm_context *context, const double kappa);
@@ -526,9 +548,9 @@ apo_charmm_context_set_kappa(apo_charmm_context *context, const double kappa);
  * @retval APO_STATUS_OK The stored cutoff was updated.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or the converted
  * cutoff is non-finite or not positive.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @warning Configure this value before force-manager initialization.
+ * @note A force calculation requires the cutoff not to exceed half the X box
+ * length. The cutoff and the box can be set in either order.
  */
 APOCHARMM_C_API apo_status
 apo_charmm_context_set_cutoff(apo_charmm_context *context, const double cutoff);
@@ -543,11 +565,9 @@ apo_charmm_context_set_cutoff(apo_charmm_context *context, const double cutoff);
  * @retval APO_STATUS_OK The stored value was updated.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or the converted
  * value is non-finite or not positive.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @note Force-manager initialization and direct-space rebuilds require
- * `ctonnb < ctofnb < cutoff`. Configure it before force-manager
- * initialization.
+ * @note A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+ * values can be set in any order, before or after the box.
  */
 APOCHARMM_C_API apo_status
 apo_charmm_context_set_ctonnb(apo_charmm_context *context, const double ctonnb);
@@ -562,11 +582,9 @@ apo_charmm_context_set_ctonnb(apo_charmm_context *context, const double ctonnb);
  * @retval APO_STATUS_OK The stored value was updated.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or the converted
  * value is non-finite or not positive.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @note Force-manager initialization and direct-space rebuilds require
- * `ctonnb < ctofnb < cutoff`. Configure it before force-manager
- * initialization.
+ * @note A force calculation requires `ctonnb < ctofnb < cutoff`. The three
+ * values can be set in any order, before or after the box.
  */
 APOCHARMM_C_API apo_status
 apo_charmm_context_set_ctofnb(apo_charmm_context *context, const double ctofnb);
@@ -582,9 +600,9 @@ apo_charmm_context_set_ctofnb(apo_charmm_context *context, const double ctofnb);
  * @retval APO_STATUS_OK The three positive dimensions were stored.
  * @retval APO_STATUS_INVALID_ARGUMENT The context or buffer is invalid, the
  * length is not three, or any dimension is not positive.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @warning Configure the grid before force-manager initialization.
+ * @note A grid that was never set follows the box. A grid that is set here
+ * stays as set.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_fft_grid(
     apo_charmm_context *context, const int *grid, const size_t grid_len);
@@ -600,9 +618,9 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_fft_grid(
  * @retval APO_STATUS_OK The order was stored.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or `order` is not
  * 4, 6, or 8.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @warning Configure the order before force-manager initialization.
+ * @note An initialized force manager rebuilds its reciprocal-space force before
+ * the next force calculation.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_pme_spline_order(
     apo_charmm_context *context, const int order);
@@ -616,9 +634,9 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_pme_spline_order(
  * @retval APO_STATUS_OK The model identifier was stored.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid or `vdw_type` is
  * outside `[1, 6]`.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  *
- * @warning Configure the model before force-manager initialization.
+ * @note An initialized force manager rebuilds its direct-space force before the
+ * next force calculation.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_set_vdw_type(
     apo_charmm_context *context, const int vdw_type);
@@ -835,7 +853,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_volume(
  *
  * @retval APO_STATUS_OK `*kappa` was written.
  * @retval APO_STATUS_INVALID_ARGUMENT An output pointer or context is invalid.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @post On failure, `*kappa` is unchanged.
  */
 APOCHARMM_C_API apo_status
@@ -849,7 +866,6 @@ apo_charmm_context_get_kappa(double *kappa, const apo_charmm_context *context);
  *
  * @retval APO_STATUS_OK `*cutoff` was written.
  * @retval APO_STATUS_INVALID_ARGUMENT An output pointer or context is invalid.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @post On failure, `*cutoff` is unchanged.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_get_cutoff(
@@ -863,7 +879,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_cutoff(
  *
  * @retval APO_STATUS_OK `*ctonnb` was written.
  * @retval APO_STATUS_INVALID_ARGUMENT An output pointer or context is invalid.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @post On failure, `*ctonnb` is unchanged.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_get_ctonnb(
@@ -877,7 +892,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_ctonnb(
  *
  * @retval APO_STATUS_OK `*ctofnb` was written.
  * @retval APO_STATUS_INVALID_ARGUMENT An output pointer or context is invalid.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @post On failure, `*ctofnb` is unchanged.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_get_ctofnb(
@@ -895,7 +909,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_ctofnb(
  * @retval APO_STATUS_OK Three grid dimensions were written.
  * @retval APO_STATUS_INVALID_ARGUMENT The context is invalid, `grid` is NULL,
  * or `grid_len` is less than three.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @retval APO_STATUS_RUNTIME_ERROR The native manager returns a grid whose size
  * is not exactly three.
  * @post On failure, the output buffer is unchanged.
@@ -911,7 +924,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_fft_grid(
  *
  * @retval APO_STATUS_OK `*order` was written.
  * @retval APO_STATUS_INVALID_ARGUMENT An output pointer or context is invalid.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @post On failure, `*order` is unchanged.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_get_pme_spline_order(
@@ -925,7 +937,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_pme_spline_order(
  *
  * @retval APO_STATUS_OK `*vdw_type` was written.
  * @retval APO_STATUS_INVALID_ARGUMENT An output pointer or context is invalid.
- * @retval APO_STATUS_NOT_INITIALIZED No force manager is attached.
  * @post On failure, `*vdw_type` is unchanged.
  */
 APOCHARMM_C_API apo_status apo_charmm_context_get_vdw_type(
@@ -934,7 +945,7 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_vdw_type(
 /**
  * @brief Creates an owned C handle for the context's ForceManager.
  *
- * The returned handle shares the existing native manager; it does not clone
+ * The returned handle shares the existing native manager and does not clone
  * force state. Destroying either handle does not invalidate the other native
  * owner.
  *
@@ -946,7 +957,6 @@ APOCHARMM_C_API apo_status apo_charmm_context_get_vdw_type(
  * native force manager.
  * @retval APO_STATUS_INVALID_ARGUMENT `out` is NULL or the context handle or
  * native object is NULL.
- * @retval APO_STATUS_NOT_INITIALIZED The context has no force manager.
  * @retval APO_STATUS_RUNTIME_ERROR Allocation of the new C handle failed.
  *
  * @post On any failure after `out` validation, `*out` remains NULL.
@@ -978,6 +988,10 @@ APOCHARMM_C_API apo_status apo_charmm_context_assign_velocities_at_temperature(
 /**
  * @brief Computes forces, potential energy, and virial.
  *
+ * When a setter changed the coordinates, the box, the periodic boundary
+ * condition, or the manager since the images were last centered, the call
+ * first centers them and rebuilds the neighbor list.
+ *
  * @param[in,out] context Borrowed non-NULL context handle.
  * @param[in] reset Requests force reset behavior. The current native
  * `ForceManager` rejects `true`.
@@ -986,9 +1000,9 @@ APOCHARMM_C_API apo_status apo_charmm_context_assign_velocities_at_temperature(
  *
  * @retval APO_STATUS_OK The force, energy, and virial evaluation completed.
  * @retval APO_STATUS_INVALID_ARGUMENT The context handle or native object is
- * NULL.
- * @retval APO_STATUS_NOT_INITIALIZED The force manager is missing or not
- * initialized.
+ * NULL, `ctonnb < ctofnb < cutoff` does not hold, or the cutoff exceeds half
+ * the X box length.
+ * @retval APO_STATUS_NOT_INITIALIZED The force manager is not initialized.
  * @retval APO_STATUS_NOT_IMPLEMENTED `reset` is true or printing is requested
  * for a composite force manager.
  * @retval APO_STATUS_CUDA_ERROR Force calculation, transfer, or synchronization

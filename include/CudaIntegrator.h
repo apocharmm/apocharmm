@@ -185,13 +185,16 @@ public:
    * there and uploads their host values (see `allocateDevice()`), sizes the
    * per-atom work arrays, snapshots the context's holonomic-constraint setting,
    * constructs and sets up the constraint helper when required, zeroes the
-   * motion of fixed atoms, and invokes the concrete `initializeImpl()` hook.
+   * motion of fixed atoms, centers images that a context setter marked, and
+   * invokes the concrete `initializeImpl()` hook.
    *
    * @param[in] context Non-null shared context owner. The shared owner is
    * copied and retained on success.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
-   * `context` is null or a context has already been attached.
+   * `context` is null, a context has already been attached, or the start-up
+   * calculates forces while the cutoff or the switching distances of the
+   * force manager do not fit (see CharmmContext::calculateForces()).
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
    * the context atom count is not initialized or a concrete integrator lacks
    * required state such as a piston crystal type.
@@ -772,7 +775,7 @@ public:
    * the degrees of freedom, updates the images and the neighbor list, resets
    * the per-call step counter, and stores `numSteps`. When a subscriber that
    * needs energies or the pressure starts a run, the integrator computes the
-   * state the run starts from; after an initialization, a restart load, or a
+   * state the run starts from. After an initialization, a restart load, or a
    * start from changed coordinates or velocities it computes at least the
    * starting kinetic energies. It then invokes each subscriber's
    * `onPropagationStart()` hook with the completed starting step and requested
@@ -818,7 +821,7 @@ public:
    * @throws std::runtime_error If a scheduled legacy `XYZSubscriber` has no
    * attached context.
    *
-   * @pre An attached context must expose a non-null initialized force manager.
+   * @pre An attached context must expose an initialized force manager.
    * @post On success, exactly `numSteps` concrete steps and all matching
    * callbacks have completed, `getPropagationWallTime()` reports the call's
    * duration, and the timer profile counts the call.
@@ -1137,8 +1140,8 @@ protected:
    * @brief Validates shared state required for propagation.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
-   * the context is absent, its force manager is absent, the force manager is
-   * not initialized, or concrete state no longer matches the context.
+   * the context is absent, its force manager is not initialized, or concrete
+   * state no longer matches the context.
    */
   void requirePropagationReady(void) const;
 
@@ -1165,6 +1168,19 @@ protected:
    * the context's count minus the removed motions, at least one.
    */
   void updateDegreesOfFreedom(void);
+
+  /**
+   * @brief Hands the context a box that this integrator changed.
+   *
+   * The piston calls this method for the box that it scaled, and the restart
+   * loaders call it for the box of the file. The context's force manager
+   * stores the box and passes it to its forces. Unlike
+   * CharmmContext::setBoxDimensions(), the call keeps an FFT grid that follows
+   * the box and leaves the images to the integrator's update schedule.
+   *
+   * @param[in] boxDimensions Three finite positive lengths in angstroms.
+   */
+  void updateBoxDimensions(const std::vector<double> &boxDimensions);
 
   /**
    * @brief Updates the images and the neighbor list when the schedule asks.
@@ -1343,6 +1359,19 @@ private:
    * no pressure has been averaged since the last reset.
    */
   void requireAveragePressure(void) const;
+
+  /**
+   * @brief Centers images that a context setter marked.
+   *
+   * A context setter stores its value and marks the images, and a force
+   * calculation of the context centers marked images. The integrator centers
+   * them first, through resetNeighborList(), where it holds no copy of the
+   * coordinates: before a start-up and before every step.
+   *
+   * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the
+   * centering or the neighbor-list rebuild fails.
+   */
+  void centerMarkedImages(void);
 
   /**
    * @brief Tests whether an atom left the nonbonded-list buffer.
