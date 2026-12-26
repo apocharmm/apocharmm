@@ -165,6 +165,13 @@ counter continues and subscribers keep their run origins. `initialize()`, by
 contrast, resets the Nose-Hoover heat bath and, for velocity Verlet, removes no
 net motion.
 
+A holonomic-constraint setting that changed on the context after attachment,
+with `useHolonomicConstraints()`, has the same effect on the next
+`propagate()`, which builds or releases the constraints and starts the
+trajectory again from the context's coordinates and velocities. `initialize()`
+and `initializeFromRestartFile()` follow the setting as well, and a restart
+load then continues the displacements of its file.
+
 `setTimeStep()` changes only the stored time step. It does not rebuild an
 existing holonomic-constraint setup or recalculate every derived coefficient
 and displacement history. Treat the time step as immutable after context

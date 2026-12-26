@@ -161,10 +161,9 @@ component occupies contiguous atom indices.
 
 The PSF keeps no device copy of them. A [CharmmContext](@ref CharmmContext)
 copies the groups to its GPU whenever it takes a PSF, because image centering
-and the P21 displacement flip of the leapfrog integrators read them there. The
-waters and residues are read on the host: SETTLE builds its own device copy of
-the waters when an integrator or minimizer sets up its constraints, and atom
-selections use the residues and groups.
+reads them there. The waters and residues are read on the host: SETTLE builds
+its own device copy of the waters when an integrator or minimizer sets up its
+constraints, and atom selections use the residues and groups.
 
 ## Errors
 

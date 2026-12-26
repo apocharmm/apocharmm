@@ -258,6 +258,11 @@ void CudaVelocityVerletIntegrator::removeCenterOfMassMotion(void) {
   return;
 }
 
+std::vector<Double4 *>
+CudaVelocityVerletIntegrator::getImageCenteringArrays(void) {
+  return {m_CoordsDelta.getDeviceArray().data()};
+}
+
 void CudaVelocityVerletIntegrator::computeRunStartState(
     const bool energiesNeeded, const bool pressureNeeded) {
   // Velocities that no step produced, such as loaded ones, can have components

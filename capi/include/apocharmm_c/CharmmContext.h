@@ -184,9 +184,13 @@ apo_charmm_context_set_psf(apo_charmm_context *context, apo_charmm_psf *psf);
  * native ownership of the manager and any PSF or parameters imported from it.
  *
  * The PSF, the parameters, the box, and a periodic boundary condition that was
- * set on the manager that is replaced are stored in the new manager. The
- * nonbonded settings (kappa, the cutoff, the switching distances, the FFT grid,
- * the spline order, and the van der Waals model) are the new manager's own.
+ * set on the manager that is replaced are stored in the new manager. So is
+ * each nonbonded setting that was set on it (kappa, the cutoff, the switching
+ * distances, the FFT grid, the spline order, and the van der Waals model),
+ * through the context or directly, also over a value that the new manager was
+ * given itself. A setting that was never set stays as the new manager has it,
+ * so a setting made through the context ends the same whether it was made
+ * before or after this call.
  *
  * A manager initialized on another GPU moves to the context's GPU. A manager
  * serves one context, so one that is still attached to another live context is
@@ -486,16 +490,21 @@ APOCHARMM_C_API apo_status apo_charmm_context_set_random_seed(
     apo_charmm_context *context, const uint64_t seed);
 
 /**
- * @brief Selects constrained degree-of-freedom accounting.
+ * @brief Selects whether holonomic constraints are used.
+ *
+ * The setting can be made at any point, also after an integrator or a
+ * minimizer was attached: an integrator reads it at the start of every
+ * propagation, and a minimizer at the start of every minimization. The call
+ * also recomputes the degree-of-freedom count.
  *
  * @param[in,out] context Borrowed non-NULL context handle.
- * @param[in] useHolonomicConstraints `true` to subtract water and SHAKE
- * constraints from the reported degree-of-freedom count.
+ * @param[in] useHolonomicConstraints `true` to use the water and SHAKE
+ * constraints and to subtract them from the reported degree-of-freedom count.
  *
- * @retval APO_STATUS_OK The flag and degree-of-freedom count were updated.
+ * @retval APO_STATUS_OK The flag was stored and the degree-of-freedom count
+ * updated.
  * @retval APO_STATUS_INVALID_ARGUMENT The context handle or native object is
  * NULL.
- * @retval APO_STATUS_NOT_INITIALIZED The native context has no PSF.
  */
 APOCHARMM_C_API
 apo_status apo_charmm_context_use_holonomic_constraints(

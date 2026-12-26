@@ -127,6 +127,207 @@ std::shared_ptr<CharmmContext> MakeInitializedContext(void) {
   return context;
 }
 
+// A waterbox in a cubic box, with holonomic constraints and velocities.
+// waterbox.crd is the P1 configuration, whose own box is 50 A, and
+// waterbox_p21.crd the one minimized under P21 in the 50.2 A box, which has
+// almost no water at its x faces. Every atom is therefore moved by 10 A
+// along x, which leaves a periodic system the same, under P21 as well
+// because x is the screw axis, and puts the x faces into the liquid, so that
+// waters cross them within a few steps.
+std::shared_ptr<CharmmContext> MakeWaterContext(const std::string &crdName,
+                                                const double boxLength,
+                                                const PBC pbc) {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd = std::make_shared<CharmmCrd>(apo_test::GetDataDir() / crdName);
+
+  std::vector<Double3> coordinates = crd->getCoordinatesDP();
+  for (Double3 &coordinate : coordinates)
+    coordinate.x += 10.0;
+
+  auto context = std::make_shared<CharmmContext>(psf, prm);
+  context->setPeriodicBoundaryCondition(pbc);
+  context->setBoxDimensions({boxLength, boxLength, boxLength});
+  context->setCoordinates(coordinates);
+  context->setRandomSeed(RANDOM_SEED);
+  context->assignVelocitiesAtTemperature(TEMPERATURE);
+
+  return context;
+}
+
+// A leapfrog or a velocity Verlet integrator with a time step of 1 fs.
+std::shared_ptr<CudaIntegrator>
+MakeDynamicsIntegrator(const bool useVelocityVerlet) {
+  std::shared_ptr<CudaIntegrator> integrator;
+  if (useVelocityVerlet)
+    integrator = std::make_shared<CudaVelocityVerletIntegrator>(0.001);
+  else
+    integrator = std::make_shared<CudaLeapFrogIntegrator>(0.001);
+  integrator->setRemoveCenterOfMassFrequency(1000);
+
+  return integrator;
+}
+
+// The displacement arrays of an integrator, which image centering reflects
+// under P21, copied to the host.
+std::vector<std::vector<Double4>>
+CopyDisplacements(const std::shared_ptr<CudaIntegrator> &integrator) {
+  std::vector<std::vector<Double4>> displacements;
+
+  const std::shared_ptr<CudaLeapFrogIntegrator> leapFrog =
+      std::dynamic_pointer_cast<CudaLeapFrogIntegrator>(integrator);
+  const std::shared_ptr<CudaVelocityVerletIntegrator> velocityVerlet =
+      std::dynamic_pointer_cast<CudaVelocityVerletIntegrator>(integrator);
+  if (leapFrog != nullptr) {
+    displacements.push_back(
+        apo_test::CopyToHost<Double4>(leapFrog->getCoordsDelta()));
+    displacements.push_back(
+        apo_test::CopyToHost<Double4>(leapFrog->getCoordsDeltaOld()));
+  }
+  if (velocityVerlet != nullptr) {
+    displacements.push_back(
+        apo_test::CopyToHost<Double4>(velocityVerlet->getCoordsDelta()));
+  }
+
+  return displacements;
+}
+
+// Moves the sodium of the ion pair by one box length along x, beyond the x
+// face of its 50 A box, and centers the images. Under P21 the sodium comes
+// back through the screw operation, and the chloride stays.
+void CenterSodiumThroughTheScrewAxis(
+    const std::shared_ptr<CharmmContext> &context) {
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+
+  context->setCoordinates(std::vector<double>{
+      coordinates[0].x + 50.0, coordinates[0].y, coordinates[0].z,
+      coordinates[1].x, coordinates[1].y, coordinates[1].z});
+  context->imageCentering();
+
+  return;
+}
+
+// Checks that the screw operation reflected the y and z components of the
+// sodium's displacements and left the chloride's as they were.
+void CheckSodiumDisplacementsReflected(
+    const std::vector<std::vector<Double4>> &before,
+    const std::vector<std::vector<Double4>> &after) {
+  REQUIRE(after.size() == before.size());
+
+  for (std::size_t k = 0; k < before.size(); k++) {
+    INFO("displacement array: " << k);
+    REQUIRE(before[k][0].y != 0.0);
+    REQUIRE(before[k][0].z != 0.0);
+    CHECK(after[k][0].x == before[k][0].x);
+    CHECK(after[k][0].y == -before[k][0].y);
+    CHECK(after[k][0].z == -before[k][0].z);
+    CHECK(after[k][1].x == before[k][1].x);
+    CHECK(after[k][1].y == before[k][1].y);
+    CHECK(after[k][1].z == before[k][1].z);
+  }
+
+  return;
+}
+
+// Compares a waterbox before and after one image centering under P21. A water
+// whose oxygen moved by a box length along x went through the screw
+// operation, so the y and z components of each of its vectors changed sign.
+// Every other value is unchanged. Each entry of the two vector lists holds
+// one vector per atom, such as the velocities or a displacement array.
+// Returns the number of waters that went through the screw operation.
+int CheckScrewReflections(
+    const std::vector<Double4> &coordinatesBefore,
+    const std::vector<Double4> &coordinatesAfter,
+    const std::vector<std::vector<Double4>> &vectorsBefore,
+    const std::vector<std::vector<Double4>> &vectorsAfter,
+    const double boxLength) {
+  REQUIRE(coordinatesAfter.size() == coordinatesBefore.size());
+  REQUIRE(vectorsAfter.size() == vectorsBefore.size());
+
+  int numReflected = 0;
+  int numDifferent = 0;
+
+  // Each water is three atoms, the oxygen first.
+  for (std::size_t first = 0; first + 2 < coordinatesBefore.size();
+       first += 3) {
+    const double shift = coordinatesAfter[first].x - coordinatesBefore[first].x;
+    const bool isReflected =
+        shift > 0.5 * boxLength || shift < -0.5 * boxLength;
+    const double sign = isReflected ? -1.0 : 1.0;
+    if (isReflected)
+      numReflected++;
+
+    for (std::size_t atom = first; atom < first + 3; atom++) {
+      for (std::size_t k = 0; k < vectorsBefore.size(); k++) {
+        const Double4 &before = vectorsBefore[k][atom];
+        const Double4 &after = vectorsAfter[k][atom];
+        if (after.x != before.x || after.y != sign * before.y ||
+            after.z != sign * before.z) {
+          numDifferent++;
+        }
+      }
+    }
+  }
+  CHECK(numDifferent == 0);
+
+  return numReflected;
+}
+
+// The largest component of a difference vector, after each component is
+// reduced by whole cell lengths to at most half a cell length. Images of one
+// atom in centered systems differ by a few cell lengths at most, so each
+// component is reduced by up to four.
+double PeriodicDeviation(const double dx, const double dy, const double dz,
+                         const std::vector<double> &cell) {
+  const double differences[3] = {dx, dy, dz};
+
+  double deviation = 0.0;
+  for (int axis = 0; axis < 3; axis++) {
+    double difference = differences[axis];
+    for (int k = 0; k < 4 && difference > 0.5 * cell[axis]; k++)
+      difference -= cell[axis];
+    for (int k = 0; k < 4 && difference < -0.5 * cell[axis]; k++)
+      difference += cell[axis];
+    if (difference < 0.0)
+      difference = -difference;
+    if (difference > deviation)
+      deviation = difference;
+  }
+
+  return deviation;
+}
+
+// The largest difference between a squared bond length of a water and its
+// constrained value, the squares of TIP3P's 0.9572 A O-H and 1.5139 A H-H
+// bonds.
+double
+LargestWaterBondDeviation(const std::shared_ptr<CharmmContext> &context) {
+  const std::vector<Double4> coordinates =
+      apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+  const double constrained[3] = {0.91623184, 0.91623184, 2.29189321};
+
+  double largest = 0.0;
+  for (const Int4 &water : context->getWaterMolecules()) {
+    const int pairs[3][2] = {
+        {water.x, water.y}, {water.x, water.z}, {water.y, water.z}};
+    for (int bond = 0; bond < 3; bond++) {
+      const Double4 &a = coordinates[pairs[bond][0]];
+      const Double4 &b = coordinates[pairs[bond][1]];
+      double deviation = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) +
+                         (a.z - b.z) * (a.z - b.z) - constrained[bond];
+      if (deviation < 0.0)
+        deviation = -deviation;
+      if (deviation > largest)
+        largest = deviation;
+    }
+  }
+
+  return largest;
+}
+
 class CountingSubscriber : public Subscriber {
 public:
   explicit CountingSubscriber(const int reportFrequency) : Subscriber() {
@@ -955,5 +1156,410 @@ TEST_CASE("CudaIntegratorBaseSubscriberManagement") {
     apo_test::CheckApoCharmmError([&]() { integrator->unsubscribe(sub2); },
                                   ApoCharmmErrorCode::InvalidArgument,
                                   "Subscriber not found (file \"\")");
+  }
+}
+
+TEST_CASE("CudaIntegratorBaseImageCenteringRegistry") {
+  // The integrators of the ion pair are attached, and take their steps, under
+  // P1. Image centering reads the periodic boundary condition when it runs, so
+  // the screw operation applies once the context is switched to P21.
+  SECTION("EveryAttachedIntegratorIsReflected") {
+    auto context = MakeInitializedContext();
+
+    // Two integrators on one context. A velocity Verlet start-up without
+    // constraints leaves no displacement, so one step makes one.
+    auto leapFrog = MakeDynamicsIntegrator(false);
+    auto velocityVerlet = MakeDynamicsIntegrator(true);
+    leapFrog->setCharmmContext(context);
+    velocityVerlet->setCharmmContext(context);
+    velocityVerlet->propagate(1);
+    context->setPeriodicBoundaryCondition(PBC::P21);
+
+    const std::vector<std::vector<Double4>> leapFrogBefore =
+        CopyDisplacements(leapFrog);
+    const std::vector<std::vector<Double4>> velocityVerletBefore =
+        CopyDisplacements(velocityVerlet);
+    REQUIRE(leapFrogBefore.size() == 2);
+    REQUIRE(velocityVerletBefore.size() == 1);
+
+    CenterSodiumThroughTheScrewAxis(context);
+
+    CheckSodiumDisplacementsReflected(leapFrogBefore,
+                                      CopyDisplacements(leapFrog));
+    CheckSodiumDisplacementsReflected(velocityVerletBefore,
+                                      CopyDisplacements(velocityVerlet));
+  }
+
+  SECTION("ADestroyedIntegratorIsDropped") {
+    auto context = MakeInitializedContext();
+
+    auto kept = MakeDynamicsIntegrator(false);
+    kept->setCharmmContext(context);
+    {
+      auto dropped = MakeDynamicsIntegrator(false);
+      dropped->setCharmmContext(context);
+    }
+    context->setPeriodicBoundaryCondition(PBC::P21);
+
+    // The context holds its integrators weakly, so the second one is gone. The
+    // centering drops its entry and reflects the one that is left.
+    const std::vector<std::vector<Double4>> before = CopyDisplacements(kept);
+    CHECK_NOTHROW(CenterSodiumThroughTheScrewAxis(context));
+    CheckSodiumDisplacementsReflected(before, CopyDisplacements(kept));
+  }
+
+  SECTION("AnIntegratorOfAnotherContextIsLeftAlone") {
+    auto context = MakeInitializedContext();
+    auto other = MakeInitializedContext();
+
+    auto integrator = MakeDynamicsIntegrator(false);
+    auto otherIntegrator = MakeDynamicsIntegrator(false);
+    integrator->setCharmmContext(context);
+    otherIntegrator->setCharmmContext(other);
+    context->setPeriodicBoundaryCondition(PBC::P21);
+    other->setPeriodicBoundaryCondition(PBC::P21);
+
+    const std::vector<std::vector<Double4>> before =
+        CopyDisplacements(integrator);
+    const std::vector<std::vector<Double4>> otherBefore =
+        CopyDisplacements(otherIntegrator);
+
+    CenterSodiumThroughTheScrewAxis(context);
+
+    CheckSodiumDisplacementsReflected(before, CopyDisplacements(integrator));
+
+    const std::vector<std::vector<Double4>> otherAfter =
+        CopyDisplacements(otherIntegrator);
+    REQUIRE(otherAfter.size() == otherBefore.size());
+    for (std::size_t k = 0; k < otherBefore.size(); k++)
+      apo_test::CheckVectorsEqual<Double4>(otherAfter[k], otherBefore[k]);
+  }
+
+  SECTION("MoreArraysThanOneLaunchTakes") {
+    auto context = MakeInitializedContext();
+
+    // One launch of the centering kernel takes eight arrays. Five leapfrog
+    // integrators hold ten, so the centering needs a launch that only
+    // reflects arrays before the launch that also moves the sodium.
+    std::vector<std::shared_ptr<CudaIntegrator>> integrators;
+    for (int i = 0; i < 5; i++) {
+      integrators.push_back(MakeDynamicsIntegrator(false));
+      integrators.back()->setCharmmContext(context);
+    }
+    context->setPeriodicBoundaryCondition(PBC::P21);
+
+    std::vector<std::vector<std::vector<Double4>>> before;
+    for (const std::shared_ptr<CudaIntegrator> &integrator : integrators)
+      before.push_back(CopyDisplacements(integrator));
+    const std::vector<Double4> coordinatesBefore =
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+    const std::vector<Double4> velocitiesBefore =
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses());
+    REQUIRE(velocitiesBefore[0].y != 0.0);
+    REQUIRE(velocitiesBefore[0].z != 0.0);
+
+    CenterSodiumThroughTheScrewAxis(context);
+
+    // Every array is reflected once, in whichever launch it went.
+    for (std::size_t i = 0; i < integrators.size(); i++) {
+      INFO("integrator: " << i);
+      CheckSodiumDisplacementsReflected(before[i],
+                                        CopyDisplacements(integrators[i]));
+    }
+
+    // The sodium comes back by the one box length, and its velocity is
+    // reflected once: a launch that only reflects arrays changes neither.
+    const std::vector<Double4> coordinatesAfter =
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+    const std::vector<Double4> velocitiesAfter =
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses());
+    CHECK(coordinatesAfter[0].x == (coordinatesBefore[0].x + 50.0) - 50.0);
+    CHECK(velocitiesAfter[0].x == velocitiesBefore[0].x);
+    CHECK(velocitiesAfter[0].y == -velocitiesBefore[0].y);
+    CHECK(velocitiesAfter[0].z == -velocitiesBefore[0].z);
+  }
+
+  SECTION("PropagationUnderP21NeedsSharedOwnership") {
+    // An integrator on the stack cannot register with its context. Under P1
+    // nothing is reflected, so it propagates.
+    auto context = MakeInitializedContext();
+    CudaLeapFrogIntegrator stackIntegrator(0.001);
+    stackIntegrator.setRemoveCenterOfMassFrequency(1000);
+    stackIntegrator.setCharmmContext(context);
+    CHECK_NOTHROW(stackIntegrator.propagate(1));
+
+    // The check is made when the integrator is used, so the condition can be
+    // set after the context was attached, or before.
+    context->setPeriodicBoundaryCondition(PBC::P21);
+    apo_test::CheckApoCharmmError(
+        [&](void) { stackIntegrator.propagate(1); },
+        ApoCharmmErrorCode::NotInitialized,
+        "CudaIntegrator must be owned by std::shared_ptr before its context is "
+        "attached to propagate under PBC::P21");
+    CHECK(stackIntegrator.getTotNumSteps() == 1ULL);
+
+    auto p21Context = MakeWaterContext("waterbox_p21.crd", 50.2, PBC::P21);
+    CudaVelocityVerletIntegrator lateIntegrator(0.001);
+    lateIntegrator.setRemoveCenterOfMassFrequency(1000);
+    CHECK_NOTHROW(lateIntegrator.setCharmmContext(p21Context));
+    apo_test::CheckApoCharmmError(
+        [&](void) { lateIntegrator.propagate(1); },
+        ApoCharmmErrorCode::NotInitialized,
+        "CudaIntegrator must be owned by std::shared_ptr before its context is "
+        "attached to propagate under PBC::P21");
+    CHECK(lateIntegrator.getTotNumSteps() == 0ULL);
+
+    // An integrator that a std::shared_ptr owns propagates under P21.
+    auto sharedIntegrator = MakeDynamicsIntegrator(false);
+    sharedIntegrator->setCharmmContext(p21Context);
+    CHECK_NOTHROW(sharedIntegrator->propagate(1));
+  }
+}
+
+TEST_CASE("CudaIntegratorCenteringByTheContextReflectsDisplacements") {
+  constexpr double boxLength = 50.2;
+
+  for (const bool useVelocityVerlet : {false, true}) {
+    INFO("velocity Verlet: " << useVelocityVerlet);
+
+    // Two equal runs under P21 without image updates, so that waters drift
+    // across the x faces.
+    auto context = MakeWaterContext("waterbox_p21.crd", boxLength, PBC::P21);
+    auto twin = MakeWaterContext("waterbox_p21.crd", boxLength, PBC::P21);
+    auto integrator = MakeDynamicsIntegrator(useVelocityVerlet);
+    auto twinIntegrator = MakeDynamicsIntegrator(useVelocityVerlet);
+    integrator->setImageUpdateFrequency(1000);
+    twinIntegrator->setImageUpdateFrequency(1000);
+    integrator->setCharmmContext(context);
+    twinIntegrator->setCharmmContext(twin);
+    integrator->propagate(60);
+    twinIntegrator->propagate(60);
+
+    // A box set between two runs marks the images, and the energy calculation
+    // that follows centers them. The context starts this centering, and it
+    // reflects the integrator's displacements with the velocities.
+    const std::vector<Double4> coordinatesBefore =
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+    std::vector<std::vector<Double4>> vectorsBefore =
+        CopyDisplacements(integrator);
+    vectorsBefore.push_back(
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses()));
+
+    context->setBoxDimensions({boxLength, boxLength, boxLength});
+    context->calculatePotentialEnergy();
+
+    std::vector<std::vector<Double4>> vectorsAfter =
+        CopyDisplacements(integrator);
+    vectorsAfter.push_back(
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses()));
+    CHECK(CheckScrewReflections(
+              coordinatesBefore,
+              apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP()),
+              vectorsBefore, vectorsAfter, boxLength) > 0);
+
+    // The twin's images are centered by its integrator, at the start of the
+    // next run. Both runs then continue the same trajectory.
+    integrator->propagate(10);
+    twinIntegrator->propagate(10);
+
+    const std::vector<Double4> continued =
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+    const std::vector<Double4> twinContinued =
+        apo_test::CopyToHost<Double4>(twin->getCoordinatesChargesDP());
+    REQUIRE(twinContinued.size() == continued.size());
+
+    // A difference that is not a number never compares larger, so those are
+    // counted.
+    double largestDifference = 0.0;
+    int numNotANumber = 0;
+    for (std::size_t i = 0; i < continued.size(); i++) {
+      const double differences[3] = {continued[i].x - twinContinued[i].x,
+                                     continued[i].y - twinContinued[i].y,
+                                     continued[i].z - twinContinued[i].z};
+      for (double difference : differences) {
+        if (difference != difference)
+          numNotANumber++;
+        if (difference < 0.0)
+          difference = -difference;
+        if (difference > largestDifference)
+          largestDifference = difference;
+      }
+    }
+    CHECK(numNotANumber == 0);
+    CHECK(largestDifference < 1.0e-6);
+
+    // A switch from P1 to P21 between two runs. The P1 run leaves waters
+    // beyond the x faces of its box, and the first centering under P21 takes
+    // them through the screw operation.
+    auto switched = MakeWaterContext("waterbox.crd", 50.0, PBC::P1);
+    auto switchedIntegrator = MakeDynamicsIntegrator(useVelocityVerlet);
+    switchedIntegrator->setImageUpdateFrequency(1000);
+    switchedIntegrator->setCharmmContext(switched);
+    switchedIntegrator->propagate(60);
+
+    const std::vector<Double4> switchedBefore =
+        apo_test::CopyToHost<Double4>(switched->getCoordinatesChargesDP());
+    std::vector<std::vector<Double4>> switchedVectorsBefore =
+        CopyDisplacements(switchedIntegrator);
+    switchedVectorsBefore.push_back(
+        apo_test::CopyToHost<Double4>(switched->getVelocitiesInverseMasses()));
+
+    switched->setPeriodicBoundaryCondition(PBC::P21);
+    switched->calculatePotentialEnergy();
+
+    std::vector<std::vector<Double4>> switchedVectorsAfter =
+        CopyDisplacements(switchedIntegrator);
+    switchedVectorsAfter.push_back(
+        apo_test::CopyToHost<Double4>(switched->getVelocitiesInverseMasses()));
+    CHECK(
+        CheckScrewReflections(
+            switchedBefore,
+            apo_test::CopyToHost<Double4>(switched->getCoordinatesChargesDP()),
+            switchedVectorsBefore, switchedVectorsAfter, 50.0) > 0);
+  }
+}
+
+TEST_CASE("CudaIntegratorP21RunFollowsTheDoubledP1Cell") {
+  constexpr int numSteps = 100;
+  constexpr double boxLength = 50.2;
+  const std::vector<double> doubledBox = {2.0 * boxLength, boxLength,
+                                          boxLength};
+
+  for (const bool useVelocityVerlet : {false, true}) {
+    INFO("velocity Verlet: " << useVelocityVerlet);
+
+    // The P21 system. Its images are centered first, so that the doubled cell
+    // is built from the atoms that the run starts with.
+    auto context = MakeWaterContext("waterbox_p21.crd", boxLength, PBC::P21);
+    context->imageCentering();
+
+    const std::vector<Double4> coordinates =
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+    const std::vector<Double4> velocities =
+        apo_test::CopyToHost<Double4>(context->getVelocitiesInverseMasses());
+    const std::size_t numAtoms = coordinates.size();
+
+    // The doubled cell is the same physics as one P1 system: every atom is
+    // followed by its screw image, at (x + Lx, -y, -z) with the velocity
+    // (vx, -vy, -vz), in a box of twice the length along x.
+    auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                  "toppar_water_ions.str");
+    auto doubledPsf = std::make_shared<CharmmPSF>(apo_test::GetDataDir() /
+                                                  "waterbox_doubled.psf");
+    REQUIRE(static_cast<std::size_t>(doubledPsf->getNumAtoms()) ==
+            2 * numAtoms);
+
+    std::vector<double> doubledCoordinates(6 * numAtoms);
+    std::vector<double> doubledVelocities(6 * numAtoms);
+    for (std::size_t i = 0; i < numAtoms; i++) {
+      const std::size_t atom = 3 * i;
+      const std::size_t image = 3 * (numAtoms + i);
+      doubledCoordinates[atom + 0] = coordinates[i].x;
+      doubledCoordinates[atom + 1] = coordinates[i].y;
+      doubledCoordinates[atom + 2] = coordinates[i].z;
+      doubledCoordinates[image + 0] = coordinates[i].x + boxLength;
+      doubledCoordinates[image + 1] = -coordinates[i].y;
+      doubledCoordinates[image + 2] = -coordinates[i].z;
+      doubledVelocities[atom + 0] = velocities[i].x;
+      doubledVelocities[atom + 1] = velocities[i].y;
+      doubledVelocities[atom + 2] = velocities[i].z;
+      doubledVelocities[image + 0] = velocities[i].x;
+      doubledVelocities[image + 1] = -velocities[i].y;
+      doubledVelocities[image + 2] = -velocities[i].z;
+    }
+
+    auto doubled = std::make_shared<CharmmContext>(doubledPsf, prm);
+    doubled->setBoxDimensions(doubledBox);
+    doubled->setCoordinates(doubledCoordinates);
+    doubled->setVelocities(doubledVelocities);
+
+    // The images are updated every 10 steps, so that waters which cross an x
+    // face go through the screw operation during the run.
+    auto integrator = MakeDynamicsIntegrator(useVelocityVerlet);
+    auto doubledIntegrator = MakeDynamicsIntegrator(useVelocityVerlet);
+    for (const std::shared_ptr<CudaIntegrator> &each :
+         {integrator, doubledIntegrator}) {
+      each->setImageUpdateFrequency(10);
+      each->setEnergyChangeTolerance(20.0);
+    }
+    integrator->setCharmmContext(context);
+    doubledIntegrator->setCharmmContext(doubled);
+
+    integrator->propagate(numSteps);
+    doubledIntegrator->propagate(numSteps);
+
+    // The doubled cell repeats by (2 Lx, Ly, Lz). Each P21 atom is the atom of
+    // the doubled cell or the screw image of that atom.
+    const std::vector<Double4> finalCoordinates =
+        apo_test::CopyToHost<Double4>(context->getCoordinatesChargesDP());
+    const std::vector<Double4> doubledFinalCoordinates =
+        apo_test::CopyToHost<Double4>(doubled->getCoordinatesChargesDP());
+
+    double largestDeviation = 0.0;
+    int numScrewImages = 0;
+    for (std::size_t i = 0; i < numAtoms; i++) {
+      const Double4 &p = finalCoordinates[i];
+      const Double4 &q = doubledFinalCoordinates[i];
+      const double same =
+          PeriodicDeviation(p.x - q.x, p.y - q.y, p.z - q.z, doubledBox);
+      const double screw = PeriodicDeviation(p.x - q.x - boxLength, p.y + q.y,
+                                             p.z + q.z, doubledBox);
+      if (screw < same)
+        numScrewImages++;
+
+      const double deviation = (screw < same) ? screw : same;
+      if (deviation > largestDeviation)
+        largestDeviation = deviation;
+    }
+    CHECK(largestDeviation < 0.01);
+
+    // Waters crossed an x face during the run, so the comparison covers the
+    // screw operation.
+    CHECK(numScrewImages > 0);
+
+    // The P21 system has half the energy of the doubled cell.
+    CHECK(
+        integrator->getHighFrequencyCorrectedTotalEnergy() ==
+        Approx(0.5 * doubledIntegrator->getHighFrequencyCorrectedTotalEnergy())
+            .epsilon(0.0)
+            .margin(0.5));
+  }
+}
+
+TEST_CASE("CudaIntegratorFollowsAConstraintSettingMadeAfterAttaching") {
+  for (const bool useVelocityVerlet : {false, true}) {
+    INFO("velocity Verlet: " << useVelocityVerlet);
+
+    auto context = MakeWaterContext("waterbox.crd", 50.0, PBC::P1);
+    context->useHolonomicConstraints(false);
+    auto integrator = MakeDynamicsIntegrator(useVelocityVerlet);
+    integrator->setCharmmContext(context);
+
+    const int numAtoms = context->getNumAtoms();
+    const int numWaters = static_cast<int>(context->getWaterMolecules().size());
+    REQUIRE(numWaters > 0);
+
+    // Attached without constraints, the integrator has three degrees of
+    // freedom per atom, less the three net translations that it removes, and
+    // the bonds of the waters move.
+    integrator->propagate(2);
+    CHECK(integrator->getNumDegreesOfFreedom() == 3 * numAtoms - 3);
+    CHECK(LargestWaterBondDeviation(context) > 1.0e-4);
+
+    // The setting changes after the attachment. The next run builds the
+    // constraints and starts again from the context's coordinates and
+    // velocities, so every water has the constrained geometry.
+    context->useHolonomicConstraints(true);
+    integrator->propagate(5);
+    CHECK(integrator->getNumDegreesOfFreedom() ==
+          3 * numAtoms - 3 * numWaters - 3);
+    CHECK(LargestWaterBondDeviation(context) < 1.0e-8);
+    CHECK(integrator->getTotNumSteps() == 7ULL);
+
+    // Switched off again, the next run releases the bonds.
+    context->useHolonomicConstraints(false);
+    integrator->propagate(5);
+    CHECK(integrator->getNumDegreesOfFreedom() == 3 * numAtoms - 3);
+    CHECK(LargestWaterBondDeviation(context) > 1.0e-6);
   }
 }

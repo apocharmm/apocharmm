@@ -132,12 +132,12 @@ fraction finite, whenever mass weighting is enabled.
 ## Behavior and Limitations
 
 The center uses the raw coordinates the restraint receives. `CharmmContext`
-recenters every bond-connected group whose center leaves the half box, so a
-selection spanning several groups, or a reference position outside the
-centered cell, can see its raw center move by a box length, as CHARMM's image
-centering can. Keep such selections within one group or choose the reference
-accordingly. Reference positions are not wrapped or rescaled when box
-dimensions change.
+recenters every bond-connected group whose bounding box has its center outside
+the box, so a selection spanning several groups, or a reference position
+outside the centered cell, can see its raw center move by a box length, as
+CHARMM's image centering can. Keep such selections within one group or choose
+the reference accordingly. Reference positions are not wrapped or rescaled
+when box dimensions change.
 
 A zero force constant is a complete no-op.
 

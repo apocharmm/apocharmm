@@ -84,10 +84,10 @@
  * CUDA-resource lifecycle.
  * @warning Call `clear()` before the first calculation and before every
  * calculation that requires fresh rather than accumulated output.
- * @warning `CharmmContext` recenters every bond-connected group whose center
- * leaves the half box. A selection spanning several groups, or a reference
- * point outside the centered cell, can therefore move the raw center by a box
- * length, as CHARMM's image centering can.
+ * @warning `CharmmContext` recenters every bond-connected group whose bounding
+ * box has its center outside the box. A selection spanning several groups, or
+ * a reference point outside the centered cell, can therefore move the raw
+ * center by a box length, as CHARMM's image centering can.
  *
  * @see harmonic_center_of_mass_restraint_force
  * @see AtomSelection

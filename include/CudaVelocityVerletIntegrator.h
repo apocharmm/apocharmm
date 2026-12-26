@@ -79,6 +79,11 @@
  * current ones, `2 dt v - u` as for constant-energy leapfrog dynamics; a file
  * that another apoCHARMM integrator wrote is rejected.
  *
+ * **P21 symmetry.** Moving a molecule back into the primary cell of a P21
+ * lattice across an x face also rotates it by 180 degrees about the x axis.
+ * The context's image centering rotates the displacement of the molecule's
+ * latest step with it (see getImageCenteringArrays()).
+ *
  * Fixed atoms do not move: their forces and velocities are zero. A
  * center-of-mass step subtracts the mass-weighted mean velocity along the
  * removed motions.
@@ -154,6 +159,18 @@ protected:
    * @brief Removes the mass-weighted mean velocity along the removed motions.
    */
   void removeCenterOfMassMotion(void) override;
+
+  /**
+   * @brief Returns the displacement of the latest step, which image centering
+   * reflects under P21.
+   *
+   * A run start with holonomic constraints rebuilds the constraint forces of
+   * the latest step from this displacement, after `propagate()` centered the
+   * images.
+   *
+   * @return The device pointer of the displacement array.
+   */
+  std::vector<Double4 *> getImageCenteringArrays(void) override;
 
   /**
    * @brief Removes the velocity components along the holonomic constraints,

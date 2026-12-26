@@ -126,12 +126,12 @@ unchanged. Other force-field contributions can still change with the box.
 
 Through [CharmmContext](@ref charmm_context), the force calculation that
 follows a coordinate update and every image update of a minimization or a
-dynamics run first move each PSF group whose arithmetic center lies outside
-the half-box range by one box length, so the restraint sees those
-image-centered coordinates. CHARMM moves primary coordinates this way only when
-image centering is requested with `IMAGE BYSEG`, `IMAGE BYRES`,
-`IMAGE BYGROUP`, or `IMAGE BYATOM`. Otherwise its GEO terms use the
-coordinates as given.
+dynamics run first move each bond-connected group of atoms whose bounding box
+has its center outside the box to the image closest to the origin, by whole
+box lengths, so the restraint sees those image-centered coordinates. CHARMM
+moves primary coordinates this way only when image centering is requested with
+`IMAGE BYSEG`, `IMAGE BYRES`, `IMAGE BYGROUP`, or `IMAGE BYATOM`. Otherwise its
+GEO terms use the coordinates as given.
 
 ### Virial
 

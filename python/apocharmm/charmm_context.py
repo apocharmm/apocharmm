@@ -513,9 +513,12 @@ class CharmmContext(_ApoObject):
 
         The PSF, the parameters, the box, and a periodic boundary condition
         that was set on the manager that is replaced are stored in the new
-        manager. The nonbonded settings (kappa, the cutoff, the switching
-        distances, the FFT grid, the spline order, and the van der Waals model)
-        are the new manager's own.
+        manager. So is each nonbonded setting that was set on it (kappa, the
+        cutoff, the switching distances, the FFT grid, the spline order, and
+        the van der Waals model), through the context or directly, also over a
+        value that the new manager was given itself. A setting that was never
+        set stays as the new manager has it, so a setting made through the
+        context ends the same whether it was made before or after this call.
 
         @param[in] force_manager Live `ForceManager` wrapper.
 
@@ -913,16 +916,18 @@ class CharmmContext(_ApoObject):
 
     def useHolonomicConstraints(self, flag: bool) -> None:
         """
-        @brief Selects constrained degree-of-freedom accounting.
+        @brief Selects whether holonomic constraints are used.
 
-        The value is converted with `ctypes.c_bool`. The native context
-        recomputes its degree-of-freedom count but does not execute a
-        constraint solver.
+        The value is converted with `ctypes.c_bool`. The setting can be made
+        at any point, also after an integrator or a minimizer was attached: an
+        integrator reads it at the start of every `propagate()` call, and a
+        minimizer at the start of every `minimize()` call. The context also
+        recomputes its degree-of-freedom count. The call does not itself
+        execute a constraint solver.
 
         @param[in] flag Boolean selection.
 
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If the native context has no PSF.
         """
         _initialize_prototypes()
 

@@ -591,13 +591,6 @@ TEST_CASE("CharmmContextStateHelpersUseNotInitialized") {
         ApoCharmmErrorCode::NotInitialized, "Box dimensions are not set");
   }
 
-  SECTION("MissingPsfForConstraints") {
-    CharmmContext context;
-    apo_test::CheckApoCharmmError(
-        [&context](void) { context.useHolonomicConstraints(true); },
-        ApoCharmmErrorCode::NotInitialized, "CharmmPSF is not set");
-  }
-
   SECTION("MissingImageBoxDimensions") {
     std::shared_ptr<CharmmContext> context = MakeLogicallyInitializedContext();
 
@@ -1551,4 +1544,38 @@ TEST_CASE("CapiForceManagerSettersReachTheCharmmContext") {
   REQUIRE(apo_charmm_context_get_periodic_boundary_condition(
               &pbc, context.get()) == APO_STATUS_OK);
   CHECK(pbc == APO_PBC_P21);
+}
+
+TEST_CASE("CapiCharmmContextCarriesNonbondedSettingsToANewManager") {
+  ContextInputs inputs;
+  CharmmContextHandle context = MakeContext(inputs);
+
+  // A cutoff and a spline order set on the context.
+  REQUIRE(apo_charmm_context_set_cutoff(context.get(), 9.0) == APO_STATUS_OK);
+  REQUIRE(apo_charmm_context_set_pme_spline_order(context.get(), 6) ==
+          APO_STATUS_OK);
+
+  // A manager with its own cutoff and kappa replaces the context's manager.
+  ContextInputs replacement;
+  apo_force_manager *forceManager = &replacement.forceManagerHandle;
+  REQUIRE(apo_force_manager_set_cutoff(forceManager, 11.0) == APO_STATUS_OK);
+  REQUIRE(apo_force_manager_set_kappa(forceManager, 0.41) == APO_STATUS_OK);
+  REQUIRE(apo_charmm_context_set_force_manager(context.get(), forceManager) ==
+          APO_STATUS_OK);
+
+  // The settings made on the context go to the new manager, the cutoff over
+  // the one it was given itself. The kappa that the context never set stays
+  // the new manager's.
+  double cutoff = 0.0;
+  REQUIRE(apo_force_manager_get_cutoff(&cutoff, forceManager) == APO_STATUS_OK);
+  CHECK(cutoff == 9.0);
+
+  int order = 0;
+  REQUIRE(apo_force_manager_get_pme_spline_order(&order, forceManager) ==
+          APO_STATUS_OK);
+  CHECK(order == 6);
+
+  double kappa = 0.0;
+  REQUIRE(apo_force_manager_get_kappa(&kappa, forceManager) == APO_STATUS_OK);
+  CHECK(kappa == Approx(0.41));
 }

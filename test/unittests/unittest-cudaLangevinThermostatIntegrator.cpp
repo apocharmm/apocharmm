@@ -622,3 +622,55 @@ TEST_CASE("CudaLangevinThermostatIntegratorRestartValidation") {
 
   apo_test::RemoveIfExists(rngCountMismatchPath);
 }
+
+TEST_CASE("CudaLangevinThermostatIntegratorShortPropagationUnderP21") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+
+  // The waterbox minimized under P21, in the box it was minimized in. It has
+  // almost no water at an x face, so every atom is moved by 10 A along x, the
+  // screw axis, which leaves the system the same and puts the x faces into
+  // the liquid.
+  std::vector<Double3> coordinates = crd->getCoordinatesDP();
+  for (Double3 &coordinate : coordinates)
+    coordinate.x += 10.0;
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions({50.2, 50.2, 50.2});
+  ctx->setCoordinates(coordinates);
+  ctx->setRandomSeed(RANDOM_SEED);
+  ctx->assignVelocitiesAtTemperature(TEMPERATURE);
+
+  auto integrator =
+      std::make_shared<CudaLangevinThermostatIntegrator>(TIME_STEP);
+  ConfigureIntegrator(integrator);
+  integrator->setImageUpdateFrequency(10);
+  integrator->setCharmmContext(ctx);
+
+  // The images are updated every 10 steps, so that waters which cross an x
+  // face go through the screw operation during the run.
+  integrator->propagate(60);
+
+  CHECK(integrator->getTotNumSteps() == 60ULL);
+
+  // Langevin dynamics removes no global motion, under P21 as under P1.
+  CHECK(integrator->getNumDegreesOfFreedom() == ctx->getNumDegreesOfFreedom());
+
+  const double temperature = integrator->getInstantaneousTemperature();
+  apo_test::CheckFiniteTemperature(temperature);
+  CHECK(temperature > 20.0);
+  CHECK(temperature < 1000.0);
+  apo_test::CheckFiniteNonnegativeVector(
+      apo_test::CopyToHost<double>(integrator->getKineticEnergyEstimators()));
+
+  ctx->calculatePotentialEnergy();
+  const double energy =
+      apo_test::CopyScalarToHost<double>(ctx->getPotentialEnergy());
+  apo_test::CheckFiniteScalar(energy);
+  CHECK(energy < 0.0);
+}

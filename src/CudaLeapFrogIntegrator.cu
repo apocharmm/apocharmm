@@ -440,60 +440,9 @@ void CudaLeapFrogIntegrator::removeCenterOfMassMotion(void) {
   return;
 }
 
-__global__ static void InvertAsymmetricDisplacementKernel(
-    Double4 *__restrict__ coordsDelta, Double4 *__restrict__ coordsDeltaOld,
-    const Double4 *__restrict__ coordsCharges, const Int2 *__restrict__ groups,
-    const int numGroups, const double boxDimX) {
-  const int index = blockIdx.x * blockDim.x + threadIdx.x;
-  const int stride = gridDim.x * blockDim.x;
-
-  for (int i = index; i < numGroups; i += stride) {
-    const Int2 group = groups[i];
-
-    double gx = 0.0;
-    for (int j = group.x; j <= group.y; j++)
-      gx += coordsCharges[j].x;
-    gx /= static_cast<double>(group.y - group.x + 1);
-
-    // Image centering moves exactly these groups by one box length along x: it
-    // makes the same test on the same coordinates.
-    if (gx < -0.5 * boxDimX || gx > 0.5 * boxDimX) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordsDelta[j].y *= -1.0;
-        coordsDelta[j].z *= -1.0;
-        coordsDeltaOld[j].y *= -1.0;
-        coordsDeltaOld[j].z *= -1.0;
-      }
-    }
-  }
-
-  return;
-}
-
-void CudaLeapFrogIntegrator::resetNeighborList(void) {
-  if (m_Context->getForceManager()->getPeriodicBoundaryCondition() ==
-      PBC::P21) {
-    const CudaContainer<Int2> &groups = m_Context->getGroups();
-    const int numGroups = static_cast<int>(groups.size());
-
-    if (numGroups > 0) {
-      constexpr int numThreads = 256;
-      const int numBlocks = (numGroups + numThreads - 1) / numThreads;
-      cudaCheckLaunch(
-          InvertAsymmetricDisplacementKernel<<<numBlocks, numThreads, 0,
-                                               *m_Stream>>>(
-              m_CoordsDelta.getDeviceArray().data(),
-              m_CoordsDeltaOld.getDeviceArray().data(),
-              m_Context->getCoordinatesChargesDP().getDeviceArray().data(),
-              groups.getDeviceArray().data(), numGroups,
-              m_Context->getBoxDimensions()[0]));
-      cudaCheck(cudaStreamSynchronize(*m_Stream));
-    }
-  }
-
-  CudaIntegrator::resetNeighborList();
-
-  return;
+std::vector<Double4 *> CudaLeapFrogIntegrator::getImageCenteringArrays(void) {
+  return {m_CoordsDelta.getDeviceArray().data(),
+          m_CoordsDeltaOld.getDeviceArray().data()};
 }
 
 void CudaLeapFrogIntegrator::computeStartUpState(void) {

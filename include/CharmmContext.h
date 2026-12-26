@@ -29,6 +29,9 @@
 #include <string>
 #include <vector>
 
+// Forward declaration
+class CudaIntegrator;
+
 /**
  * @brief Represents mutable molecular state used by apoCHARMM force
  * calculations.
@@ -92,8 +95,8 @@ public:
    * Holonomic constraints are enabled, as in the PSF/parameter and
    * ForceManager constructors. Once the force manager is initialized, the
    * degree-of-freedom count subtracts them, and integrators and minimizers
-   * apply them. To run without them, call `useHolonomicConstraints(false)`
-   * after a PSF is attached and before an integrator is attached.
+   * apply them. To run without them, call `useHolonomicConstraints(false)`,
+   * at any point before the run.
    *
    * @post The context cannot perform force calculations until a PSF,
    * parameters, a valid box, and coordinates have been supplied.
@@ -108,10 +111,10 @@ public:
    *
    * The context gives both arguments to its new `ForceManager`, which retains
    * shared ownership of them, copies atom charges, masses, fixed atoms, and
-   * groups from the PSF, enables holonomic-constraint degree-of-freedom
-   * accounting, and selects a seed with `std::random_device`. The force
-   * manager remains uninitialized until a valid three-dimensional box is also
-   * available. The context takes a GPU first, like the default constructor.
+   * groups from the PSF, enables holonomic constraints, and selects a seed
+   * with `std::random_device`. The force manager remains uninitialized until a
+   * valid three-dimensional box is also available. The context takes a GPU
+   * first, like the default constructor.
    *
    * @param[in] psf Shared PSF owner. The pointer must be non-null and is
    * retained by the context's force manager.
@@ -242,11 +245,14 @@ public: // Setters
    * The context retains shared ownership of `fm`, which replaces the manager
    * it had. The PSF, the parameters, and the box of the replaced manager take
    * precedence and are stored in `fm`. So is its periodic boundary condition,
-   * when one was ever set on it, through the context or directly. A value that
-   * the replaced manager does not have stays as `fm` has it, and the context
-   * then imports the atom data of the PSF in `fm`. The nonbonded settings
-   * (kappa, the cutoff, the switching distances, the FFT grid, the spline
-   * order, and the van der Waals model) are those of `fm`. A complete
+   * when one was ever set on it, through the context or directly, and so is
+   * each nonbonded setting that was ever set on it (kappa, the cutoff, the
+   * switching distances, the FFT grid, the spline order, and the van der
+   * Waals model), also over a value that `fm` was given itself. A value that
+   * the replaced manager does not have, or a setting that was never set on
+   * it, stays as `fm` has it, and the context then imports the atom data of
+   * the PSF in `fm`. A setting made through the context therefore ends the
+   * same whether it was made before or after this call. A complete
    * uninitialized manager is initialized automatically, and the images are
    * marked for centering.
    *
@@ -749,12 +755,20 @@ public: // Setters
   void setRandomSeed(const std::uint64_t randomSeed);
 
   /**
-   * @brief Selects holonomic-constraint degree-of-freedom accounting.
+   * @brief Selects whether holonomic constraints are used.
    *
-   * The method recomputes the degree-of-freedom count from the free atoms,
-   * PSF water molecules, and the force manager's SHAKE atom records. It
-   * controls whether those constraints are subtracted from the reported
-   * degree-of-freedom count. It does not itself execute a constraint solver.
+   * The setting can be made at any point, also before a PSF is set and after
+   * an integrator or a minimizer was attached. The integrators read it at the
+   * start of `propagate()`, `initialize()`, and `initializeFromRestartFile()`
+   * and the minimizers at the start of `minimize()`, and they build or release
+   * their constraint solver there. The method does not itself execute one.
+   *
+   * Once the context has the atoms of a PSF, the method also recomputes the
+   * degree-of-freedom count from the free atoms, PSF water molecules, and the
+   * force manager's SHAKE atom records, which exist once the force manager is
+   * initialized. The setters of a context whose force manager is initialized
+   * count again, so the count of a complete system is the same whether the
+   * setting or the PSF came first.
    *
    * Each free atom contributes three degrees of freedom, and only constraints
    * that involve a free atom are subtracted. The count removes no global
@@ -763,14 +777,12 @@ public: // Setters
    * positive is reported as one, so that temperatures computed from it stay
    * finite and positive.
    *
-   * @param[in] usingHolonomicConstraints `true` to subtract recognized water
-   * and SHAKE constraints, `false` to count three degrees of freedom per free
-   * atom.
+   * @param[in] usingHolonomicConstraints `true` to use the recognized water
+   * and SHAKE constraints and to subtract them from the count, `false` to run
+   * without them and to count three degrees of freedom per free atom.
    *
-   * @throws ApoCharmmError With code
-   * `ApoCharmmErrorCode::NotInitialized` if no PSF is attached.
-   *
-   * @post `getNumDegreesOfFreedom()` returns the newly computed count.
+   * @post `usingHolonomicConstraints()` returns the argument, and with a PSF
+   * `getNumDegreesOfFreedom()` returns the newly computed count.
    */
   void useHolonomicConstraints(const bool usingHolonomicConstraints);
 
@@ -1001,11 +1013,11 @@ public: // Getters
   std::uint64_t getRandomSeed(void) const;
 
   /**
-   * @brief Reports whether holonomic constraints are included in DOF
-   * accounting.
+   * @brief Reports whether holonomic constraints are used.
    *
-   * @return `true` when water and SHAKE constraints are subtracted from the
-   * degree-of-freedom count; otherwise `false`.
+   * @return `true` when integrators and minimizers apply the water and SHAKE
+   * constraints and the degree-of-freedom count subtracts them, `false`
+   * otherwise.
    */
   bool usingHolonomicConstraints(void) const;
 
@@ -1099,8 +1111,7 @@ public: // Getters
    * @brief Returns the context's copy of the PSF groups.
    *
    * The context copies the PSF's groups to the device whenever it takes a
-   * PSF. Image centering and the leapfrog integrators' P21 displacement flip
-   * read the device copy.
+   * PSF. Image centering reads the device copy.
    *
    * @return Borrowed const reference to the context-owned host/device copy of
    * the inclusive zero-based `[x, y]` atom intervals. It is empty until a PSF
@@ -1402,17 +1413,38 @@ public: // Specialized functions
   void assignVelocitiesAtTemperature(const double temperature);
 
   /**
-   * @brief Images complete PSF groups into the central periodic box.
+   * @brief Moves complete PSF groups to their images closest to the origin.
    *
-   * The operation computes each contiguous PSF group's arithmetic coordinate
-   * center and translates the full group by box lengths as needed. Under
-   * `PBC::P21`, crossing an X boundary also reflects Y and Z coordinates,
-   * velocity components, and force components.
+   * The operation takes the center of each contiguous PSF group's bounding
+   * box and, along each axis, the whole number of box lengths nearest to it.
+   * The group moves along an axis by that many box lengths only when the move
+   * brings its center strictly closer to the origin, so one call brings a
+   * group back from any distance and a center that lies exactly on a box face
+   * stays.
+   *
+   * The bounding-box center and the strict test are those of CHARMM's image
+   * centering. CHARMM differs in these points. It applies one of its listed
+   * image transformations per update, the one that brings the center closest,
+   * so a group that is several box lengths away comes back over several
+   * updates there and in one call here. It compares whole distances, so when
+   * a center lies exactly on a face while the group moves along another axis,
+   * its list order decides whether the group also crosses that face, and here
+   * the group stays on its side. Its `IMAGE` command chooses the atoms, the
+   * unit that moves as a whole (segment, residue, group, or atom), and the
+   * point that the images are centered on. Here every set of atoms that bonds
+   * connect moves as a whole, and the point is the origin.
+   *
+   * Under `PBC::P21`, a move by an odd number of box lengths along X is a
+   * screw operation, which also reflects the Y and Z coordinates, velocity
+   * components, and force components of the group, and the displacements that
+   * the integrators registered with this context keep for it (see
+   * CudaIntegrator::getImageCenteringArrays()).
    *
    * The kernel mutates the device copies of single- and double-precision
-   * coordinates, velocity components, and forces. It launches on the default
-   * stream and finishes with `cudaDeviceSynchronize()`. Host mirrors are not
-   * updated.
+   * coordinates, velocity components, forces, and those displacements. The
+   * single-precision coordinates of a moved group are converted from its new
+   * double-precision ones. The kernel launches on the default stream and
+   * finishes with `cudaDeviceSynchronize()`. Host mirrors are not updated.
    *
    * @throws ApoCharmmError With code
    * `ApoCharmmErrorCode::NotInitialized` if the force manager is not
@@ -1674,9 +1706,25 @@ protected:
 
 private:
   // CudaIntegrator hands a box that a barostat scaled, or that a restart file
-  // holds, to updateBoxDimensions(), and asks hasMarkedImages() before it
-  // takes copies of the coordinates.
+  // holds, to updateBoxDimensions(), asks hasMarkedImages() before it takes
+  // copies of the coordinates, and registers itself with registerIntegrator().
   friend class CudaIntegrator;
+
+  /**
+   * @brief Adds an integrator to the ones whose displacements image centering
+   * reflects.
+   *
+   * CudaIntegrator::setCharmmContext() calls it at the end of a successful
+   * attachment. The context keeps a weak pointer, so it neither owns the
+   * integrator nor keeps it alive, and imageCentering() drops the entry once
+   * the integrator is destroyed.
+   *
+   * @param[in] integrator Weak pointer to the integrator. It is empty for an
+   * integrator that no `std::shared_ptr` owns, which cannot be registered.
+   *
+   * @return `true` when the integrator was registered.
+   */
+  bool registerIntegrator(const std::weak_ptr<CudaIntegrator> &integrator);
 
   /**
    * @brief Stores box dimensions that an integrator changed.
@@ -1750,7 +1798,7 @@ protected:
   /** Records whether a previous printed energy exists for delta calculation. */
   bool m_HasPreviousPrintedPotentialEnergy;
 
-  /** Selects constrained degree-of-freedom accounting. */
+  /** Whether holonomic constraints are used, see useHolonomicConstraints(). */
   bool m_UsingHolonomicConstraints;
 
   /** One flag per atom: `1` for a fixed atom, `0` for a free one. */
@@ -1764,4 +1812,11 @@ protected:
    * `getCoordinatesVelocitiesRevision()`.
    */
   std::uint64_t m_CoordinatesVelocitiesRevision;
+
+  /**
+   * The integrators that registered with this context, held weakly. Image
+   * centering reflects their displacements under P21 (see
+   * registerIntegrator()).
+   */
+  std::vector<std::weak_ptr<CudaIntegrator>> m_Integrators;
 };

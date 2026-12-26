@@ -77,6 +77,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   neighbor list. (#PR)
 - An FFT grid that was never set follows every box that `setBoxDimensions()`
   sets. (#PR)
+- Image centering follows CHARMM's rule: a group moves when the center of its
+  bounding box gets closer to the origin, by as many box lengths as that
+  takes. (#PR)
+- `setForceManager()` carries the nonbonded settings that were set to the new
+  manager. (#PR)
+- An integrator follows a holonomic-constraint setting that changes after it
+  was attached, and `useHolonomicConstraints()` can be called before the PSF
+  is set. (#PR)
 
 ### Removed
 
@@ -115,5 +123,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
   the box changed. (#PR)
 - A force subscribed to a `ForceManager` receives the double-precision box at
   initialization, as at every box update. (#PR)
+- Under P21, image centering reflects the displacements of every attached
+  integrator, also velocity Verlet's and also when the context starts the
+  centering. Such an integrator must be owned by a `std::shared_ptr`. (#PR)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

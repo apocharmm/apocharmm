@@ -727,6 +727,40 @@ TEST_CASE("CharmmContextConstructorsEnableHolonomicConstraints") {
   CHECK(stagedContext->getNumDegreesOfFreedom() == numDegreesOfFreedom);
 }
 
+TEST_CASE("CharmmContextConstraintSettingCanPrecedeThePsf") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  const std::vector<double> boxDimensions = {50.0, 50.0, 50.0};
+
+  const int numAtoms = psf->getNumAtoms();
+  const int numWaters = static_cast<int>(psf->getWaterMolecules().size());
+
+  // Without a PSF the setting is stored, and nothing is counted yet.
+  auto early = std::make_shared<CharmmContext>();
+  CHECK_NOTHROW(early->useHolonomicConstraints(false));
+  CHECK(early->usingHolonomicConstraints() == false);
+  CHECK(early->getNumDegreesOfFreedom() == -1);
+
+  early->setPsf(psf);
+  early->setPrm(prm);
+  early->setBoxDimensions(boxDimensions);
+
+  // The same setting made after the setup.
+  auto late = std::make_shared<CharmmContext>(psf, prm);
+  late->setBoxDimensions(boxDimensions);
+  late->useHolonomicConstraints(false);
+
+  CHECK(early->getNumDegreesOfFreedom() == 3 * numAtoms);
+  CHECK(late->getNumDegreesOfFreedom() == 3 * numAtoms);
+
+  early->useHolonomicConstraints(true);
+  late->useHolonomicConstraints(true);
+  CHECK(early->getNumDegreesOfFreedom() == 3 * numAtoms - 3 * numWaters);
+  CHECK(late->getNumDegreesOfFreedom() == 3 * numAtoms - 3 * numWaters);
+}
+
 TEST_CASE("CharmmContextForwardsForceManagerConfiguration") {
   auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
                                                 "toppar_water_ions.str");
@@ -761,6 +795,105 @@ TEST_CASE("CharmmContextForwardsForceManagerConfiguration") {
                                    std::vector<int>{32, 34, 36});
   CHECK(fm->getPmeSplineOrder() == 6);
   CHECK(fm->getVdwType() == VDW_DBEXP);
+}
+
+TEST_CASE("CharmmContextCarriesNonbondedSettingsToANewManager") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "nacl_pair.psf");
+
+  SECTION("SettingsEndTheSameBeforeAndAfterTheManager") {
+    // The settings first, then the manager.
+    auto before = std::make_shared<CharmmContext>(psf, prm);
+    before->setKappa(0.45f);
+    before->setCutoff(9.0f);
+    before->setCtonnb(7.5f);
+    before->setCtofnb(8.5f);
+    before->setFFTGrid(32, 34, 36);
+    before->setPmeSplineOrder(6);
+    before->setVdwType(VDW_DBEXP);
+    auto first = std::make_shared<ForceManager>();
+    before->setForceManager(first);
+
+    // The manager first, then the settings.
+    auto after = std::make_shared<CharmmContext>(psf, prm);
+    auto second = std::make_shared<ForceManager>();
+    after->setForceManager(second);
+    after->setKappa(0.45f);
+    after->setCutoff(9.0f);
+    after->setCtonnb(7.5f);
+    after->setCtofnb(8.5f);
+    after->setFFTGrid(32, 34, 36);
+    after->setPmeSplineOrder(6);
+    after->setVdwType(VDW_DBEXP);
+
+    for (const std::shared_ptr<ForceManager> &fm : {first, second}) {
+      CHECK(fm->getKappa() == Approx(0.45f));
+      CHECK(fm->getCutoff() == Approx(9.0f));
+      CHECK(fm->getCtonnb() == Approx(7.5f));
+      CHECK(fm->getCtofnb() == Approx(8.5f));
+      apo_test::CheckVectorsEqual<int>("carried FFT grid", fm->getFFTGrid(),
+                                       std::vector<int>{32, 34, 36});
+      CHECK(fm->getPmeSplineOrder() == 6);
+      CHECK(fm->getVdwType() == VDW_DBEXP);
+    }
+    CHECK(before->getForceManager() == first);
+    CHECK(after->getForceManager() == second);
+  }
+
+  SECTION("OnlyASettingThatWasSetIsCarried") {
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
+    ctx->setCutoff(9.0f);
+
+    auto fm = std::make_shared<ForceManager>();
+    fm->setKappa(0.41f);
+    fm->setCutoff(11.0f);
+    fm->setPmeSplineOrder(8);
+    fm->setFFTGrid(40, 40, 40);
+    ctx->setForceManager(fm);
+
+    // The cutoff that was set on the context replaces the one the manager
+    // was given itself. The settings that the context never set stay as the
+    // manager has them.
+    CHECK(fm->getCutoff() == Approx(9.0f));
+    CHECK(fm->getKappa() == Approx(0.41f));
+    CHECK(fm->getPmeSplineOrder() == 8);
+    apo_test::CheckVectorsEqual<int>("manager FFT grid", fm->getFFTGrid(),
+                                     std::vector<int>{40, 40, 40});
+    CHECK(fm->getCtonnb() == Approx(10.0f));
+    CHECK(fm->getCtofnb() == Approx(12.0f));
+    CHECK(fm->getVdwType() == VDW_VFSW);
+  }
+
+  SECTION("AValueSetOnTheManagerIsCarriedOn") {
+    // The default cutoff, set explicitly and on the manager, counts as set.
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
+    ctx->getForceManager()->setCutoff(14.0f);
+
+    auto second = std::make_shared<ForceManager>();
+    second->setCutoff(11.0f);
+    ctx->setForceManager(second);
+    CHECK(second->getCutoff() == Approx(14.0f));
+
+    // The carried value is set on the new manager, which hands it on.
+    auto third = std::make_shared<ForceManager>();
+    third->setCutoff(12.5f);
+    ctx->setForceManager(third);
+    CHECK(third->getCutoff() == Approx(14.0f));
+  }
+
+  SECTION("ACopiedManagerKeepsWhatWasSet") {
+    ForceManager original;
+    original.setKappa(0.4f);
+    auto copy = std::make_shared<ForceManager>(original);
+
+    CharmmContext context;
+    context.setForceManager(copy);
+    auto next = std::make_shared<ForceManager>();
+    context.setForceManager(next);
+    CHECK(next->getKappa() == Approx(0.4f));
+  }
 }
 
 TEST_CASE("CharmmContextPrintsCharmmStyleEnergyTable") {
@@ -1345,6 +1478,217 @@ TEST_CASE("CharmmContextImagesGroupsIntoTheBox") {
   CHECK(coordinatesDP[1].x == 2.82);
   CHECK(coordinatesSP[0].x == -16.0f);
   CHECK(coordinatesSP[1].x == 2.82f);
+}
+
+TEST_CASE("CharmmContextCentersGroupsByTheirBoundingBox") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
+
+  // Each water is one group: an oxygen followed by its two hydrogens. In a
+  // 50 A box no water of the coordinate file has the center of its bounding
+  // box beyond a face, so only the four waters placed below can move. The box
+  // length and the placed coordinates are exact in binary, so the expected
+  // coordinates are exact as well.
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setBoxDimensions({50.0, 50.0, 50.0});
+
+  std::vector<Double3> coordinates = crd->getCoordinatesDP();
+  const std::size_t numAtoms = coordinates.size();
+  REQUIRE(numAtoms > 12);
+
+  // The mean x of the first water, 25.083, lies beyond the face at 25, but
+  // the center of its bounding box, 24.875, does not. The water stays.
+  coordinates[0] = MakeDouble3(24.0, 1.0, 2.0);
+  coordinates[1] = MakeDouble3(25.5, 1.0, 2.0);
+  coordinates[2] = MakeDouble3(25.75, 1.0, 2.0);
+
+  // The second water is 3.4 box lengths away along x and y and 2.4 along z.
+  // One centering brings it back by three, three, and two box lengths.
+  coordinates[3] = MakeDouble3(170.0, -170.25, 120.0);
+  coordinates[4] = MakeDouble3(170.5, -170.0, 120.25);
+  coordinates[5] = MakeDouble3(170.75, -169.5, 120.5);
+
+  // The center of the third water lies exactly on the face at x = 25, where
+  // the image is not closer, so the water stays along x while it moves along
+  // y.
+  coordinates[6] = MakeDouble3(24.5, 30.0, 0.5);
+  coordinates[7] = MakeDouble3(25.5, 30.5, 0.5);
+  coordinates[8] = MakeDouble3(25.25, 30.25, 0.5);
+
+  // The center of the fourth water lies exactly on the face at z = -25.
+  coordinates[9] = MakeDouble3(3.0, 3.0, -25.5);
+  coordinates[10] = MakeDouble3(3.0, 3.0, -24.5);
+  coordinates[11] = MakeDouble3(3.0, 3.0, -25.0);
+
+  std::vector<Double3> expected = coordinates;
+  expected[3] = MakeDouble3(20.0, -20.25, 20.0);
+  expected[4] = MakeDouble3(20.5, -20.0, 20.25);
+  expected[5] = MakeDouble3(20.75, -19.5, 20.5);
+  expected[6].y = -20.0;
+  expected[7].y = -19.5;
+  expected[8].y = -19.75;
+
+  ctx->setCoordinates(coordinates);
+
+  // Centering twice shows that centered groups stay where they are.
+  for (int pass = 0; pass < 2; pass++) {
+    INFO("centering pass: " << pass);
+    ctx->imageCentering();
+
+    const std::vector<Double4> coordinatesDP =
+        apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+    const std::vector<Float4> coordinatesSP =
+        apo_test::CopyToHost<Float4>(ctx->getCoordinatesChargesSP());
+    REQUIRE(coordinatesDP.size() == numAtoms);
+    REQUIRE(coordinatesSP.size() == numAtoms);
+
+    int numDifferent = 0;
+    for (std::size_t i = 0; i < numAtoms; i++) {
+      // The single-precision coordinates are the double-precision ones,
+      // converted.
+      if (coordinatesDP[i].x != expected[i].x ||
+          coordinatesDP[i].y != expected[i].y ||
+          coordinatesDP[i].z != expected[i].z ||
+          coordinatesSP[i].x != static_cast<float>(expected[i].x) ||
+          coordinatesSP[i].y != static_cast<float>(expected[i].y) ||
+          coordinatesSP[i].z != static_cast<float>(expected[i].z)) {
+        numDifferent++;
+      }
+    }
+    CHECK(numDifferent == 0);
+  }
+}
+
+TEST_CASE("CharmmContextCentersThroughTheScrewAxisUnderP21") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+  const std::vector<double> boxDimensions = {50.2, 50.2, 50.2};
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions(boxDimensions);
+  ctx->setCoordinates(crd);
+
+  const std::vector<Double3> stored = crd->getCoordinatesDP();
+  const std::size_t numAtoms = stored.size();
+
+  std::vector<double> assignedVelocities(3 * numAtoms);
+  for (std::size_t i = 0; i < assignedVelocities.size(); i++)
+    assignedVelocities[i] = 0.001 * static_cast<double>(i % 17 + 1);
+  ctx->setVelocities(assignedVelocities);
+
+  // The first force calculation centers the stored configuration, which was
+  // minimized under P21. Four of its waters have the center of their bounding
+  // box beyond a face: residue 3724 beyond an x face, residue 2878 beyond a y
+  // face, and residues 907 and 3389 beyond a z face.
+  ctx->calculatePotentialEnergy();
+
+  std::vector<Double3> expected = stored;
+  for (std::size_t atom = 3 * 3723; atom < 3 * 3724; atom++) {
+    // Across an x face, the screw axis also reflects y and z.
+    expected[atom] = MakeDouble3(stored[atom].x + boxDimensions[0],
+                                 -stored[atom].y, -stored[atom].z);
+  }
+  for (std::size_t atom = 3 * 2877; atom < 3 * 2878; atom++)
+    expected[atom].y = stored[atom].y - boxDimensions[1];
+  for (std::size_t atom = 3 * 906; atom < 3 * 907; atom++)
+    expected[atom].z = stored[atom].z - boxDimensions[2];
+  for (std::size_t atom = 3 * 3388; atom < 3 * 3389; atom++)
+    expected[atom].z = stored[atom].z + boxDimensions[2];
+
+  const std::vector<Double4> centered =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  REQUIRE(centered.size() == numAtoms);
+
+  int numDifferent = 0;
+  for (std::size_t i = 0; i < numAtoms; i++) {
+    if (centered[i].x != expected[i].x || centered[i].y != expected[i].y ||
+        centered[i].z != expected[i].z) {
+      numDifferent++;
+    }
+  }
+  CHECK(numDifferent == 0);
+
+  // A screw image is the same system, so the energy is still the one CHARMM
+  // computed for the stored configuration.
+  std::istringstream stream(apo_test::ReadTextFile(apo_test::GetDataDir() /
+                                                   "waterbox_p21_charmm.ene"));
+  std::map<std::string, double> charmm;
+  std::string key;
+  double value = 0.0;
+  while (stream >> key >> value)
+    charmm[key] = value;
+  REQUIRE(charmm.count("ENER") == 1);
+  CHECK(apo_test::CopyScalarToHost(ctx->getPotentialEnergy()) ==
+        Approx(charmm.at("ENER")).epsilon(0.0).margin(0.1));
+
+  // The screw operation also reflects the velocities and the forces. The
+  // water of atoms 144 to 146 lies well inside the box. Put at its screw
+  // image beyond the x face, it comes back with y and z reflected.
+  const std::vector<Double4> velocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
+  std::vector<double> gradientX(numAtoms);
+  std::vector<double> gradientY(numAtoms);
+  std::vector<double> gradientZ(numAtoms);
+  ctx->getForces()->getXYZ(gradientX.data(), gradientY.data(),
+                           gradientZ.data());
+
+  std::vector<Double3> moved(numAtoms);
+  for (std::size_t i = 0; i < numAtoms; i++)
+    moved[i] = MakeDouble3(centered[i].x, centered[i].y, centered[i].z);
+  for (std::size_t atom = 144; atom < 147; atom++) {
+    moved[atom] = MakeDouble3(centered[atom].x + boxDimensions[0],
+                              -centered[atom].y, -centered[atom].z);
+  }
+  ctx->setCoordinates(moved);
+  ctx->imageCentering();
+
+  const std::vector<Double4> returned =
+      apo_test::CopyToHost<Double4>(ctx->getCoordinatesChargesDP());
+  const std::vector<Float4> returnedSP =
+      apo_test::CopyToHost<Float4>(ctx->getCoordinatesChargesSP());
+  const std::vector<Double4> reflectedVelocities =
+      apo_test::CopyToHost<Double4>(ctx->getVelocitiesInverseMasses());
+  std::vector<double> reflectedGradientX(numAtoms);
+  std::vector<double> reflectedGradientY(numAtoms);
+  std::vector<double> reflectedGradientZ(numAtoms);
+  ctx->getForces()->getXYZ(reflectedGradientX.data(), reflectedGradientY.data(),
+                           reflectedGradientZ.data());
+
+  numDifferent = 0;
+  for (std::size_t i = 0; i < numAtoms; i++) {
+    const bool isReflected = (i >= 144 && i < 147);
+    const double sign = isReflected ? -1.0 : 1.0;
+    const double expectedX =
+        isReflected ? moved[i].x - boxDimensions[0] : centered[i].x;
+
+    if (returned[i].x != expectedX || returned[i].y != centered[i].y ||
+        returned[i].z != centered[i].z ||
+        reflectedVelocities[i].x != velocities[i].x ||
+        reflectedVelocities[i].y != sign * velocities[i].y ||
+        reflectedVelocities[i].z != sign * velocities[i].z ||
+        reflectedGradientX[i] != gradientX[i] ||
+        reflectedGradientY[i] != sign * gradientY[i] ||
+        reflectedGradientZ[i] != sign * gradientZ[i]) {
+      numDifferent++;
+    }
+  }
+  CHECK(numDifferent == 0);
+
+  for (std::size_t atom = 144; atom < 147; atom++) {
+    CHECK(returnedSP[atom].x == static_cast<float>(returned[atom].x));
+    CHECK(returnedSP[atom].y == static_cast<float>(returned[atom].y));
+    CHECK(returnedSP[atom].z == static_cast<float>(returned[atom].z));
+    CHECK(gradientY[atom] != 0.0);
+  }
 }
 
 TEST_CASE("CharmmContextsOnTwoGpusShareOnePsf") {

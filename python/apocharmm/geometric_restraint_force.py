@@ -243,11 +243,12 @@ class GeometricRestraintForce(_ApoObject):
     subscribed. Under P1, atom positions, `RCM` centers, and reference
     displacements come from the raw Cartesian coordinates the manager supplies,
     without unwrapping or minimum-image replacement, as in CHARMM. A
-    `CharmmContext` moves PSF groups whose center leaves the half-box range by
-    one box length in the force calculation that follows a coordinate update
-    and at every image update of a minimization or a dynamics run, and the
-    restraint sees those coordinates. The manager retains this
-    Python wrapper while it is subscribed, and the native subscription retains
+    `CharmmContext` moves bond-connected groups of atoms whose bounding box
+    has its center outside the box to the image closest to the origin, by
+    whole box lengths, in the force calculation that follows a coordinate
+    update and at every image update of a minimization or a dynamics run, and
+    the restraint sees those coordinates. The manager retains this Python
+    wrapper while it is subscribed, and the native subscription retains
     independent shared ownership of the restraint and its calculation
     resources, so term addition, `setMasses()`, and `reset()` remain available
     after subscription and take effect at the next manager evaluation without

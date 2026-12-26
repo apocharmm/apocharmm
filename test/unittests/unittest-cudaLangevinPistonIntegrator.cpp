@@ -1129,3 +1129,82 @@ TEST_CASE("CudaLangevinPistonIntegratorRestartValidation") {
       apo_test::CopyToHost<double>(integrator->getPistonMass()),
       std::vector<double>{LANGEVIN_PISTON_MASS}, 0.0);
 }
+
+TEST_CASE("CudaLangevinPistonIntegratorShortPropagationUnderP21") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+  const std::vector<double> initialBoxDimensions = {50.2, 50.2, 50.2};
+
+  // The waterbox minimized under P21, in the box it was minimized in. It has
+  // almost no water at an x face, so every atom is moved by 10 A along x, the
+  // screw axis, which leaves the system the same and puts the x faces into
+  // the liquid.
+  std::vector<Double3> coordinates = crd->getCoordinatesDP();
+  for (Double3 &coordinate : coordinates)
+    coordinate.x += 10.0;
+
+  for (const CRYSTAL crystalType : {CRYSTAL::CUBIC, CRYSTAL::TETRAGONAL}) {
+    const bool isCubic = (crystalType == CRYSTAL::CUBIC);
+    INFO("cubic crystal: " << isCubic);
+
+    auto ctx = std::make_shared<CharmmContext>(psf, prm);
+    ctx->setPeriodicBoundaryCondition(PBC::P21);
+    ctx->setCrystalType(crystalType);
+    ctx->setBoxDimensions(initialBoxDimensions);
+    ctx->setCoordinates(coordinates);
+    ctx->setRandomSeed(RANDOM_SEED);
+    ctx->assignVelocitiesAtTemperature(TEMPERATURE);
+
+    // One piston mass per degree of freedom of the box: one for a cubic
+    // crystal, two for a tetragonal one.
+    auto integrator = std::make_shared<CudaLangevinPistonIntegrator>(TIME_STEP);
+    integrator->setCharmmContext(ctx);
+    integrator->setReferenceTemperature(REFERENCE_TEMPERATURE);
+    integrator->setThermostatMass(integrator->estimateThermostatMass());
+    integrator->setReferencePressureTensor(REFERENCE_PRESSURE_TENSOR);
+    integrator->setPistonMass(
+        std::vector<double>(isCubic ? 1 : 2, integrator->estimatePistonMass()));
+    integrator->setPistonRngSeed(LANGEVIN_PISTON_SEED);
+    integrator->setPistonFriction(LANGEVIN_PISTON_FRICTION);
+    integrator->setRemoveCenterOfMassFrequency(1000);
+    integrator->setImageUpdateFrequency(10);
+
+    // The images are updated every 10 steps, so that waters which cross an x
+    // face go through the screw operation during the run.
+    integrator->propagate(60);
+
+    CHECK(integrator->getTotNumSteps() == 60ULL);
+
+    // Under P21 only the net translation along x is removed.
+    CHECK(integrator->getNumDegreesOfFreedom() ==
+          ctx->getNumDegreesOfFreedom() - 1);
+
+    const double temperature = integrator->getInstantaneousTemperature();
+    apo_test::CheckFiniteTemperature(temperature);
+    CHECK(temperature > 20.0);
+    CHECK(temperature < 1000.0);
+    apo_test::CheckFiniteScalar(apo_test::CopyScalarToHost<double>(
+        integrator->getInstantaneousPressureScalar()));
+
+    // The piston moved the box, which keeps the shape of its crystal type.
+    const std::vector<double> boxDimensions = ctx->getBoxDimensions();
+    REQUIRE(boxDimensions.size() == 3);
+    apo_test::CheckFiniteVector(boxDimensions);
+    CHECK(boxDimensions[0] > 0.0);
+    CHECK(boxDimensions[2] > 0.0);
+    CHECK(boxDimensions[2] != initialBoxDimensions[2]);
+    CHECK(boxDimensions[0] == boxDimensions[1]);
+    if (isCubic)
+      CHECK(boxDimensions[0] == boxDimensions[2]);
+
+    ctx->calculatePotentialEnergy();
+    const double energy =
+        apo_test::CopyScalarToHost<double>(ctx->getPotentialEnergy());
+    apo_test::CheckFiniteScalar(energy);
+    CHECK(energy < 0.0);
+  }
+}

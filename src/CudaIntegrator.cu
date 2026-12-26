@@ -24,12 +24,12 @@
 #include <optional>
 
 CudaIntegrator::CudaIntegrator(void)
-    : m_TimeStep(0.0), m_Context(nullptr), m_HolonomicConstraint(nullptr),
-      m_UsingHolonomicConstraints(false), m_FixedAtomsRevision(0),
-      m_CoordinatesVelocitiesRevision(0), m_CoordsRef(), m_Stream(nullptr),
-      m_StepsSinceNeighborListUpdate(1), m_TotNumSteps(0), m_NumSteps(0),
-      m_PropagationWallTime(0.0), m_TotalPropagationWallTime(0.0),
-      m_TimerProfileIndex(-1), m_Subscribers(),
+    : m_TimeStep(0.0), m_Context(nullptr), m_IsRegistered(false),
+      m_HolonomicConstraint(nullptr), m_UsingHolonomicConstraints(false),
+      m_FixedAtomsRevision(0), m_CoordinatesVelocitiesRevision(0),
+      m_CoordsRef(), m_Stream(nullptr), m_StepsSinceNeighborListUpdate(1),
+      m_TotNumSteps(0), m_NumSteps(0), m_PropagationWallTime(0.0),
+      m_TotalPropagationWallTime(0.0), m_TimerProfileIndex(-1), m_Subscribers(),
       m_NonbondedListUpdateFrequency(-1), m_ImageUpdateFrequency(50),
       m_RemoveCenterOfMassFrequency(0), m_PressureFrequency(0),
       m_EnergyChangeTolerance(0.0), m_ReferenceTemperature(298.15),
@@ -102,13 +102,7 @@ void CudaIntegrator::setCharmmContext(std::shared_ptr<CharmmContext> context) {
 
     this->resizeAtomArrays(numAtoms);
 
-    m_UsingHolonomicConstraints = m_Context->usingHolonomicConstraints();
-    if (m_UsingHolonomicConstraints) {
-      m_HolonomicConstraint = std::make_shared<CudaHolonomicConstraint>();
-      m_HolonomicConstraint->setCharmmContext(context);
-      m_HolonomicConstraint->setup(m_TimeStep);
-      m_HolonomicConstraint->setStream(m_Stream);
-    }
+    this->synchronizeHolonomicConstraints();
 
     m_FixedAtomsRevision = context->getFixedAtomsRevision();
     this->synchronizeFixedAtoms();
@@ -121,6 +115,11 @@ void CudaIntegrator::setCharmmContext(std::shared_ptr<CharmmContext> context) {
     this->initializeImpl();
     m_CoordinatesVelocitiesRevision =
         context->getCoordinatesVelocitiesRevision();
+
+    // From here on, the context's image centering reflects this integrator's
+    // displacements under P21. The context can hold only an integrator that a
+    // std::shared_ptr owns.
+    m_IsRegistered = context->registerIntegrator(this->weak_from_this());
   } catch (...) {
     // A later attachment may use a context on another GPU.
     m_HolonomicConstraint.reset();
@@ -421,6 +420,7 @@ void CudaIntegrator::initialize(void) {
   this->makeDeviceCurrent();
 
   this->resizeAtomArrays(m_Context->getNumAtoms());
+  this->synchronizeHolonomicConstraints();
   this->synchronizeFixedAtoms();
   this->updateDegreesOfFreedom();
   this->resetHighFrequencyTerms();
@@ -445,6 +445,7 @@ void CudaIntegrator::initializeFromRestartFile(
 
   this->makeDeviceCurrent();
   this->requireCurrentState();
+  this->synchronizeHolonomicConstraints();
   this->updateDegreesOfFreedom();
   this->initializeFromRestartFileImpl(rstFilePath);
   this->synchronizeFixedAtoms();
@@ -474,6 +475,15 @@ void CudaIntegrator::propagate(const int numSteps) {
   this->requirePropagationReady();
   this->makeDeviceCurrent();
 
+  // Under P21, image centering reflects the displacements of the integrators
+  // that the context holds, and it holds only those that a std::shared_ptr
+  // owned when the context was attached.
+  APOCHARMM_REQUIRE(
+      m_IsRegistered || m_Context->getPeriodicBoundaryCondition() != PBC::P21,
+      ApoCharmmErrorCode::NotInitialized,
+      "CudaIntegrator must be owned by std::shared_ptr before its context is "
+      "attached to propagate under PBC::P21");
+
   // The particle-mesh Ewald forces do not sum exactly to zero, so the net
   // momentum drifts unless it is removed or Langevin friction damps it.
   APOCHARMM_REQUIRE(
@@ -493,6 +503,10 @@ void CudaIntegrator::propagate(const int numSteps) {
                           "frequency or a larger cutoff");
   }
 
+  // A holonomic-constraint setting that changed on the context since the
+  // integrator last read it starts the trajectory again below, as changed
+  // coordinates do.
+  this->synchronizeHolonomicConstraints();
   this->synchronizeFixedAtoms();
   this->updateDegreesOfFreedom();
 
@@ -516,9 +530,10 @@ void CudaIntegrator::propagate(const int numSteps) {
   m_StepsSinceNeighborListUpdate = 0;
 
   // When coordinates or velocities changed on the context since the integrator
-  // last saw them, the trajectory starts again from them. The new velocities
-  // lose the net motion that dynamics removes, and the high-frequency terms and
-  // the temperature averages start again.
+  // last saw them, or the holonomic-constraint setting did, the trajectory
+  // starts again from them. The new velocities lose the net motion that
+  // dynamics removes, and the high-frequency terms and the temperature averages
+  // start again.
   if (m_Context->getCoordinatesVelocitiesRevision() !=
       m_CoordinatesVelocitiesRevision) {
     this->subtractCenterOfMassMotion(m_Context->getVelocitiesInverseMasses());
@@ -769,6 +784,10 @@ void CudaIntegrator::removeCenterOfMassMotion(void) {
                   "by the base class");
 }
 
+std::vector<Double4 *> CudaIntegrator::getImageCenteringArrays(void) {
+  return {};
+}
+
 void CudaIntegrator::resetNeighborList(void) {
   m_Context->resetNeighborList();
 
@@ -778,6 +797,31 @@ void CudaIntegrator::resetNeighborList(void) {
       m_NeighborListCoords.getDeviceArray().data(), m_Context->getNumAtoms(),
       *m_Stream);
   cudaCheck(cudaStreamSynchronize(*m_Stream));
+
+  return;
+}
+
+void CudaIntegrator::synchronizeHolonomicConstraints(void) {
+  const bool usingHolonomicConstraints = m_Context->usingHolonomicConstraints();
+  if (usingHolonomicConstraints == m_UsingHolonomicConstraints)
+    return;
+
+  if (usingHolonomicConstraints) {
+    // The helper replaces the member only once its lists are built.
+    auto holonomicConstraint = std::make_shared<CudaHolonomicConstraint>();
+    holonomicConstraint->setCharmmContext(m_Context);
+    holonomicConstraint->setup(m_TimeStep);
+    holonomicConstraint->setStream(m_Stream);
+    m_HolonomicConstraint = holonomicConstraint;
+  } else {
+    m_HolonomicConstraint.reset();
+  }
+  m_UsingHolonomicConstraints = usingHolonomicConstraints;
+
+  // The start-up state was built for the other setting. With a revision that
+  // the context does not have, the next propagate() builds it again.
+  m_CoordinatesVelocitiesRevision =
+      m_Context->getCoordinatesVelocitiesRevision() - 1;
 
   return;
 }

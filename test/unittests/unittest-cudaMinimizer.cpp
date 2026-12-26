@@ -557,3 +557,36 @@ TEST_CASE("CudaABNRMinimizerWritesCharmmOutput") {
   minimizer.setOutputFile(std::filesystem::path());
   apo_test::RemoveIfExists(path);
 }
+
+TEST_CASE("CudaMinimizersLowerTheEnergyUnderP21") {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox.crd");
+
+  // The P1 configuration of the waterbox has atoms as close as 0.7 A to their
+  // screw images in this box, so both minimizers have contacts to relax.
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions({50.2, 50.2, 50.2});
+  ctx->setCoordinates(crd);
+
+  const double initialEnergy = ComputeEnergy(ctx);
+
+  CudaSteepestDescentMinimizer steepestDescent;
+  steepestDescent.setCharmmContext(ctx);
+  steepestDescent.setPrintFrequency(0);
+  steepestDescent.minimize(20);
+
+  const double steepestDescentEnergy = ComputeEnergy(ctx);
+  CHECK(steepestDescentEnergy < initialEnergy);
+
+  CudaABNRMinimizer abnr;
+  abnr.setCharmmContext(ctx);
+  abnr.setPrintFrequency(0);
+  abnr.minimize(20);
+
+  CHECK(ComputeEnergy(ctx) < steepestDescentEnergy);
+}

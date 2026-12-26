@@ -208,13 +208,22 @@ of the replaced manager are stored in the new one, and so is its periodic
 boundary condition when one was ever set on it. A value that the replaced
 manager lacks stays as the new manager has it. The nonbonded settings (kappa,
 the cutoff, the switching distances, the FFT grid, the spline order, and the
-van der Waals model) belong to the manager, so the new manager brings its own.
+van der Waals model) follow the same rule. Each manager records which of them
+were set, through the context or directly and also to the value it already
+had (`m_HasKappa`, `m_HasCutoff`, `m_HasCtonnb`, `m_HasCtofnb`,
+`m_HasFFTGrid`, `m_HasPmeSplineOrder`, and `m_HasVdwType`, next to
+`m_HasPbc`). A setting that was set on the replaced manager goes to the new
+one through the new one's setter, also over a value that the new manager was
+given itself, and a setting that was never set stays as the new manager has
+it. A setting made through the context therefore ends the same whether it was
+made before or after `setForceManager()`. The copy constructor of the manager
+copies the records.
 
 The parameters, the box, the periodic boundary condition, the crystal type,
-and the nonbonded settings can be set in any order, and the coordinates at any
-point once the PSF has set the atom count. None of these setters checks its
-value against another of these settings, and whatever depends on several
-values is done where they are used:
+the nonbonded settings, and the holonomic-constraint setting can be set in any
+order, and the coordinates at any point once the PSF has set the atom count.
+None of these setters checks its value against another of these settings, and
+whatever depends on several values is done where they are used:
 
 - `ForceManager::initialize()` runs as soon as the PSF, the parameters, and
   the box exist, in whatever order they arrive.
@@ -237,13 +246,25 @@ values is done where they are used:
   which keeps the grid and leaves the images to the integrator's schedule, so
   a constant-pressure run keeps its grid and a restart load keeps the grid of
   the context.
+- `useHolonomicConstraints()` stores its setting and counts the degrees of
+  freedom once the context has the atoms of a PSF. The setters count again
+  once the manager is initialized. An integrator compares the setting with
+  the one it last read at the start of `propagate()`, `initialize()`, and
+  `initializeFromRestartFile()` and builds or releases its constraint helper
+  there. A change that `propagate()` finds also starts the trajectory again
+  from the context's coordinates and velocities. The minimizers read the
+  setting at the start of `minimize()`.
 
-Three rules about order remain. Per-atom data need the atom count, which the
-PSF sets, and a later PSF replaces charges, masses, and fixed atoms. The
-nonbonded settings go to the manager that the context holds when they are
-set, so they are set after `setForceManager()`. An integrator reads the
-context when it is attached (see
-[CUDA Integrators Internals](@ref cuda_integrators_internals)).
+Two rules about order remain. Per-atom data need the atom count, which the
+PSF sets, and a later PSF replaces charges, masses, and fixed atoms. An
+integrator is attached once the force manager is initialized, that is, after
+the PSF, the parameters, and the box: it sizes its arrays for the atom count
+and calculates the forces of its start-up state then, and a Langevin piston
+reads the crystal type and the box (see
+[CUDA Integrators Internals](@ref cuda_integrators_internals)). The
+holonomic-constraint setting and the nonbonded settings are no longer among
+them: the integrators and the minimizers follow the first at the start of a
+run or a minimization, and `setForceManager()` carries the second.
 
 ## Data
 
@@ -342,17 +363,54 @@ PSF/parameter and force-manager constructors seed it from `std::random_device`
 through `setRandomSeed()`, and the default constructor seeds it with zero.
 
 `imageCentering()` mutates device storage only. It can change double-precision
-coordinates, single-precision coordinates, velocity components, and force
-components. It finishes with a device-wide synchronization, but it does not
-update host mirrors. Transfer affected containers from device before reading
-their host arrays.
+coordinates, single-precision coordinates, velocity components, force
+components, and the displacements of the registered integrators. It finishes
+with a device-wide synchronization, but it does not update host mirrors.
+Transfer affected containers from device before reading their host arrays.
 
 The image-centering kernel treats each PSF group as one inclusive contiguous
-atom-index range and images the group based on the arithmetic center of its
-coordinates. `PBC::P21` X-boundary crossings additionally reflect Y and Z
-coordinates, velocities, and forces. The kernel reads the context's device
-copy of the groups, `getGroups()`, which the context makes whenever it takes a
-PSF; the leapfrog integrators' P21 displacement flip reads the same copy.
+atom-index range. It takes the center of the group's bounding box, in double
+precision from the double-precision coordinates, and along each axis the whole
+number of box lengths nearest to that center. The group moves along an axis by
+that many box lengths only when the move brings its center strictly closer to
+the origin. One call therefore brings a group back from any distance, and a
+center that lies exactly on a box face stays. The single-precision
+coordinates of a moved group are converted from its new double-precision ones.
+The kernel reads the context's device copy of the groups, `getGroups()`, which
+the context makes whenever it takes a PSF.
+
+The bounding-box center and the strict test are those of CHARMM's image
+centering (`PROCATOMS`). CHARMM differs in these points. It applies one of its
+listed image transformations per update, the one that brings the center
+closest, so a group that is several box lengths away comes back over several
+updates there and in one call here. It compares whole distances, so when a
+center lies exactly on a face while the group moves along another axis, its
+list order decides whether the group also crosses that face, and here the
+group stays on its side. Its `IMAGE` command chooses the atoms, the unit that
+moves as a whole (segment, residue, group, or atom), and the point that the
+images are centered on. Here every set of atoms that bonds connect moves as a
+whole, and the point is the origin.
+
+Under `PBC::P21`, a move by an odd number of box lengths along X is a screw
+operation. It also reflects the Y and Z coordinates of the group, before its
+moves along Y and Z are chosen, and the Y and Z components of its velocities
+and forces. The integrators keep displacements between steps, which must be
+reflected with them. The context therefore holds its integrators in
+`m_Integrators`, a list of `std::weak_ptr<CudaIntegrator>`.
+`CudaIntegrator::setCharmmContext()` adds the integrator through the private
+`registerIntegrator()` as the last step of a successful attachment. At every
+centering, `imageCentering()` locks each entry and drops the entries of
+destroyed integrators. Under P21 it asks each live integrator for its arrays
+through the protected virtual `CudaIntegrator::getImageCenteringArrays()` and
+passes those device pointers by value to the kernel. No pointer is stored, so
+an array may be resized between two centerings, and the context neither owns
+an integrator nor keeps it alive. One launch takes eight arrays. With more,
+the launches before the last one only reflect their arrays, with the test of
+the last launch on the coordinates that only it moves. Whichever object starts
+a centering, the context in a force calculation or an integrator on its update
+schedule, the same launches reflect the same arrays. An integrator that no
+`std::shared_ptr` owns has no weak pointer and cannot be held, so
+`propagate()` rejects it under P21.
 
 `calculatePotentialEnergy()` also calculates forces and virial; read them, and
 the aggregate energy, through the attached `ForceManager`. In the Python

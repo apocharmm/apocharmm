@@ -334,6 +334,58 @@ def check_object_setters(
     return
 
 
+def check_nonbonded_settings_carry(
+    parameters: apo.CharmmParameters,
+    psf: apo.CharmmPsf,
+) -> None:
+    print("Checking that setForceManager carries the nonbonded settings...")
+
+    context = apo.CharmmContext(psf, parameters)
+    force_manager = apo.ForceManager(psf, parameters)
+
+    try:
+        # A cutoff and a spline order set on the context.
+        context.setCutoff(9.0)
+        context.setPmeSplineOrder(6)
+
+        # A manager with its own cutoff and kappa replaces the context's.
+        force_manager.setCutoff(11.0)
+        force_manager.setKappa(0.41)
+        context.setForceManager(force_manager)
+
+        # The settings made on the context go to the new manager, the cutoff
+        # over the one it was given itself. The kappa that the context never
+        # set stays the new manager's.
+        apo_test.assert_close(
+            "CharmmContext.setForceManager carries the cutoff",
+            force_manager.getCutoff(),
+            9.0,
+            TOLERANCE,
+        )
+        apo_test.assert_equal(
+            "CharmmContext.setForceManager carries the spline order",
+            force_manager.getPmeSplineOrder(),
+            6,
+        )
+        apo_test.assert_close(
+            "CharmmContext.setForceManager keeps a kappa that was never set",
+            force_manager.getKappa(),
+            0.41,
+            TOLERANCE,
+        )
+        apo_test.assert_close(
+            "CharmmContext cutoff after setForceManager",
+            context.getCutoff(),
+            9.0,
+            TOLERANCE,
+        )
+    finally:
+        context.close()
+        force_manager.close()
+
+    return
+
+
 def check_array_state_round_trips(
     parameters: apo.CharmmParameters,
     psf: apo.CharmmPsf,
@@ -1324,6 +1376,7 @@ def main(argc: int, argv: list[str]) -> int:
         check_construction_and_default_state(parameters, psf)
         check_crystal_type(parameters, psf)
         check_object_setters(parameter_path, psf_path, parameters, psf)
+        check_nonbonded_settings_carry(parameters, psf)
         check_array_state_round_trips(parameters, psf, crd)
         check_velocity_file_loading(
             parameters,

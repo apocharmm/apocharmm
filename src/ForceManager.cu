@@ -51,6 +51,10 @@ ForceManager::ForceManager(void) {
   m_Cutoff = 14.0;
   m_Ctofnb = 12.0;
   m_Ctonnb = 10.0;
+  m_HasKappa = false;
+  m_HasCutoff = false;
+  m_HasCtofnb = false;
+  m_HasCtonnb = false;
 
   m_NfftX = -1;
   m_NfftY = -1;
@@ -58,6 +62,7 @@ ForceManager::ForceManager(void) {
   m_HasFFTGrid = false;
 
   m_PmeSplineOrder = 4;
+  m_HasPmeSplineOrder = false;
 
   m_Pbc = PBC::P1;
   m_HasPbc = false;
@@ -73,6 +78,7 @@ ForceManager::ForceManager(void) {
   m_ComputeDirectSpaceForces = true;
 
   m_VdwType = VDW_VFSW;
+  m_HasVdwType = false;
 
   m_PrintEnergyDecomposition = false;
 }
@@ -96,6 +102,10 @@ ForceManager::ForceManager(const ForceManager &other) : ForceManager() {
   m_Cutoff = other.m_Cutoff;
   m_Ctonnb = other.m_Ctonnb;
   m_Ctofnb = other.m_Ctofnb;
+  m_HasKappa = other.m_HasKappa;
+  m_HasCutoff = other.m_HasCutoff;
+  m_HasCtonnb = other.m_HasCtonnb;
+  m_HasCtofnb = other.m_HasCtofnb;
 
   m_NfftX = other.m_NfftX;
   m_NfftY = other.m_NfftY;
@@ -103,11 +113,13 @@ ForceManager::ForceManager(const ForceManager &other) : ForceManager() {
   m_HasFFTGrid = other.m_HasFFTGrid;
 
   m_PmeSplineOrder = other.m_PmeSplineOrder;
+  m_HasPmeSplineOrder = other.m_HasPmeSplineOrder;
 
   m_Pbc = other.m_Pbc;
   m_HasPbc = other.m_HasPbc;
 
   m_VdwType = other.m_VdwType;
+  m_HasVdwType = other.m_HasVdwType;
 
   // TODO unittest this (check that copied fm has same attributes, check that
   // acting on copied fm does not change original fm attributes)
@@ -197,6 +209,10 @@ void ForceManager::setKappa(const float kappa) {
                     "Kappa must be non-negative; observed " +
                         std::to_string(kappa));
 
+  // A value that was set, also to the stored one, goes to a manager that
+  // replaces this one.
+  m_HasKappa = true;
+
   if (m_Kappa == kappa)
     return;
 
@@ -219,6 +235,8 @@ void ForceManager::setCutoff(const float cutoff) {
                     "Cutoff must be positive; observed " +
                         std::to_string(cutoff));
 
+  m_HasCutoff = true;
+
   if (m_Cutoff == cutoff)
     return;
 
@@ -239,6 +257,8 @@ void ForceManager::setCtonnb(const float ctonnb) {
                     "Ctonnb must be positive; observed " +
                         std::to_string(ctonnb));
 
+  m_HasCtonnb = true;
+
   if (m_Ctonnb == ctonnb)
     return;
 
@@ -258,6 +278,8 @@ void ForceManager::setCtofnb(const float ctofnb) {
   APOCHARMM_REQUIRE(ctofnb > 0.0f, ApoCharmmErrorCode::InvalidArgument,
                     "Ctofnb must be positive; observed " +
                         std::to_string(ctofnb));
+
+  m_HasCtofnb = true;
 
   if (m_Ctofnb == ctofnb)
     return;
@@ -282,7 +304,8 @@ void ForceManager::setFFTGrid(const int nfftx, const int nffty,
                     "NFFTZ must be positive; observed " +
                         std::to_string(nfftz));
 
-  // A grid that is set here does not follow the box.
+  // A grid that is set here does not follow the box, and it goes to a manager
+  // that replaces this one.
   m_HasFFTGrid = true;
 
   if ((m_NfftX == nfftx) && (m_NfftY == nffty) && (m_NfftZ == nfftz))
@@ -304,6 +327,8 @@ void ForceManager::setPmeSplineOrder(const int pmeSplineOrder) {
                     ApoCharmmErrorCode::InvalidArgument,
                     "PME spline order must be 4, 6, or 8; observed " +
                         std::to_string(pmeSplineOrder));
+
+  m_HasPmeSplineOrder = true;
 
   if (m_PmeSplineOrder == pmeSplineOrder)
     return;
@@ -336,6 +361,8 @@ void ForceManager::setVdwType(const int vdwType) {
                     ApoCharmmErrorCode::InvalidArgument,
                     "Van der Waals type must be in [1, 6]; observed " +
                         std::to_string(vdwType));
+
+  m_HasVdwType = true;
 
   if (m_VdwType == vdwType)
     return;

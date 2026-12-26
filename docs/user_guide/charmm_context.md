@@ -63,8 +63,10 @@ There are two ways to construct a context:
    serves one context, so a manager that another live context uses is refused.
 
 Holonomic constraints are on by default. To run without them, call
-`useHolonomicConstraints(False)` before attaching an integrator, which reads
-the setting when it is attached.
+`useHolonomicConstraints(False)` at any point before the run, also after an
+integrator was attached. An integrator reads the setting at the start of every
+`propagate()` call, and a setting that changed since it last read it starts
+the trajectory again from the context's coordinates and velocities.
 
 The force manager is complete, and is initialized, when it has a PSF,
 parameters, and exactly three finite positive box dimensions. Coordinates are
@@ -109,14 +111,21 @@ Settings made before the box build the forces once. An FFT grid that was never
 set with `setFFTGrid()` follows the box that `setBoxDimensions()` sets: each
 dimension is the largest even number that does not exceed the box length. A
 constant-pressure run and a restart file change the box and keep the grid.
-These settings belong to the force manager, so a script that replaces the
-manager with `setForceManager()` makes them afterwards.
+These settings are stored in the force manager. `setForceManager()` hands
+every one of them that was set to the new manager, also over a value that the
+new manager was given itself, so they can be made before or after it, and a
+setting that was never made stays as the new manager has it.
 
 Coordinates can be supplied before or after the box and are stored as given.
 The next force calculation, minimization, or dynamics run, or the attachment
-of an integrator, moves each group whose center lies outside the half-box
-range by one box length (image centering) and builds the neighbor list, so
-coordinates that are read back before it are the ones that were set.
+of an integrator, centers the images and builds the neighbor list, so
+coordinates that are read back before it are the ones that were set. Image
+centering moves every bond-connected group of atoms whose bounding box has
+its center outside the box, which is centered at the origin, to the image
+closest to the origin, by as many box lengths as that takes. Under P21, a move
+by an odd number of box lengths along X also reflects Y and Z, of the
+coordinates, the velocities, the forces, and the displacements that the
+attached integrators keep.
 
 The degree-of-freedom count is established by `useHolonomicConstraints()` and is
 recomputed automatically after successful force-manager initialization. It is

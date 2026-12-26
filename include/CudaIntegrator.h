@@ -183,10 +183,18 @@ public:
    * The method retains `context`, makes its GPU current, creates the integrator
    * stream there, allocates the buffers of the integrator and its components
    * there and uploads their host values (see `allocateDevice()`), sizes the
-   * per-atom work arrays, snapshots the context's holonomic-constraint setting,
-   * constructs and sets up the constraint helper when required, zeroes the
-   * motion of fixed atoms, centers images that a context setter marked, and
-   * invokes the concrete `initializeImpl()` hook.
+   * per-atom work arrays, builds the constraint helper when the context uses
+   * holonomic constraints, zeroes the motion of fixed atoms, centers images
+   * that a context setter marked, invokes the concrete `initializeImpl()`
+   * hook, and registers the integrator with the context, whose image centering
+   * then reflects the integrator's displacements under P21 (see
+   * getImageCenteringArrays()). Only an integrator that a `std::shared_ptr`
+   * owns can be registered, and `propagate()` requires the registration under
+   * P21.
+   *
+   * The context's holonomic-constraint setting is not fixed here:
+   * `propagate()`, `initialize()`, and `initializeFromRestartFile()` follow a
+   * setting that changes later.
    *
    * @param[in] context Non-null shared context owner. The shared owner is
    * copied and retained on success.
@@ -721,6 +729,10 @@ public:
   /**
    * @brief Reinitializes concrete integrator state from the attached context.
    *
+   * The method first follows the context's holonomic-constraint setting: when
+   * it changed since the integrator last read it, the constraint helper is
+   * built or released.
+   *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
    * context is attached or a concrete initialization prerequisite is absent.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotImplemented` if
@@ -740,6 +752,10 @@ public:
 
   /**
    * @brief Initializes concrete integrator state from a restart file.
+   *
+   * The method first follows the context's holonomic-constraint setting, as
+   * `initialize()` does, so the restored displacements continue under the
+   * context's setting at the time of the call.
    *
    * @param[in] rstFilePath Borrowed file-system path used only for this call.
    * The path is not canonicalized or retained.
@@ -792,6 +808,14 @@ public:
    * terms and the temperature averages start again, and the latest pressure is
    * forgotten. Thermostat, barostat, and random-number state continue.
    *
+   * The method also follows the context's holonomic-constraint setting. When
+   * `CharmmContext::useHolonomicConstraints()` changed it since the integrator
+   * last read it, the constraint helper is built or released, and the
+   * trajectory starts again in the same way, because displacements made
+   * without the constraints do not fit a constrained run. Where this class
+   * names a start from changed coordinates or velocities, such a start is
+   * included.
+   *
    * After each successful concrete step, the method increments the completed
    * and per-call counters and synchronously invokes subscribers whose report
    * frequency, read at that point, divides the number of steps completed
@@ -809,8 +833,11 @@ public:
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if
    * the context, force manager, concrete integrator, or scheduled subscriber
    * lacks required state, if the center-of-mass interval is zero for an
-   * integrator other than Langevin dynamics, or if the nonbonded-list
-   * heuristic has a buffer below 1 angstrom.
+   * integrator other than Langevin dynamics, if the nonbonded-list
+   * heuristic has a buffer below 1 angstrom, or if the periodic boundary
+   * condition is P21 and no `std::shared_ptr` owned the integrator when the
+   * context was attached, so that image centering could not reflect its
+   * displacements.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotImplemented` if a
    * concrete operation or subscriber reports an unsupported operation.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if force
@@ -1020,21 +1047,41 @@ protected:
   virtual void removeCenterOfMassMotion(void);
 
   /**
+   * @brief Returns the per-atom arrays that image centering reflects.
+   *
+   * Under P21, image centering moves a group across an X face through the
+   * screw operation, which reflects Y and Z. The context then also reflects
+   * the Y and Z components of the arrays returned here, for the atoms of that
+   * group, in the same centering. An integrator returns each array that holds
+   * one vector per atom and that it reads again after an image update without
+   * building it anew, such as a displacement. The context asks at every
+   * centering under P21 and stores no pointer, so an array may be resized
+   * between two calls.
+   *
+   * The base implementation returns no array.
+   *
+   * @return Device pointers to arrays of one `Double4` record per context
+   * atom, whose `x`, `y`, and `z` components are the vector.
+   */
+  virtual std::vector<Double4 *> getImageCenteringArrays(void);
+
+  /**
    * @brief Updates the images and rebuilds the context neighbor list.
    *
-   * The base implementation calls `CharmmContext::resetNeighborList()`, which
-   * moves molecules back into the primary cell, and saves the coordinates
-   * that the nonbonded-list heuristic measures displacements from. Overrides
-   * adjust their own state for those moves first.
+   * The method calls `CharmmContext::resetNeighborList()`, which moves
+   * molecules back into the primary cell and reflects the arrays of
+   * getImageCenteringArrays() with them, and saves the coordinates that the
+   * nonbonded-list heuristic measures displacements from.
    */
-  virtual void resetNeighborList(void);
+  void resetNeighborList(void);
 
   /**
    * @brief Builds the start-up state from the context's coordinates and
    * velocities.
    *
    * `propagate()` calls it when coordinates or velocities changed on the
-   * context since the integrator last saw them. The base implementation runs
+   * context since the integrator last saw them, or when the context's
+   * holonomic-constraint setting did. The base implementation runs
    * `initializeImpl()`. The leapfrog integrators rebuild only their start-up
    * displacements, so that the thermostat, barostat, and random-number state
    * continue.
@@ -1343,6 +1390,10 @@ protected:
   wrapCurrentPropagatedStep(const unsigned long long int propagatedStep);
 
 private:
+  // CharmmContext asks getImageCenteringArrays() for the arrays that its image
+  // centering reflects.
+  friend class CharmmContext;
+
   /**
    * @brief Rejects access to a pressure that has not been computed.
    *
@@ -1359,6 +1410,22 @@ private:
    * no pressure has been averaged since the last reset.
    */
   void requireAveragePressure(void) const;
+
+  /**
+   * @brief Follows the context's holonomic-constraint setting.
+   *
+   * When the setting differs from the one this integrator last read, the
+   * method builds the constraint helper or releases it, and it forgets which
+   * coordinates and velocities the start-up state was built from. A
+   * `propagate()` that finds the change therefore builds that state again
+   * under the new setting. `setCharmmContext()`, `initialize()`, and
+   * `initializeFromRestartFile()` call the method before they build or load
+   * that state themselves.
+   *
+   * @throws ApoCharmmError Propagates holonomic-constraint setup errors, for
+   * example for a partly fixed water.
+   */
+  void synchronizeHolonomicConstraints(void);
 
   /**
    * @brief Centers images that a context setter marked.
@@ -1425,15 +1492,25 @@ protected:
   std::shared_ptr<CharmmContext> m_Context;
 
   /**
+   * @brief Records whether the context holds this integrator among the ones
+   * whose displacements its image centering reflects.
+   *
+   * `setCharmmContext()` registers an integrator that a `std::shared_ptr`
+   * owns. `propagate()` requires the registration under P21.
+   */
+  bool m_IsRegistered;
+
+  /**
    * @brief Retains the optional holonomic-constraint helper.
    *
-   * The helper is created during context attachment when the context reports
-   * that holonomic constraints are enabled.
+   * The helper exists while the context uses holonomic constraints, as of the
+   * latest synchronizeHolonomicConstraints() call.
    */
   std::shared_ptr<CudaHolonomicConstraint> m_HolonomicConstraint;
 
   /**
-   * @brief Stores the constraint setting captured during context attachment.
+   * @brief Stores the context's constraint setting that the helper and the
+   * start-up state were built for.
    */
   bool m_UsingHolonomicConstraints;
 
@@ -1446,6 +1523,10 @@ protected:
   /**
    * @brief Stores the context's coordinate and velocity revision that the
    * start-up state was built from.
+   *
+   * A changed holonomic-constraint setting replaces it with a revision that
+   * the context does not have, so that a `propagate()` that finds the change
+   * builds the start-up state again.
    */
   std::uint64_t m_CoordinatesVelocitiesRevision;
 

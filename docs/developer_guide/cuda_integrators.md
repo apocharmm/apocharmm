@@ -95,11 +95,25 @@ converts it back to picoseconds.
 It retains the context, makes its GPU current, creates the integrator stream
 there, calls the virtual `allocateDevice()`, which allocates the buffers of the
 integrator and its components on that GPU and uploads their host values, resizes
-the base per-atom work arrays, constructs any configured holonomic-constraint
-helper, and immediately invokes the concrete initialization hook. A failure
-clears the retained context and constraint helper and calls the virtual
-`releaseDevice()`, which frees the stream and every device buffer, so that a
-later attachment may use a context on any GPU.
+the base per-atom work arrays, builds the holonomic-constraint helper when the
+context uses constraints, invokes the concrete initialization hook, and
+registers the integrator with the context. A failure clears the retained
+context and constraint helper and calls the virtual `releaseDevice()`, which
+frees the stream and every device buffer, so that a later attachment may use a
+context on any GPU. Registration is the last step, so a failed attachment
+leaves no entry behind.
+
+The context's holonomic-constraint setting is not fixed at attachment.
+`synchronizeHolonomicConstraints()` compares it with the setting the
+integrator last read, at the start of `propagate()`, `initialize()`, and
+`initializeFromRestartFile()`. On a change it builds the helper or releases
+it and replaces the coordinate and velocity revision that the integrator
+remembers with one the context does not have. A `propagate()` that finds the
+change therefore takes the branch for changed coordinates and starts the
+trajectory again, and a start-up that fails leaves that revision in place, so
+the next `propagate()` tries again. `initialize()` builds the start-up state
+itself and a restart load takes it from the file, so both record the context's
+revision afterwards, and the `propagate()` that follows them continues.
 
 Before attachment an integrator does no CUDA work. Its constructor fills the
 host copies of its statistics and of its pressure calculator, heat bath, and
@@ -119,6 +133,26 @@ calculation of the context centers marked images, which moves coordinates. The
 start-up and the steps keep copies of the coordinates across their force
 calculations, so `centerMarkedImages()` centers marked images through
 `resetNeighborList()` before a start-up and before every step.
+
+Under P21, a molecule that image centering moves across an x face goes
+through the screw operation, which reflects y and z. The displacements that an
+integrator keeps between steps must be reflected with it. An integrator
+therefore returns those arrays from the protected virtual
+`getImageCenteringArrays()`: the leapfrog integrators the displacements to the
+next and into the current coordinates, velocity Verlet the displacement of its
+latest step, and the base class none. The context's centering kernel reflects
+them in the same centering that moves the coordinates (see
+[CharmmContext Internals](@ref charmm_context_internals)), so a centering that
+the context starts, in a force calculation between two runs, keeps them
+consistent as well. The predicted displacements of the Nose-Hoover and
+Langevin-piston integrators are copied from the displacements at the top of
+every step, before they are read, so they are not returned. A new integrator
+returns every array that holds one vector per atom and that it reads after an
+image update without building it anew. `resetNeighborList()` is not virtual:
+an integrator adjusts nothing itself. An integrator that no `std::shared_ptr`
+owns cannot be registered, and `propagate()` then stops under P21 with
+`NotInitialized`. Python and the C ABI always create integrators with shared
+ownership.
 
 For [CudaLangevinPistonIntegrator](@ref CudaLangevinPistonIntegrator), call
 [CharmmContext::setCrystalType()](@ref CharmmContext::setCrystalType) before
@@ -408,7 +442,9 @@ The base records the context's
 `CharmmContext::getCoordinatesVelocitiesRevision()` at attachment,
 initialization, and restart loading. A different value at the start of
 `propagate()` means that a setter, a velocity assignment, or a minimization
-changed the coordinates or velocities. Before `computeRunStartState()`,
+changed the coordinates or velocities, or that
+`synchronizeHolonomicConstraints()` replaced the recorded value because the
+constraint setting changed. Before `computeRunStartState()`,
 `propagate()` then removes from the context's velocities the net motion that
 the integrator removes during dynamics, resets the high-frequency terms and the
 temperature averages, forgets the latest pressure, calls

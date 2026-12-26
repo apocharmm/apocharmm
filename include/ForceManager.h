@@ -494,7 +494,9 @@ public:
    * A non-null PSF and parameter set are copied into independent
    * `CharmmPSF` and `CharmmParameters` objects. Box dimensions, Ewald and
    * cutoff values, FFT dimensions, spline order, periodic-boundary condition,
-   * and van der Waals model are copied.
+   * and van der Waals model are copied, and so is the record of which of the
+   * settings were set, so a copy hands the same settings to a manager that
+   * replaces it (see CharmmContext::setForceManager()).
    *
    * The context association, initialized state, CUDA streams, CUDA backends,
    * force arrays, energy and virial values, subscribed forces, children, CUDA
@@ -697,7 +699,9 @@ public:
    * negative.
    *
    * @note An initialized manager rebuilds its reciprocal- and direct-space
-   * forces before the next force calculation.
+   * forces before the next force calculation. A value that was set here, also
+   * the one the manager already had, goes to a manager that replaces this one
+   * in its context (see CharmmContext::setForceManager()).
    */
   virtual void setKappa(const float kappa);
 
@@ -713,7 +717,9 @@ public:
    *
    * @note A force calculation requires this value not to exceed half the X
    * box length. An initialized manager rebuilds its direct-space force and
-   * its neighbor list before the next force calculation.
+   * its neighbor list before the next force calculation. A value that was set
+   * here goes to a manager that replaces this one in its context (see
+   * CharmmContext::setForceManager()).
    */
   virtual void setCutoff(const float cutoff);
 
@@ -732,7 +738,9 @@ public:
    * @note The order `ctonnb < ctofnb < cutoff` is checked when forces are
    * calculated, not here, so the three values can be set in any order, before
    * or after the box. An initialized manager rebuilds its direct-space force
-   * before the next force calculation.
+   * before the next force calculation. A value that was set here goes to a
+   * manager that replaces this one in its context (see
+   * CharmmContext::setForceManager()).
    */
   virtual void setCtonnb(const float ctonnb);
 
@@ -752,7 +760,9 @@ public:
    * @note The order `ctonnb < ctofnb < cutoff` is checked when forces are
    * calculated, not here, so the three values can be set in any order, before
    * or after the box. An initialized manager rebuilds its direct-space force
-   * before the next force calculation.
+   * before the next force calculation. A value that was set here goes to a
+   * manager that replaces this one in its context (see
+   * CharmmContext::setForceManager()).
    */
   virtual void setCtofnb(const float ctofnb);
 
@@ -771,7 +781,9 @@ public:
    * @ref ApoCharmmErrorCode::InvalidArgument if any dimension is not positive.
    *
    * @note An initialized manager rebuilds its reciprocal-space force before
-   * the next force calculation.
+   * the next force calculation. A grid that was set here goes to a manager
+   * that replaces this one in its context (see
+   * CharmmContext::setForceManager()).
    */
   virtual void setFFTGrid(const int nfftx, const int nffty, const int nfftz);
 
@@ -787,7 +799,9 @@ public:
    * if `pmeSplineOrder` is not 4, 6, or 8.
    *
    * @note An initialized manager rebuilds its reciprocal-space force before
-   * the next force calculation.
+   * the next force calculation. A value that was set here goes to a manager
+   * that replaces this one in its context (see
+   * CharmmContext::setForceManager()).
    */
   virtual void setPmeSplineOrder(const int pmeSplineOrder);
 
@@ -835,7 +849,8 @@ public:
    * `[1, 6]`.
    *
    * @note An initialized manager rebuilds its direct-space force before the
-   * next force calculation.
+   * next force calculation. A value that was set here goes to a manager that
+   * replaces this one in its context (see CharmmContext::setForceManager()).
    */
   virtual void setVdwType(const int vdwType);
 
@@ -2158,7 +2173,8 @@ protected:
   int m_NfftZ;
   /**
    * Whether setFFTGrid() set the grid. A grid that it never set follows the
-   * box that a caller sets.
+   * box that a caller sets, and only a grid that it set goes to a manager that
+   * replaces this one.
    */
   bool m_HasFFTGrid;
 
@@ -2172,6 +2188,19 @@ protected:
    * was set goes to a manager that replaces this one.
    */
   bool m_HasPbc;
+
+  /**
+   * Whether setKappa(), setCutoff(), setCtonnb(), setCtofnb(),
+   * setPmeSplineOrder(), and setVdwType() were ever called, also with the
+   * value that the manager already had. Only a setting that was set goes to a
+   * manager that replaces this one.
+   */
+  bool m_HasKappa;
+  bool m_HasCutoff;
+  bool m_HasCtonnb;
+  bool m_HasCtofnb;
+  bool m_HasPmeSplineOrder;
+  bool m_HasVdwType;
 
   /**
    * Manager-owned built-in CUDA backend objects. They are null before

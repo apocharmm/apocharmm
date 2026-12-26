@@ -63,8 +63,10 @@ struct RestartSnapshot;
  * from the velocities and rejects a file in the velocity Verlet layout.
  *
  * **P21 symmetry.** Moving a molecule back into the primary cell of a P21
- * lattice also rotates it by 180 degrees about the x axis, so its
- * displacements are rotated with it.
+ * lattice across an x face also rotates it by 180 degrees about the x axis.
+ * The context's image centering rotates the molecule's two displacements with
+ * it, whichever object started the centering (see
+ * getImageCenteringArrays()).
  *
  * Fixed atoms do not move and their velocities stay zero.
  *
@@ -160,10 +162,12 @@ protected:
   void removeCenterOfMassMotion(void) override;
 
   /**
-   * @brief Rotates the displacements of the molecules that P21 symmetry moves,
-   * then rebuilds the neighbor list.
+   * @brief Returns the displacements to the next and into the current
+   * coordinates, which image centering reflects under P21.
+   *
+   * @return The device pointers of the two displacement arrays.
    */
-  void resetNeighborList(void) override;
+  std::vector<Double4 *> getImageCenteringArrays(void) override;
 
   /**
    * @brief Rebuilds only the start-up displacements from the context, so that

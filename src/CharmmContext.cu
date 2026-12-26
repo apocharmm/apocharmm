@@ -13,6 +13,7 @@
 #include "ApoCharmmError.h"
 #include "Constants.h"
 #include "Crystal.h"
+#include "CudaIntegrator.h"
 #include "DeviceRegistry.h"
 #include "EnergyTable.h"
 #include "PBC.h"
@@ -96,7 +97,8 @@ CharmmContext::CharmmContext(void)
       m_PreviousPrintedPotentialEnergy(0.0),
       m_HasPreviousPrintedPotentialEnergy(false),
       m_UsingHolonomicConstraints(true), m_FixedAtomFlags(), m_NumFixedAtoms(0),
-      m_FixedAtomsRevision(0), m_CoordinatesVelocitiesRevision(0) {
+      m_FixedAtomsRevision(0), m_CoordinatesVelocitiesRevision(0),
+      m_Integrators() {
   const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
 
   this->acquireDevice();
@@ -206,6 +208,25 @@ void CharmmContext::setForceManager(std::shared_ptr<ForceManager> fm) {
   // is refused before the context replaces its manager or changes it further.
   if (hasPbc)
     fm->applyPeriodicBoundaryCondition(pbc);
+
+  // The nonbonded settings that were set on the replaced manager, through the
+  // context or directly, go to the incoming manager as well. Each value was
+  // checked when it was set.
+  const ForceManager &replaced = *m_ForceManager;
+  if (replaced.m_HasKappa)
+    fm->setKappa(replaced.m_Kappa);
+  if (replaced.m_HasCutoff)
+    fm->setCutoff(replaced.m_Cutoff);
+  if (replaced.m_HasCtonnb)
+    fm->setCtonnb(replaced.m_Ctonnb);
+  if (replaced.m_HasCtofnb)
+    fm->setCtofnb(replaced.m_Ctofnb);
+  if (replaced.m_HasFFTGrid)
+    fm->setFFTGrid(replaced.m_NfftX, replaced.m_NfftY, replaced.m_NfftZ);
+  if (replaced.m_HasPmeSplineOrder)
+    fm->setPmeSplineOrder(replaced.m_PmeSplineOrder);
+  if (replaced.m_HasVdwType)
+    fm->setVdwType(replaced.m_VdwType);
 
   // A manager initialized on another GPU starts over on this context's GPU.
   fm->adoptCurrentDevice();
@@ -805,6 +826,17 @@ void CharmmContext::updateBoxDimensions(
   return;
 }
 
+bool CharmmContext::registerIntegrator(
+    const std::weak_ptr<CudaIntegrator> &integrator) {
+  // An integrator that no std::shared_ptr owns has no weak pointer to keep.
+  if (integrator.expired())
+    return false;
+
+  m_Integrators.push_back(integrator);
+
+  return true;
+}
+
 bool CharmmContext::hasMarkedImages(void) const {
   return m_HasCoordinates && m_ForceManager->isInitialized() &&
          m_ForceManager->m_ImagesStale;
@@ -818,9 +850,14 @@ void CharmmContext::setRandomSeed(const std::uint64_t randomSeed) {
 
 void CharmmContext::useHolonomicConstraints(
     const bool usingHolonomicConstraints) {
-  this->requirePsf();
-
   m_UsingHolonomicConstraints = usingHolonomicConstraints;
+
+  // The count needs the atoms of the PSF, so a flag that is set before them is
+  // only stored. Once the force manager is initialized, every setter that
+  // completes or changes the setup counts again.
+  const std::shared_ptr<CharmmPSF> psf = m_ForceManager->getPsf();
+  if (psf == nullptr || m_NumAtoms != psf->getNumAtoms())
+    return;
 
   const std::vector<int> &fixed = m_FixedAtomFlags.getHostArray();
 
@@ -1159,17 +1196,49 @@ void CharmmContext::assignVelocitiesAtTemperature(const double temperature) {
   return;
 }
 
+// One launch of the image-centering kernel reflects up to this many integrator
+// arrays.
+static constexpr int MAX_REFLECTED_ARRAYS = 8;
+
+// The integrator arrays of one launch, which the kernel takes by value.
+struct ReflectedArrays {
+  Double4 *data[MAX_REFLECTED_ARRAYS];
+};
+
+// The whole number of box lengths between a center and its image closest to
+// the origin. It is zero unless that image is strictly closer, so a center
+// that lies exactly on a box face stays.
+__device__ static long long int
+NumBoxLengthsToClosestImage(const double center, const double boxLength) {
+  const long long int numBoxLengths = llround(center / boxLength);
+  const double imageCenter =
+      center - static_cast<double>(numBoxLengths) * boxLength;
+
+  return (fabs(imageCenter) < fabs(center)) ? numBoxLengths : 0;
+}
+
 /**
- * @brief Images contiguous PSF groups on device storage.
+ * @brief Moves each PSF group to its image closest to the origin.
  *
- * Each `Int2` group is interpreted as an inclusive atom-index range. The
- * kernel computes the arithmetic coordinate center of the range and translates
- * every member by one box length when that center lies outside a half-box
- * boundary. It updates both coordinate precisions in place.
+ * Each `Int2` group is an inclusive atom-index range. The kernel takes the
+ * center of the group's bounding box, in double precision from the
+ * double-precision coordinates, and along each axis the whole number of box
+ * lengths nearest to it. The group moves along an axis by that many box
+ * lengths only when the move brings its center strictly closer to the origin.
+ * One call therefore brings a group back from any distance, and a center that
+ * lies exactly on a box face stays. The single-precision coordinates of a
+ * moved group are converted from its new double-precision ones.
  *
- * For `PBC::P21`, crossing an X boundary additionally reflects Y and Z
- * coordinates, Y and Z velocities, and Y and Z force components. Translational
- * Y and Z imaging is applied after the possible X transformation.
+ * For `PBC::P21`, a move by an odd number of box lengths along X is a screw
+ * operation. It also reflects the Y and Z coordinates of the group, before
+ * its moves along Y and Z are chosen, the Y and Z components of its velocities
+ * and forces, and those of the arrays in `reflectedArrays`, which hold the
+ * displacements that the registered integrators keep.
+ *
+ * One launch takes `MAX_REFLECTED_ARRAYS` of those arrays. A caller with more
+ * passes the others in launches before the last one, with `movesGroups`
+ * false. Such a launch only reflects its arrays. It makes the test of the last
+ * launch, on the coordinates that only the last launch changes.
  *
  * The caller launches this kernel on the default stream and performs a
  * device-wide synchronization. Host mirrors are intentionally not updated.
@@ -1178,99 +1247,84 @@ __global__ static void ImageCenteringKernel(
     Double4 *__restrict__ coordinatesChargesDP,
     Float4 *__restrict__ coordinatesChargesSP,
     Double4 *__restrict__ velocitiesInverseMasses, double *__restrict__ forces,
-    const int forceStride, const Int2 *__restrict__ groups, const int numGroups,
-    const double boxX, const double boxY, const double boxZ, const PBC pbc) {
+    const int forceStride, const ReflectedArrays reflectedArrays,
+    const int numReflectedArrays, const Int2 *__restrict__ groups,
+    const int numGroups, const double boxX, const double boxY,
+    const double boxZ, const PBC pbc, const bool movesGroups) {
   const int index = blockIdx.x * blockDim.x + threadIdx.x;
   const int stride = gridDim.x * blockDim.x;
 
   for (int i = index; i < numGroups; i += stride) {
     const Int2 group = groups[i];
 
-    double gx = 0.0;
-    double gy = 0.0;
-    double gz = 0.0;
+    // An empty range has no bounding box.
+    if (group.y < group.x)
+      continue;
+
+    Double4 lower = coordinatesChargesDP[group.x];
+    Double4 upper = lower;
+    for (int j = group.x + 1; j <= group.y; j++) {
+      const Double4 coordsCharges = coordinatesChargesDP[j];
+      lower.x = fmin(lower.x, coordsCharges.x);
+      lower.y = fmin(lower.y, coordsCharges.y);
+      lower.z = fmin(lower.z, coordsCharges.z);
+      upper.x = fmax(upper.x, coordsCharges.x);
+      upper.y = fmax(upper.y, coordsCharges.y);
+      upper.z = fmax(upper.z, coordsCharges.z);
+    }
+
+    const double centerX = 0.5 * (upper.x + lower.x);
+    double centerY = 0.5 * (upper.y + lower.y);
+    double centerZ = 0.5 * (upper.z + lower.z);
+
+    const long long int numBoxesX = NumBoxLengthsToClosestImage(centerX, boxX);
+
+    // The screw axis reflects the whole group, and with it its center.
+    const bool reflects = (pbc == PBC::P21) && (numBoxesX % 2 != 0);
+    if (reflects) {
+      centerY = -centerY;
+      centerZ = -centerZ;
+    }
+
+    const long long int numBoxesY = NumBoxLengthsToClosestImage(centerY, boxY);
+    const long long int numBoxesZ = NumBoxLengthsToClosestImage(centerZ, boxZ);
+
+    if (numBoxesX == 0 && numBoxesY == 0 && numBoxesZ == 0)
+      continue;
+
+    const double shiftX = static_cast<double>(numBoxesX) * boxX;
+    const double shiftY = static_cast<double>(numBoxesY) * boxY;
+    const double shiftZ = static_cast<double>(numBoxesZ) * boxZ;
+    const double sign = reflects ? -1.0 : 1.0;
+
     for (int j = group.x; j <= group.y; j++) {
-      gx += coordinatesChargesDP[j].x;
-      gy += coordinatesChargesDP[j].y;
-      gz += coordinatesChargesDP[j].z;
-    }
-
-    const double ng = static_cast<double>(group.y - group.x + 1);
-    gx /= ng;
-    gy /= ng;
-    gz /= ng;
-
-    if (gx < -0.5 * boxX) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordinatesChargesDP[j].x += boxX;
-        coordinatesChargesSP[j].x += static_cast<float>(boxX);
-        if (pbc == PBC::P21) {
-          coordinatesChargesDP[j].y = -coordinatesChargesDP[j].y;
-          coordinatesChargesDP[j].z = -coordinatesChargesDP[j].z;
-          coordinatesChargesSP[j].y = -coordinatesChargesSP[j].y;
-          coordinatesChargesSP[j].z = -coordinatesChargesSP[j].z;
-          velocitiesInverseMasses[j].y = -velocitiesInverseMasses[j].y;
-          velocitiesInverseMasses[j].z = -velocitiesInverseMasses[j].z;
-          forces[1 * forceStride + j] = -forces[1 * forceStride + j];
-          forces[2 * forceStride + j] = -forces[2 * forceStride + j];
+      if (reflects) {
+        for (int k = 0; k < numReflectedArrays; k++) {
+          Double4 *array = reflectedArrays.data[k];
+          array[j].y = -array[j].y;
+          array[j].z = -array[j].z;
         }
       }
 
-      // The screw axis reflects the whole group, and with it its center.
-      if (pbc == PBC::P21) {
-        gy = -gy;
-        gz = -gz;
-      }
-    }
+      // A launch before the last one only reflects its arrays.
+      if (!movesGroups)
+        continue;
 
-    if (gx > 0.5 * boxX) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordinatesChargesDP[j].x -= boxX;
-        coordinatesChargesSP[j].x -= static_cast<float>(boxX);
-        if (pbc == PBC::P21) {
-          coordinatesChargesDP[j].y = -coordinatesChargesDP[j].y;
-          coordinatesChargesDP[j].z = -coordinatesChargesDP[j].z;
-          coordinatesChargesSP[j].y = -coordinatesChargesSP[j].y;
-          coordinatesChargesSP[j].z = -coordinatesChargesSP[j].z;
-          velocitiesInverseMasses[j].y = -velocitiesInverseMasses[j].y;
-          velocitiesInverseMasses[j].z = -velocitiesInverseMasses[j].z;
-          forces[1 * forceStride + j] = -forces[1 * forceStride + j];
-          forces[2 * forceStride + j] = -forces[2 * forceStride + j];
-        }
-      }
+      Double4 coordsCharges = coordinatesChargesDP[j];
+      coordsCharges.x -= shiftX;
+      coordsCharges.y = sign * coordsCharges.y - shiftY;
+      coordsCharges.z = sign * coordsCharges.z - shiftZ;
+      coordinatesChargesDP[j] = coordsCharges;
 
-      // The screw axis reflects the whole group, and with it its center.
-      if (pbc == PBC::P21) {
-        gy = -gy;
-        gz = -gz;
-      }
-    }
+      coordinatesChargesSP[j].x = static_cast<float>(coordsCharges.x);
+      coordinatesChargesSP[j].y = static_cast<float>(coordsCharges.y);
+      coordinatesChargesSP[j].z = static_cast<float>(coordsCharges.z);
 
-    if (gy < -0.5 * boxY) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordinatesChargesDP[j].y += boxY;
-        coordinatesChargesSP[j].y += static_cast<float>(boxY);
-      }
-    }
-
-    if (gy > 0.5 * boxY) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordinatesChargesDP[j].y -= boxY;
-        coordinatesChargesSP[j].y -= static_cast<float>(boxY);
-      }
-    }
-
-    if (gz < -0.5 * boxZ) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordinatesChargesDP[j].z += boxZ;
-        coordinatesChargesSP[j].z += static_cast<float>(boxZ);
-      }
-    }
-
-    if (gz > 0.5 * boxZ) {
-      for (int j = group.x; j <= group.y; j++) {
-        coordinatesChargesDP[j].z -= boxZ;
-        coordinatesChargesSP[j].z -= static_cast<float>(boxZ);
+      if (reflects) {
+        velocitiesInverseMasses[j].y = -velocitiesInverseMasses[j].y;
+        velocitiesInverseMasses[j].z = -velocitiesInverseMasses[j].z;
+        forces[1 * forceStride + j] = -forces[1 * forceStride + j];
+        forces[2 * forceStride + j] = -forces[2 * forceStride + j];
       }
     }
   }
@@ -1296,16 +1350,50 @@ void CharmmContext::imageCentering(void) {
   if (numGroups == 0)
     return;
 
+  // A screw operation also reflects the displacements that the registered
+  // integrators keep. The device pointers are asked for at every centering
+  // under P21, so none is stored, and an integrator that was destroyed leaves
+  // the list.
+  const PBC pbc = this->getPeriodicBoundaryCondition();
+  std::vector<Double4 *> arrays;
+  for (auto entry = m_Integrators.begin(); entry != m_Integrators.end();) {
+    const std::shared_ptr<CudaIntegrator> integrator = entry->lock();
+    if (integrator == nullptr) {
+      entry = m_Integrators.erase(entry);
+      continue;
+    }
+
+    if (pbc == PBC::P21) {
+      for (Double4 *array : integrator->getImageCenteringArrays())
+        arrays.push_back(array);
+    }
+    ++entry;
+  }
+
   constexpr int numThreads = 128;
   const int numBlocks = (numGroups + numThreads - 1) / numThreads;
 
-  cudaCheckLaunch(ImageCenteringKernel<<<numBlocks, numThreads>>>(
-      m_CoordinatesChargesDP.getDeviceArray().data(),
-      m_CoordinatesChargesSP.getDeviceArray().data(),
-      m_VelocitiesInverseMasses.getDeviceArray().data(), forces, forceStride,
-      m_Groups.getDeviceArray().data(), numGroups, boxDimensions[0],
-      boxDimensions[1], boxDimensions[2],
-      this->getPeriodicBoundaryCondition()));
+  // One launch reflects MAX_REFLECTED_ARRAYS arrays. With more, the launches
+  // before the last one reflect their arrays, and the last one also moves the
+  // groups.
+  const int numArrays = static_cast<int>(arrays.size());
+  int numArraysPassed = 0;
+  do {
+    ReflectedArrays reflectedArrays{};
+    int numReflectedArrays = 0;
+    while (numReflectedArrays < MAX_REFLECTED_ARRAYS &&
+           numArraysPassed < numArrays) {
+      reflectedArrays.data[numReflectedArrays++] = arrays[numArraysPassed++];
+    }
+
+    cudaCheckLaunch(ImageCenteringKernel<<<numBlocks, numThreads>>>(
+        m_CoordinatesChargesDP.getDeviceArray().data(),
+        m_CoordinatesChargesSP.getDeviceArray().data(),
+        m_VelocitiesInverseMasses.getDeviceArray().data(), forces, forceStride,
+        reflectedArrays, numReflectedArrays, m_Groups.getDeviceArray().data(),
+        numGroups, boxDimensions[0], boxDimensions[1], boxDimensions[2], pbc,
+        numArraysPassed == numArrays));
+  } while (numArraysPassed < numArrays);
 
   cudaCheck(cudaDeviceSynchronize());
 
