@@ -18,6 +18,7 @@ import apocharmm as apo
 import apo_test_helpers as apo_test
 
 BOX_DIMENSIONS: list[float] = [50.0, 50.0, 50.0]
+P21_BOX_DIMENSIONS: list[float] = [50.2, 50.2, 50.2]
 RANDOM_SEED: int = 314159
 TEMPERATURE: float = 300.0
 TIME_STEP: float = 0.001
@@ -401,6 +402,50 @@ def check_dcd_output(dcd_path: Path) -> None:
     return
 
 
+def check_p21_full_cell(dcd_path: Path) -> None:
+    print("Checking the DCD unit cell under P21...")
+
+    apo_test.remove_if_exists(dcd_path)
+
+    prm_path: str = apo_test.require_file(
+        apo_test.get_toppar_dir() / "toppar_water_ions.str"
+    )
+    psf_path: str = apo_test.require_file(apo_test.get_data_dir() / "waterbox.psf")
+    crd_path: str = apo_test.require_file(apo_test.get_data_dir() / "waterbox_p21.crd")
+
+    prm = apo.CharmmParameters(prm_path)
+    psf = apo.CharmmPsf(psf_path)
+    crd = apo.CharmmCrd(crd_path)
+
+    # The waterbox under P21 in the box of the CHARMM P21 references
+    ctx = apo.CharmmContext(psf, prm)
+    ctx.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P21)
+    ctx.setBoxDimensions(P21_BOX_DIMENSIONS)
+    ctx.setCoordinates(crd)
+
+    integrator = apo.CudaLeapFrogIntegrator(TIME_STEP)
+    integrator.setRemoveCenterOfMassFrequency(1000)
+    integrator.setCharmmContext(ctx)
+
+    dcd = apo.DcdSubscriber(dcd_path, 1)
+    integrator.subscribe(dcd)
+    integrator.propagate(1)
+
+    integrator.close()
+    dcd.close()
+
+    # The unit-cell record holds the full cell, which is twice the box along X
+    dcd_file = read_dcd_file(dcd_path)
+    apo_test.assert_equal("P21 DCD frame count", len(dcd_file.frames), 1)
+    apo_test.assert_equal(
+        "P21 DCD unit cell",
+        dcd_file.frames[0].xtal,
+        [100.4, 0.0, 50.2, 0.0, 0.0, 50.2],
+    )
+
+    return
+
+
 def check_close_invalidates_handle(output_dir: Path) -> None:
     print("Checking DcdSubscriber close invalidates handle...")
 
@@ -426,14 +471,17 @@ def main(argc: int, argv: list[str]) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     dcd_path: Path = output_dir / "tmp_python_api_dcd_subscriber.dcd"
+    p21_dcd_path: Path = output_dir / "tmp_python_api_dcd_subscriber_p21.dcd"
 
     try:
         check_constructor_validation(output_dir)
         check_dcd_output(dcd_path)
+        check_p21_full_cell(p21_dcd_path)
         check_close_invalidates_handle(output_dir)
     finally:
         print("Cleaning up DcdSubscriber Python API test files...")
         apo_test.remove_if_exists(dcd_path)
+        apo_test.remove_if_exists(p21_dcd_path)
 
     print("\033[32m" + "PASS: DcdSubscriber Python API tests completed." + "\033[0m")
 

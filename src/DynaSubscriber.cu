@@ -239,10 +239,16 @@ void DynaSubscriber::writeBlock(void) {
 
   // PRNXTLD (source/image/crystal.F90) writes these lines. apoCHARMM boxes are
   // orthogonal, and it has no lattice gradient, whose norm prints as zero.
+  // Under P21 the lengths are those of the full cell, which is twice the box
+  // along X, next to the crystal type of the context.
   if (piston != nullptr) {
     const std::vector<double> &box = m_CharmmContext->getBoxDimensions();
+    const bool isP21 =
+        (m_CharmmContext->getPeriodicBoundaryCondition() == PBC::P21);
+    const double cellFactorX = isP21 ? 2.0 : 1.0;
     output << " Crystal Parameters : Crystal Type = " << crystal << '\n'
-           << "      DYNA A     = " << apo::format_fortran_fixed(box[0], 10, 5)
+           << "      DYNA A     = "
+           << apo::format_fortran_fixed(cellFactorX * box[0], 10, 5)
            << " B    = " << apo::format_fortran_fixed(box[1], 10, 5)
            << " C     = " << apo::format_fortran_fixed(box[2], 10, 5) << '\n'
            << "      DYNA Alpha = " << apo::format_fortran_fixed(90.0, 10, 5)

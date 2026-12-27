@@ -22,8 +22,8 @@ term can represent a reaction coordinate such as a difference of distances.
 - Every term takes explicit coefficients, `KVAL`, `RVAL`, `IVAL`, `EVAL`, and
   condition; CHARMM's parser defaults are not reproduced.
 - Pair distances use the raw coordinates, never a minimum image.
-  CHARMM-compatible behavior is supported only for orthorhombic `P1` boxes
-  (see Periodic Coordinates and Images).
+  CHARMM-compatible behavior is supported only for orthorhombic `P1` and `P21`
+  boxes (see Periodic Coordinates and Images).
 - A pair at exactly zero distance is rejected, which is stricter than CHARMM.
 - From Python, the deviation `D` is formed and classified in single precision.
 
@@ -321,23 +321,30 @@ This matches CHARMM for:
 
 - nonperiodic calculations
 - orthorhombic P1 boxes with 90-degree angles
+- orthorhombic P21 boxes with the screw axis along X
 - BYATOM image activation
 - BYRESIDUE image activation
 
-In those cases, image activation does not alter the pair distance used by RESD.
-The internal virial uses the same raw displacement, and no image-shift
-correction is added to make it minimum-image invariant. The external RESD virial
-is zero.
+In those cases, CHARMM also keeps the raw pair distance for RESD when images
+are active. The internal virial uses the same raw displacement, and no
+image-shift correction is added to make it minimum-image invariant. The
+external RESD virial is zero.
 
 CHARMM's behavior has not been verified for other periodic configurations, so
 CHARMM-compatible RESD behavior is not supported for:
 
-- P21
 - triclinic cells
 - monoclinic cells
 - nonorthorhombic cells
-- non-P1 cells
+- cells with symmetry operations other than the P21 screw axis
 - other image modes or periodic configurations
+
+Under `P21` the restraint reads the raw coordinates, as under `P1`. Image
+centering moves a bond-connected group across an X face with the screw
+operation: X changes by one box length, and Y and Z change sign. The restraint
+sees the group at its new place. A pair inside one bond-connected group keeps
+its distance, because the group moves as a whole. A pair between two groups
+changes its distance when one of them crosses.
 
 The object stores force-manager box dimensions only for lifecycle compatibility;
 they never cause a pair displacement to be replaced by its minimum image.

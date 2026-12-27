@@ -1029,13 +1029,13 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceBoxAndVirial", "[mmfp][virial]",
   CheckOutput("changed box", result, 462.25, expected);
 
   // JEG261007: CHARMM uses the raw atom position, so no image correction is
-  // applied.
+  // applied. The force declares no PBC restriction, so the view accepts every
+  // condition that a manager can have.
   ForceView view(&force);
   CHECK(!view.contributesVirial());
   CHECK(std::string(view.energyTerm()) == "geo");
   CHECK(view.supportsPBC(PBC::P1));
-  CHECK(!view.supportsPBC(PBC::P21));
-  CHECK(!view.supportsPBC(PBC::UNSET));
+  CHECK(view.supportsPBC(PBC::P21));
   CheckVirial("plane adds no virial", result.virial, {});
 }
 
@@ -1362,23 +1362,16 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
   CheckManagerDelta(baseline, EvaluateManager(ctx), 7.5,
                     {MakeDouble3(12.0, 0.0, 0.0), MakeDouble3(0.0, 3.0, 0.0)});
 
+  // The force declares no PBC restriction, so the view accepts both conditions
+  // that a manager can have.
   ForceView mixedView(force.get());
   CHECK(mixedView.supportsPBC(PBC::P1));
-  CHECK(!mixedView.supportsPBC(PBC::P21));
-  CHECK(!mixedView.supportsPBC(PBC::UNSET));
+  CHECK(mixedView.supportsPBC(PBC::P21));
   CHECK(!mixedView.contributesVirial());
 
   CHECK(force->getForce() == forceOwner);
   CHECK(force->getEnergyVirial() == energyOwner);
   CHECK(force->getStream() == streamOwner);
-
-  apo_test::CheckApoCharmmError(
-      [&](void) -> void {
-        fm->setPeriodicBoundaryCondition(PBC::P21);
-        return;
-      },
-      ApoCharmmErrorCode::InvalidArgument,
-      "Subscribed force does not support periodic boundary condition value 2");
 
   apo_test::CheckApoCharmmError(
       [&](void) -> void {
@@ -1390,17 +1383,33 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
 
   CHECK(fm->getPeriodicBoundaryCondition() == PBC::P1);
 
-  // The context forwards a new condition to its manager before storing it, so
-  // the rejection leaves the context in P1 as well.
-  apo_test::CheckApoCharmmError(
-      [&](void) -> void {
-        ctx->setPeriodicBoundaryCondition(PBC::P21);
-        return;
-      },
-      ApoCharmmErrorCode::InvalidArgument,
-      "Subscribed force does not support periodic boundary condition value 2");
-  CHECK(ctx->getPeriodicBoundaryCondition() == PBC::P1);
+  // The manager's setter accepts P21 with the restraint subscribed, and the
+  // context reads the condition there. The restraint reads the raw
+  // coordinates, so it adds the energy and the gradients that it adds under
+  // P1.
+  const std::vector<Double3> mixedGradients = {MakeDouble3(12.0, 0.0, 0.0),
+                                               MakeDouble3(0.0, 3.0, 0.0)};
+  fm->setPeriodicBoundaryCondition(PBC::P21);
+  CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
+  CHECK(ctx->getPeriodicBoundaryCondition() == PBC::P21);
+  const ManagerOutput restrainedP21 = EvaluateManager(ctx);
+
+  // Under P21 the force is unsubscribed and subscribed again.
+  fm->unsubscribe(force);
+  const ManagerOutput baselineP21 = EvaluateManager(ctx);
+  CheckManagerDelta(baselineP21, restrainedP21, 7.5, mixedGradients);
+  fm->subscribe(force, "mmfp", force->getStream(), force->getForce(),
+                force->getEnergyVirial());
+  CheckManagerDelta(baselineP21, EvaluateManager(ctx), 7.5, mixedGradients);
+
+  // The context's setter accepts both conditions with the restraint
+  // subscribed as well.
+  ctx->setPeriodicBoundaryCondition(PBC::P1);
   CHECK(fm->getPeriodicBoundaryCondition() == PBC::P1);
+  CheckManagerDelta(baseline, EvaluateManager(ctx), 7.5, mixedGradients);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
+  CheckManagerDelta(baselineP21, EvaluateManager(ctx), 7.5, mixedGradients);
 
   // A manager serves one context, so another context refuses this one before
   // it replaces its own manager or changes this one.
@@ -1415,43 +1424,29 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerIntegration", "[mmfp]", float,
       ApoCharmmErrorCode::InvalidArgument,
       "ForceManager is attached to another CharmmContext; a ForceManager "
       "serves one context");
-
-  // The context, which stores P21, also refuses a free manager whose
-  // subscribed force does not support P21.
-  auto p1Manager = std::make_shared<ForceManager>(psf, prm);
-  p1Manager->subscribe(force, "mmfp", force->getStream(), force->getForce(),
-                       force->getEnergyVirial());
-  apo_test::CheckApoCharmmError(
-      [&](void) -> void {
-        p21Context->setForceManager(p1Manager);
-        return;
-      },
-      ApoCharmmErrorCode::InvalidArgument,
-      "Subscribed force does not support periodic boundary condition value 2");
-  p1Manager->unsubscribe(force);
   CHECK(p21Context->getForceManager() == p21Manager);
-  CHECK(p21Context->getPeriodicBoundaryCondition() == PBC::P21);
+
+  // The context, whose manager holds P21, takes a free manager with a
+  // subscribed restraint, hands it that condition, and initializes it.
+  auto freeManager = std::make_shared<ForceManager>(psf, prm);
+  auto freeForce = std::make_shared<G>(psf);
+  freeManager->subscribe(freeForce, "mmfp", freeForce->getStream(),
+                         freeForce->getForce(), freeForce->getEnergyVirial());
+  p21Context->setForceManager(freeManager);
+  CHECK(p21Context->getForceManager() == freeManager);
+  CHECK(freeManager->getPeriodicBoundaryCondition() == PBC::P21);
+  p21Context->setBoxDimensions({30.0, 32.0, 34.0});
+  CHECK(freeManager->isInitialized());
+
   CHECK(fm->isInitialized());
-  CHECK(fm->getPeriodicBoundaryCondition() == PBC::P1);
+  CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
   force->reset();
-  CheckManagerDelta(baseline, EvaluateManager(ctx), 0.0,
+  CheckManagerDelta(baselineP21, EvaluateManager(ctx), 0.0,
                     {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
 
   fm->unsubscribe(force);
-  CheckManagerDelta(baseline, EvaluateManager(ctx), 0.0,
+  CheckManagerDelta(baselineP21, EvaluateManager(ctx), 0.0,
                     {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
-
-  // JEG261007: Reject an incompatible PBC at subscription, not only when
-  // changing it
-  fm->setPeriodicBoundaryCondition(PBC::P21);
-  apo_test::CheckApoCharmmError(
-      [&](void) -> void {
-        fm->subscribe(force, "mmfp", force->getStream(), force->getForce(),
-                      force->getEnergyVirial());
-        return;
-      },
-      ApoCharmmErrorCode::InvalidArgument,
-      "Subscribed force does not support periodic boundary condition value 2");
 }
 
 TEMPLATE_TEST_CASE("GeometricRestraintForceRadialMatchesCharmm", "[mmfp]",
@@ -5994,23 +5989,18 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerResubscription",
   CheckManagerDelta(baseline, EvaluateManager(ctx, true, true), 4.0,
                     planeGradient);
 
+  // The force declares no PBC restriction, so the view accepts both conditions
+  // that a manager can have. The manager rejects every other value itself.
   // PBC::UNSET is the current name of the old NONE sentinel (value zero).
   ForceView view(force.get());
   CHECK(view.supportsPBC(PBC::P1));
-  CHECK(!view.supportsPBC(PBC::UNSET));
-  CHECK(!view.supportsPBC(PBC::P21));
-  CHECK(!view.supportsPBC(static_cast<PBC>(99)));
-  for (const PBC rejected : {PBC::UNSET, PBC::P21, static_cast<PBC>(99)}) {
-    const std::string message =
-        rejected == PBC::P21
-            ? "Subscribed force does not support periodic boundary condition "
-              "value 2"
-            : "Periodic boundary condition must be PBC::P1 or PBC::P21; "
-              "observed " +
-                  std::to_string(static_cast<int>(rejected));
+  CHECK(view.supportsPBC(PBC::P21));
+  for (const PBC rejected : {PBC::UNSET, static_cast<PBC>(99)}) {
     apo_test::CheckApoCharmmError(
         [&] { fm->setPeriodicBoundaryCondition(rejected); },
-        ApoCharmmErrorCode::InvalidArgument, message);
+        ApoCharmmErrorCode::InvalidArgument,
+        "Periodic boundary condition must be PBC::P1 or PBC::P21; observed " +
+            std::to_string(static_cast<int>(rejected)));
     REQUIRE(fm->getPeriodicBoundaryCondition() == PBC::P1);
     REQUIRE(fm->isInitialized());
     CHECK(force->getStream() == streamOwner);
@@ -6022,22 +6012,34 @@ TEMPLATE_TEST_CASE("GeometricRestraintForceManagerResubscription",
                 afterRejection.virial, subscribed.virial, 1.0e-8);
   }
 
+  // The manager accepts P21 with the restraint subscribed. The restraint
+  // reads the raw coordinates and has no virial, so under P21 it adds the
+  // energy and the gradients that it adds under P1, and no virial.
+  fm->setPeriodicBoundaryCondition(PBC::P21);
+  CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
+  CHECK(force->getStream() == streamOwner);
+  CHECK(force->getForce() == outputOwner);
+  CHECK(force->getEnergyVirial() == energyOwner);
+  const ManagerOutput subscribedP21 = EvaluateManager(ctx, true, true);
   fm->unsubscribe(force);
+  const ManagerOutput removedP21 = EvaluateManager(ctx, true, true);
+  CheckManagerDelta(removedP21, subscribedP21, 4.0, planeGradient);
+  CheckVirial("the restraint adds no virial under P21", subscribedP21.virial,
+              removedP21.virial, 1.0e-8);
+
+  // A subscription under P21 is accepted as well.
+  fm->subscribe(force, "mmfp_lifecycle", force->getStream(), force->getForce(),
+                force->getEnergyVirial());
+  CheckManagerDelta(removedP21, EvaluateManager(ctx, true, true), 4.0,
+                    planeGradient);
+
+  fm->unsubscribe(force);
+  fm->setPeriodicBoundaryCondition(PBC::P1);
   const ManagerOutput removed = EvaluateManager(ctx, true, true);
   CheckManagerDelta(baseline, removed, 0.0,
                     {MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(0.0, 0.0, 0.0)});
   CheckVirial("unsubscribe restores baseline", removed.virial, baseline.virial,
               1.0e-8);
-  CHECK_NOTHROW(fm->setPeriodicBoundaryCondition(PBC::P21));
-  CHECK(fm->getPeriodicBoundaryCondition() == PBC::P21);
-  apo_test::CheckApoCharmmError(
-      [&] {
-        fm->subscribe(force, "mmfp_lifecycle", force->getStream(),
-                      force->getForce(), force->getEnergyVirial());
-      },
-      ApoCharmmErrorCode::InvalidArgument,
-      "Subscribed force does not support periodic boundary condition value 2");
-  fm->setPeriodicBoundaryCondition(PBC::P1);
   fm->subscribe(force, "mmfp_lifecycle", force->getStream(), force->getForce(),
                 force->getEnergyVirial());
   CheckManagerDelta(baseline, EvaluateManager(ctx, true, true), 4.0,

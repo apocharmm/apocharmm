@@ -300,7 +300,8 @@ protected:
   /**
    * @brief Rejects restart files with piston displacements.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * the snapshot carries piston displacements.
@@ -312,7 +313,8 @@ protected:
    * @brief Installs the file's heat-bath position, velocity, and velocity
    * change.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    */
   void
   restoreRestartExtendedState(const apo::RestartSnapshot &snapshot) override;

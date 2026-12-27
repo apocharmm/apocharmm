@@ -132,7 +132,11 @@ A context setter stores its value and marks the images, and a force
 calculation of the context centers marked images, which moves coordinates. The
 start-up and the steps keep copies of the coordinates across their force
 calculations, so `centerMarkedImages()` centers marked images through
-`resetNeighborList()` before a start-up and before every step.
+`resetNeighborList()` before a start-up and before every step. A restart load
+writes the coordinates of the file into the arrays without a setter, so
+`initializeFromRestartFile()` calls the context's private `markImages()` once
+the file is loaded, which records that the context holds coordinates and
+marks the images.
 
 Under P21, a molecule that image centering moves across an x face goes
 through the screw operation, which reflects y and z. The displacements that an

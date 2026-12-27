@@ -18,6 +18,7 @@ import apocharmm as apo
 import apo_test_helpers as apo_test
 
 BOX_DIMENSIONS: list[float] = [50.0, 50.0, 50.0]
+P21_BOX_DIMENSIONS: list[float] = [50.2, 50.2, 50.2]
 RANDOM_SEED: int = 314159
 REFERENCE_TEMPERATURE: float = 300.0
 TIME_STEP: float = 0.001
@@ -200,6 +201,52 @@ def check_restart_equivalence(
     return
 
 
+def check_p21_full_cell(rst_path: Path) -> None:
+    print("Checking the restart cell under P21...")
+
+    prm_path: str = apo_test.require_file(
+        apo_test.get_toppar_dir() / "toppar_water_ions.str"
+    )
+    psf_path: str = apo_test.require_file(apo_test.get_data_dir() / "waterbox.psf")
+    crd_path: str = apo_test.require_file(apo_test.get_data_dir() / "waterbox_p21.crd")
+
+    prm = apo.CharmmParameters(prm_path)
+    psf = apo.CharmmPsf(psf_path)
+    crd = apo.CharmmCrd(crd_path)
+
+    # The waterbox under P21 in the box of the CHARMM P21 references
+    ctx = apo.CharmmContext(psf, prm)
+    ctx.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P21)
+    ctx.setBoxDimensions(P21_BOX_DIMENSIONS)
+    ctx.setCrystalType(apo.CrystalType.CUBIC)
+    ctx.setCoordinates(crd)
+
+    integrator = apo.CudaLeapFrogIntegrator(TIME_STEP)
+    integrator.setRemoveCenterOfMassFrequency(1000)
+    integrator.setCharmmContext(ctx)
+
+    rst = apo.RestartSubscriber(rst_path, 1)
+    integrator.subscribe(rst)
+    integrator.propagate(1)
+    integrator.unsubscribe(rst)
+
+    # The header names the crystal ORTH, and the cell record starts with twice
+    # the box length along X
+    lines: list[str] = rst_path.read_text(encoding="utf-8").splitlines()
+    apo_test.assert_equal("P21 restart crystal label", lines[0][18:22], "ORTH")
+
+    cell_fields: list[str] = lines[lines.index(" !CRYSTAL PARAMETERS") + 1].split()
+    cell: list[float] = []
+    for field in cell_fields:
+        cell.append(float(field.replace("D", "E")))
+    apo_test.assert_equal("P21 restart cell record", cell, [100.4, 0.0, 50.2])
+
+    integrator.close()
+    rst.close()
+
+    return
+
+
 def check_construction_and_validation(output_dir: Path) -> None:
     print("Checking RestartSubscriber construction and validation...")
 
@@ -329,6 +376,7 @@ def main(argc: int, argv: list[str]) -> int:
         output_dir / "tmp_python_api_restart_nose_hoover.rst",
         output_dir / "tmp_python_api_restart_langevin_thermostat.rst",
         output_dir / "tmp_python_api_langevin_piston.rst",
+        output_dir / "tmp_python_api_restart_p21.rst",
     )
 
     try:
@@ -344,6 +392,7 @@ def main(argc: int, argv: list[str]) -> int:
         check_restart_equivalence(
             "Langevin piston", rst_files[2], create_langevin_piston_integrator
         )
+        check_p21_full_cell(rst_files[3])
     finally:
         print("Cleaning up RestartSubscriber Python API test files...")
         for path in rst_files:

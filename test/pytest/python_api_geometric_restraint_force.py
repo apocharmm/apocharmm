@@ -3116,14 +3116,11 @@ def check_context_manager_closure(
 def check_periodic_boundary_conditions(
     psf: apo.CharmmPsf, parameters: apo.CharmmParameters
 ) -> None:
-    print("Checking P1 enforcement while subscribed and after unsubscription...")
+    print("Checking P1 and P21 while subscribed and at subscription...")
 
     case: CharmmCase = CHARMM_CASES[3]
     phase: CharmmPhase = case.phases[0]
     coordinates: list[list[float]] = evaluated_coordinates(case)
-    p21_diagnostic: str = (
-        "Subscribed force does not support periodic boundary condition value 2"
-    )
 
     restraint = apo.GeometricRestraintForce(psf)
 
@@ -3138,24 +3135,15 @@ def check_periodic_boundary_conditions(
                 baseline: ManagerOutput = evaluate(force_manager, context, coordinates)
                 add_charmm_terms(restraint, psf, phase.terms, False)
 
-                rejected_conditions: list[tuple[str, int, str]] = [
-                    ("P21", apo.PeriodicBoundaryCondition.P21, p21_diagnostic),
-                    ("the integer value of P21", 2, p21_diagnostic),
-                    (
-                        "the UNSET sentinel",
-                        apo.PeriodicBoundaryCondition.UNSET,
-                        "Periodic boundary condition must be PBC::P1 or PBC::P21; "
-                        "observed 0",
+                apo_test.expect_invalid_argument(
+                    "a manager with a subscribed restraint rejects the UNSET sentinel",
+                    lambda: force_manager.setPeriodicBoundaryCondition(
+                        apo.PeriodicBoundaryCondition.UNSET
                     ),
-                ]
-
-                for label, pbc, diagnostic in rejected_conditions:
-                    apo_test.expect_invalid_argument(
-                        f"a subscribed restraint rejects {label}",
-                        lambda pbc=pbc: force_manager.setPeriodicBoundaryCondition(pbc),
-                        diagnostic,
-                        expected_context=SET_PBC_CONTEXT,
-                    )
+                    "Periodic boundary condition must be PBC::P1 or PBC::P21; "
+                    "observed 0",
+                    expected_context=SET_PBC_CONTEXT,
+                )
 
                 invalid_values: list[object] = [99, -1, "P21"]
 
@@ -3173,27 +3161,47 @@ def check_periodic_boundary_conditions(
                         f"invalid pbc: {value!r}",
                     )
 
-                apo_test.expect_invalid_argument(
-                    "a subscribed restraint rejects P21 through CharmmContext",
-                    lambda: context.setPeriodicBoundaryCondition(
-                        apo.PeriodicBoundaryCondition.P21
-                    ),
-                    p21_diagnostic,
-                    expected_context="CharmmContext.setPeriodicBoundaryCondition(pbc)",
+                accepted_conditions: list[tuple[str, int]] = [
+                    ("P21", apo.PeriodicBoundaryCondition.P21),
+                    ("the integer value of P21", 2),
+                ]
+
+                for label, pbc in accepted_conditions:
+                    force_manager.setPeriodicBoundaryCondition(pbc)
+                    apo_test.assert_equal(
+                        f"a manager with a subscribed restraint accepts {label}",
+                        force_manager.getPeriodicBoundaryCondition(),
+                        apo.PeriodicBoundaryCondition.P21,
+                    )
+                    apo_test.assert_equal(
+                        f"the context reads {label} from its manager",
+                        context.getPeriodicBoundaryCondition(),
+                        apo.PeriodicBoundaryCondition.P21,
+                    )
+                    force_manager.setPeriodicBoundaryCondition(
+                        apo.PeriodicBoundaryCondition.P1
+                    )
+
+                context.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P21)
+                apo_test.assert_equal(
+                    "a subscribed restraint accepts P21 through CharmmContext",
+                    force_manager.getPeriodicBoundaryCondition(),
+                    apo.PeriodicBoundaryCondition.P21,
                 )
+                context.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P1)
 
                 apo_test.assert_equal(
-                    "rejected changes leave the manager in P1",
+                    "the manager is back in P1",
                     force_manager.getPeriodicBoundaryCondition(),
                     apo.PeriodicBoundaryCondition.P1,
                 )
                 apo_test.assert_equal(
-                    "rejected changes leave the context in P1",
+                    "the context is back in P1",
                     context.getPeriodicBoundaryCondition(),
                     apo.PeriodicBoundaryCondition.P1,
                 )
                 check_manager_output(
-                    "Subscription after rejected PBC changes",
+                    "Subscription after PBC changes",
                     phase,
                     baseline,
                     evaluate(force_manager, context, coordinates),
@@ -3205,48 +3213,38 @@ def check_periodic_boundary_conditions(
         finally:
             force_manager.close()
 
-        unsubscribed_manager = make_force_manager(psf, parameters)
+        p21_manager = make_force_manager(psf, parameters)
 
         try:
-            unsubscribed_manager.subscribe(restraint)
-            unsubscribed_manager.unsubscribe(restraint)
-            unsubscribed_manager.setPeriodicBoundaryCondition(
-                apo.PeriodicBoundaryCondition.P21
-            )
+            p21_manager.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P21)
+            p21_manager.subscribe(restraint)
 
             apo_test.assert_equal(
-                "an unsubscribed restraint no longer constrains the manager",
-                unsubscribed_manager.getPeriodicBoundaryCondition(),
+                "ForceManager.subscribe accepts the restraint under P21",
+                p21_manager.getPeriodicBoundaryCondition(),
                 apo.PeriodicBoundaryCondition.P21,
             )
-            apo_test.expect_invalid_argument(
-                "ForceManager.subscribe requires P1",
-                lambda: unsubscribed_manager.subscribe(restraint),
-                p21_diagnostic,
-                expected_context=SUBSCRIBE_CONTEXT,
-            )
 
-            unsubscribed_manager.setPeriodicBoundaryCondition(
-                apo.PeriodicBoundaryCondition.P1
-            )
-            context = make_context(unsubscribed_manager)
+            p21_manager.unsubscribe(restraint)
+            p21_manager.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P1)
+            context = make_context(p21_manager)
 
             try:
-                baseline = evaluate(unsubscribed_manager, context, coordinates)
-                unsubscribed_manager.subscribe(restraint)
+                baseline = evaluate(p21_manager, context, coordinates)
+                p21_manager.subscribe(restraint)
 
                 check_manager_output(
                     "Subscription after restoring P1",
                     phase,
                     baseline,
-                    evaluate(unsubscribed_manager, context, coordinates),
+                    evaluate(p21_manager, context, coordinates),
                 )
 
-                unsubscribed_manager.unsubscribe(restraint)
+                p21_manager.unsubscribe(restraint)
             finally:
                 context.close()
         finally:
-            unsubscribed_manager.close()
+            p21_manager.close()
     finally:
         restraint.close()
 

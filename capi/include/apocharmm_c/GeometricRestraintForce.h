@@ -558,13 +558,15 @@ apo_geometric_restraint_force_reset(apo_geometric_restraint_force *restraint);
  * its CUDA stream holder, its force array, and its energy-virial object. The
  * two C handles remain owned by their callers.
  *
- * The manager accepts this restraint only under `APO_PBC_P1`. Before changing
- * subscription state, native code requires the manager's current periodic
- * boundary condition to be `APO_PBC_P1` or `APO_PBC_P21` and supported by
- * every existing subscription, then rejects the restraint unless the condition
- * is `APO_PBC_P1`. While the restraint is subscribed,
- * @ref apo_force_manager_set_periodic_boundary_condition rejects `APO_PBC_P21`
- * without changing the manager.
+ * The manager accepts this restraint under `APO_PBC_P1` and `APO_PBC_P21`.
+ * Before changing subscription state, native code requires the manager's
+ * current periodic boundary condition to be one of the two and supported by
+ * every existing subscription. While the restraint is subscribed,
+ * @ref apo_force_manager_set_periodic_boundary_condition accepts both
+ * conditions. Under `APO_PBC_P21` the restraint reads the raw coordinates, as
+ * under `APO_PBC_P1`. Image centering moves a bond-connected group across an X
+ * face with the screw operation: X changes by one box length, and Y and Z
+ * change sign.
  *
  * If the manager is initialized, subscription first initializes the restraint
  * with the manager atom count and box dimensions and synchronizes pending term
@@ -582,9 +584,8 @@ apo_geometric_restraint_force_reset(apo_geometric_restraint_force *restraint);
  * @retval APO_STATUS_OK The manager retained the restraint and its resources.
  * @retval APO_STATUS_INVALID_ARGUMENT Either handle is `NULL`, either handle
  * contains no native object, `force_tag` is `NULL` or empty, the restraint is
- * already subscribed, the manager's periodic boundary condition is not
- * `APO_PBC_P1`, or immediate initialization rejects the manager atom count or
- * box.
+ * already subscribed, or immediate initialization rejects the manager atom
+ * count or box.
  * @retval APO_STATUS_CUDA_ERROR Immediate initialization failed while
  * synchronizing, allocating, or transferring restraint term data.
  * @retval APO_STATUS_RUNTIME_ERROR Copying the tag, growing manager
@@ -625,8 +626,7 @@ apo_force_manager_subscribe_geometric_restraint_force(
  *
  * @post On success, the restraint no longer participates in manager box
  * propagation, clearing, force evaluation, force aggregation, energy
- * aggregation, or virial aggregation, and it no longer constrains the
- * manager's periodic boundary condition.
+ * aggregation, or virial aggregation.
  * @post On lookup or validation failure, manager subscription state is
  * unchanged.
  * @note The function clears the calling thread's previous diagnostic at entry.

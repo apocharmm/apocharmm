@@ -342,8 +342,7 @@ void CharmmContext::setCoordinatesCharges(
 
   // The coordinates are stored as given. The next force calculation centers
   // the images and builds the neighbor list.
-  m_HasCoordinates = true;
-  m_ForceManager->m_ImagesStale = true;
+  this->markImages();
 
   this->finalizeSetupIfReady();
 
@@ -424,8 +423,7 @@ void CharmmContext::setCoordinates(const std::vector<Double3> &coordinates) {
 
   // The coordinates are stored as given. The next force calculation centers
   // the images and builds the neighbor list.
-  m_HasCoordinates = true;
-  m_ForceManager->m_ImagesStale = true;
+  this->markImages();
 
   this->finalizeSetupIfReady();
 
@@ -823,6 +821,12 @@ void CharmmContext::updateBoxDimensions(
   m_ForceManager->checkBoxDimensions(boxDimensions);
   m_ForceManager->updateBoxDimensions(boxDimensions);
 
+  return;
+}
+
+void CharmmContext::markImages(void) {
+  m_HasCoordinates = true;
+  m_ForceManager->m_ImagesStale = true;
   return;
 }
 
@@ -1418,9 +1422,10 @@ void CharmmContext::calculatePotentialEnergy(const bool reset,
 
   this->requireInitializedForceManager();
 
-  // A setter only marks the images. They are centered, and the neighbor list
-  // is built, here, as part of the set-up. The integrators and the minimizers
-  // center before they calculate forces, so only a direct call gets here.
+  // A setter or a restart load only marks the images. They are centered, and
+  // the neighbor list is built, here, as part of the set-up. The integrators
+  // and the minimizers center before they calculate forces, so only a direct
+  // call gets here.
   if (this->hasMarkedImages()) {
     const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
     this->resetNeighborList();
@@ -1447,9 +1452,10 @@ void CharmmContext::calculateForces(const bool reset, const bool calcEnergy,
 
   this->requireInitializedForceManager();
 
-  // A setter only marks the images. They are centered, and the neighbor list
-  // is built, here, as part of the set-up. The integrators and the minimizers
-  // center before they calculate forces, so only a direct call gets here.
+  // A setter or a restart load only marks the images. They are centered, and
+  // the neighbor list is built, here, as part of the set-up. The integrators
+  // and the minimizers center before they calculate forces, so only a direct
+  // call gets here.
   if (this->hasMarkedImages()) {
     const TimerProfile::Scope scope(TimerProfile::Row::ContextSetup);
     this->resetNeighborList();

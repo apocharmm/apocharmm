@@ -103,15 +103,17 @@ void CudaVelocityVerletIntegrator::initializeImpl(void) {
 void CudaVelocityVerletIntegrator::initializeFromRestartFileImpl(
     const std::filesystem::path &rstFilePath) {
   const int numAtoms = m_Context->getNumAtoms();
-  const apo::RestartSnapshot snapshot =
+  const apo::RestartSnapshot fileSnapshot =
       apo::ReadRestartFile(rstFilePath, numAtoms);
 
   m_Context->requireCrystalBox();
 
-  APOCHARMM_REQUIRE(
-      snapshot.crystal == m_Context->getCrystalType(),
-      ApoCharmmErrorCode::InvalidArgument,
-      "Restart crystal type does not match the configured CharmmContext");
+  // Under P1 the file's crystal type must be the context's. Under P21 the
+  // file holds the full cell, and the conversion halves it along X and fits
+  // the box and the cell displacements to the context's crystal type.
+  const apo::RestartSnapshot snapshot = apo::ConvertRestartCell(
+      fileSnapshot, m_Context->getPeriodicBoundaryCondition(),
+      m_Context->getCrystalType());
 
   APOCHARMM_REQUIRE(snapshot.nativeKind.empty() ||
                         snapshot.nativeKind == "VELOCITY_VERLET",
@@ -193,8 +195,8 @@ void CudaVelocityVerletIntegrator::initializeFromRestartFileImpl(
 
   if (snapshot.nativeKind.empty() && snapshot.heatingSteps == 0) {
     // A CHARMM restart written with JHSTRT=0 asks for a fresh start. The
-    // neighbor list still describes the pre-restart coordinates and
-    // calculateForces() does not rebuild it, so rebuild it first.
+    // neighbor list still describes the coordinates from before the load,
+    // and the images are marked only when the load ends, so rebuild it first.
     m_Context->resetNeighborList();
     this->initialize();
   }

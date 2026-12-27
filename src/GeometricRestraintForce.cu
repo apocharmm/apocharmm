@@ -886,12 +886,6 @@ void GeometricRestraintForce<AT, CT>::allocateDevice(void) {
 }
 
 template <typename AT, typename CT>
-bool GeometricRestraintForce<AT, CT>::supportsPBC(
-    const PBC pbc) const noexcept {
-  return pbc == PBC::P1;
-}
-
-template <typename AT, typename CT>
 std::vector<int> GeometricRestraintForce<AT, CT>::getSelectionIndices(
     const AtomSelection &selection) const {
   APOCHARMM_REQUIRE(selection.getNumAtoms() == m_NumAtoms,

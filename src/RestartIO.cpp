@@ -16,6 +16,7 @@
 #include "str_utils.h"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <fstream>
 #include <locale>
@@ -388,6 +389,130 @@ RestartSnapshot ReadRestartFile(const std::filesystem::path &path,
   // A foreign file with JHSTRT=0 is accepted: CHARMM resumes it through its
   // two-step start (IGVOPT=2), and the integrators repeat their start-up from
   // its coordinates and velocities instead of using the !X, Y, Z block.
+
+  return snapshot;
+}
+
+// Formats three values as a restart file writes them.
+static std::string describeCellValues(const std::array<double, 3> &values) {
+  std::string description = "(";
+  for (std::size_t i = 0; i < values.size(); i++) {
+    if (i > 0)
+      description += ", ";
+    description += apo::trim(apo::format_fortran_double(values[i], 22, 15));
+  }
+  return description + ")";
+}
+
+// Two values that a crystal type couples are written separately, so they agree
+// only to the rounding of the file's 15 digits.
+static bool areCoupled(const double first, const double second) {
+  return std::fabs(first - second) <=
+         1.0e-12 * std::fmax(std::fabs(first), std::fabs(second));
+}
+
+RestartSnapshot ConvertRestartCell(RestartSnapshot snapshot, const PBC pbc,
+                                   const CRYSTAL crystalType) {
+  if (pbc != PBC::P21) {
+    APOCHARMM_REQUIRE(
+        snapshot.crystal == crystalType, ApoCharmmErrorCode::InvalidArgument,
+        "Restart crystal type does not match the configured CharmmContext");
+    return snapshot;
+  }
+
+  // The file has one displacement per step for each length that its own
+  // crystal type leaves free: CUBI a, TETR a and c, ORTH a, b, and c. Here
+  // they become one displacement per cell length.
+  const std::array<double, 6> &hdot = snapshot.hdot;
+  std::array<double, 3> cellDisplacements{};
+  std::size_t numFileDisplacements = 0;
+  switch (snapshot.crystal) {
+  case CRYSTAL::CUBIC:
+    cellDisplacements = {hdot[0], hdot[0], hdot[0]};
+    numFileDisplacements = 1;
+    break;
+  case CRYSTAL::TETRAGONAL:
+    cellDisplacements = {hdot[0], hdot[0], hdot[1]};
+    numFileDisplacements = 2;
+    break;
+  case CRYSTAL::ORTHORHOMBIC:
+    cellDisplacements = {hdot[0], hdot[1], hdot[2]};
+    numFileDisplacements = 3;
+    break;
+  default:
+    APOCHARMM_THROW(ApoCharmmErrorCode::NotImplemented,
+                    "Only CUBI, TETR, and ORTH restarts are supported");
+  }
+  for (std::size_t i = numFileDisplacements; i < hdot.size(); i++) {
+    APOCHARMM_REQUIRE(
+        hdot[i] == 0.0, ApoCharmmErrorCode::NotImplemented,
+        "Restart contains unsupported cell-displacement components");
+  }
+
+  // Under P21 the file holds the full cell, which is twice the box along X.
+  const std::array<double, 3> cell = snapshot.box;
+  std::array<double, 3> box = {0.5 * cell[0], cell[1], cell[2]};
+  std::array<double, 3> displacements = {
+      0.5 * cellDisplacements[0], cellDisplacements[1], cellDisplacements[2]};
+
+  // The context's crystal type gives the first lengths one degree of freedom:
+  // all three for CUBIC, X and Y for TETRAGONAL, X alone for ORTHORHOMBIC.
+  // Coupled lengths and displacements must agree, and they then take the Y
+  // value, which the file holds directly. X alone keeps its halved value.
+  std::size_t numCoupled = 0;
+  std::string crystalName;
+  switch (crystalType) {
+  case CRYSTAL::CUBIC:
+    numCoupled = 3;
+    crystalName = "cubic (X == Y == Z)";
+    break;
+  case CRYSTAL::TETRAGONAL:
+    numCoupled = 2;
+    crystalName = "tetragonal (X == Y)";
+    break;
+  case CRYSTAL::ORTHORHOMBIC:
+    numCoupled = 1;
+    break;
+  default:
+    APOCHARMM_THROW(
+        ApoCharmmErrorCode::InvalidArgument,
+        "Restart crystal type does not match the configured CharmmContext");
+  }
+
+  const std::size_t reference = (numCoupled > 1) ? 1 : 0;
+  bool lengthsFit = true;
+  bool displacementsFit = true;
+  for (std::size_t i = 0; i < numCoupled; i++) {
+    lengthsFit = lengthsFit && areCoupled(box[i], box[reference]);
+    displacementsFit = displacementsFit &&
+                       areCoupled(displacements[i], displacements[reference]);
+  }
+  APOCHARMM_REQUIRE(lengthsFit, ApoCharmmErrorCode::InvalidArgument,
+                    "Restart cell " + describeCellValues(cell) + " of the " +
+                        snapshot.crystalLabel + " file is the box " +
+                        describeCellValues(box) +
+                        " under PBC::P21, which is incompatible with the " +
+                        crystalName + " crystal type of the CharmmContext");
+  APOCHARMM_REQUIRE(displacementsFit, ApoCharmmErrorCode::InvalidArgument,
+                    "Restart cell displacements " +
+                        describeCellValues(cellDisplacements) + " of the " +
+                        snapshot.crystalLabel +
+                        " file are the box displacements " +
+                        describeCellValues(displacements) +
+                        " under PBC::P21, which are incompatible with the " +
+                        crystalName + " crystal type of the CharmmContext");
+  for (std::size_t i = 0; i < numCoupled; i++) {
+    box[i] = box[reference];
+    displacements[i] = displacements[reference];
+  }
+
+  // One displacement per piston degree of freedom of the context's crystal
+  // type, followed by zeros: the coupled one first, then the free lengths.
+  snapshot.hdot = {};
+  for (std::size_t i = numCoupled - 1; i < displacements.size(); i++)
+    snapshot.hdot[i + 1 - numCoupled] = displacements[i];
+  snapshot.box = box;
+  snapshot.crystal = crystalType;
 
   return snapshot;
 }

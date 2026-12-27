@@ -609,6 +609,42 @@ TEST_CASE("DcdSubscriberUpdatePatchesHeaderForMultipleFrames") {
   apo_test::RemoveIfExists(fileName);
 }
 
+TEST_CASE("DcdSubscriberWritesTheFullCellUnderP21") {
+  const std::string fileName = "tmp_dcd_subscriber_p21.dcd";
+  apo_test::RemoveIfExists(fileName);
+
+  // The waterbox under P21 in the box of the CHARMM P21 references.
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions({50.2, 50.2, 50.2});
+  ctx->setCoordinates(crd);
+  auto integrator = std::make_shared<TestDcdIntegrator>(TIME_STEP);
+
+  DcdSubscriber subscriber(fileName, REPORT_FREQUENCY);
+  subscriber.setCharmmContext(ctx);
+  subscriber.setIntegrator(integrator);
+  subscriber.update();
+
+  // The unit-cell record holds the full cell, which is twice the box along X.
+  // The coordinates are those of the context.
+  const DcdFile dcd = ReadDcdFile(fileName);
+  CHECK(dcd.hasXtalData == 1);
+  CHECK(dcd.numAtoms == ctx->getNumAtoms());
+  REQUIRE(dcd.frames.size() == 1);
+  CHECK((dcd.frames[0].xtal ==
+         std::array<double, 6>{100.4, 0.0, 50.2, 0.0, 0.0, 50.2}));
+  CheckFrameMatchesContext(dcd.frames[0], ctx);
+
+  apo_test::RemoveIfExists(fileName);
+}
+
 TEST_CASE("DcdSubscriberWritesFixedAtomsOnce") {
   const std::string fileName = "tmp_dcd_subscriber_fixed_atoms.dcd";
   apo_test::RemoveIfExists(fileName);

@@ -66,11 +66,12 @@ class DcdSubscriber(Subscriber):
 
     Construction immediately creates or truncates the binary output. During
     propagation, each scheduled native update writes single-precision X, Y, and
-    Z coordinates in atom order and box lengths in angstroms. Charges are not
+    Z coordinates in atom order and cell lengths in angstroms. Under `P21` the
+    cell is the full cell, which is twice the box along X. Charges are not
     written. Coordinate output copies device data to host on the legacy default
     CUDA stream and synchronizes that stream. The header records the first
     frame's completed step, the reporting interval, and the integration time
-    step in AKMA time units. Coordinates and box lengths remain in angstroms.
+    step in AKMA time units. Coordinates and cell lengths remain in angstroms.
     After the first frame, changes to header metadata or irregular frame spacing
     require a new file. Scheduled output retains the planned duration, including
     unsaved trailing steps. A later propagation request updates that duration

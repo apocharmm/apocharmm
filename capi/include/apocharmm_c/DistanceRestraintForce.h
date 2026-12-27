@@ -49,10 +49,14 @@ extern "C" {
  *
  * Stored terms accumulate additively. Like CHARMM, the supported native
  * specialization uses raw primary-coordinate pair distances for nonperiodic
- * systems and orthorhombic P1 boxes, and a stored manager box does not replace
- * those distances with minimum-image distances. Exponent values whose CHARMM
- * behavior has not been verified are rejected. Nonorthorhombic, non-P1, and
- * other periodic configurations are not supported.
+ * systems and orthorhombic P1 and P21 boxes, and a stored manager box does not
+ * replace those distances with minimum-image distances. Under `APO_PBC_P21`
+ * the restraint reads the raw coordinates, as under `APO_PBC_P1`. Image
+ * centering moves a bond-connected group across an X face with the screw
+ * operation: X changes by one box length, and Y and Z change sign. Exponent
+ * values whose CHARMM behavior has not been verified are rejected.
+ * Nonorthorhombic cells, cells with symmetry operations other than the P21
+ * screw axis, and other periodic configurations are not supported.
  *
  * Every evaluated exact zero-distance pair is rejected before exponentiation
  * or gradient formation. A zero global scale returns zero contribution before

@@ -17,8 +17,8 @@ python3 examples/geometric_restraint.py
 
 ## What to Look For
 
-- The context selects the `P1` periodic boundary condition explicitly, because
-  geometric restraints require it. `P1` is also the default.
+- The context selects the `P1` periodic boundary condition explicitly. `P1` is
+  also the default.
 - The script evaluates the pair without restraints first and keeps that energy
   and those forces. The force manager reports only totals, so the restraint's
   share is the difference.

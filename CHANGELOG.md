@@ -85,6 +85,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 - An integrator follows a holonomic-constraint setting that changes after it
   was attached, and `useHolonomicConstraints()` can be called before the PSF
   is set. (#PR)
+- `GeometricRestraintForce` can be used under P21, and the pages of the four
+  restraints say how each one behaves there. (#PR)
+- Under P21, DCD frames, restart files, and the DYNA crystal lines hold the
+  full cell, which is twice the box along X, and restart files name the
+  crystal `ORTH`. (#PR)
+- Under P21, a restart load accepts `CUBI`, `TETR`, and `ORTH` files, halves
+  the cell along X, and converts the cell displacements to the crystal type of
+  the context. (#PR)
 
 ### Removed
 
@@ -126,5 +134,7 @@ based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 - Under P21, image centering reflects the displacements of every attached
   integrator, also velocity Verlet's and also when the context starts the
   centering. Such an integrator must be owned by a `std::shared_ptr`. (#PR)
+- A force calculation that follows a restart load centers the images and
+  rebuilds the neighbor list. (#PR)
 
 [Unreleased]: https://github.com/apocharmm/apocharmm/compare/pre-merge-2026-12...HEAD

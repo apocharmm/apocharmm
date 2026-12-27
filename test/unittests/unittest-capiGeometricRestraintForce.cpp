@@ -2414,7 +2414,7 @@ TEST_CASE("CapiGeometricRestraintForceManagerCopiesTagsAndRejectsDuplicates") {
       "unsubscribe");
 }
 
-TEST_CASE("CapiGeometricRestraintForceManagerRequiresP1") {
+TEST_CASE("CapiGeometricRestraintForceManagerAcceptsP1AndP21") {
   ZeroInteractionSystem system = MakeSystem();
   GeometricRestraintForceHandle restraint = MakeRestraint(system.psf.get());
   apo_force_manager *forceManager = system.forceManager.get();
@@ -2425,12 +2425,12 @@ TEST_CASE("CapiGeometricRestraintForceManagerRequiresP1") {
   CHECK(apo_force_manager_set_periodic_boundary_condition(
             forceManager, APO_PBC_P1) == APO_STATUS_OK);
 
-  apo_test::CheckNativeError(
-      apo_force_manager_set_periodic_boundary_condition(forceManager,
-                                                        APO_PBC_P21),
-      APO_STATUS_INVALID_ARGUMENT, "InvalidArgument", SET_PBC_FUNCTION_NAME,
-      "Subscribed force does not support periodic boundary condition value 2",
-      FORCE_MANAGER_SOURCE_FILE, "checkPBCCompatibility");
+  // The manager accepts P21 while the restraint is subscribed.
+  CHECK(apo_force_manager_set_periodic_boundary_condition(
+            forceManager, APO_PBC_P21) == APO_STATUS_OK);
+  REQUIRE(apo_force_manager_get_periodic_boundary_condition(
+              &pbc, forceManager) == APO_STATUS_OK);
+  CHECK(pbc == APO_PBC_P21);
 
   apo_test::CheckNativeError(
       apo_force_manager_set_periodic_boundary_condition(forceManager,
@@ -2448,7 +2448,7 @@ TEST_CASE("CapiGeometricRestraintForceManagerRequiresP1") {
 
   REQUIRE(apo_force_manager_get_periodic_boundary_condition(
               &pbc, forceManager) == APO_STATUS_OK);
-  CHECK(pbc == APO_PBC_P1);
+  CHECK(pbc == APO_PBC_P21);
 
   CheckForceManagerNativeError(
       apo_force_manager_subscribe_geometric_restraint_force(
@@ -2456,20 +2456,13 @@ TEST_CASE("CapiGeometricRestraintForceManagerRequiresP1") {
       SUBSCRIBE_FUNCTION_NAME,
       "Force is already subscribed to this ForceManager", "subscribe");
 
+  // A subscription under P21 is accepted as well.
   REQUIRE(apo_force_manager_unsubscribe_geometric_restraint_force(
               forceManager, restraint.get()) == APO_STATUS_OK);
-  CHECK(apo_force_manager_set_periodic_boundary_condition(
-            forceManager, APO_PBC_P21) == APO_STATUS_OK);
-  REQUIRE(apo_force_manager_get_periodic_boundary_condition(
-              &pbc, forceManager) == APO_STATUS_OK);
-  CHECK(pbc == APO_PBC_P21);
-
-  CheckForceManagerNativeError(
-      apo_force_manager_subscribe_geometric_restraint_force(
-          forceManager, restraint.get(), "mmfp"),
-      SUBSCRIBE_FUNCTION_NAME,
-      "Subscribed force does not support periodic boundary condition value 2",
-      "subscribe");
+  CHECK(apo_force_manager_subscribe_geometric_restraint_force(
+            forceManager, restraint.get(), "mmfp") == APO_STATUS_OK);
+  REQUIRE(apo_force_manager_unsubscribe_geometric_restraint_force(
+              forceManager, restraint.get()) == APO_STATUS_OK);
 
   CheckForceManagerNativeError(
       apo_force_manager_unsubscribe_geometric_restraint_force(forceManager,
@@ -2586,26 +2579,29 @@ TEST_CASE("CapiGeometricRestraintForceManagerAppliesMutationsWhileSubscribed") {
   CheckManagerOutput(unequal, unequal.phases[0], baseline,
                      EvaluateManager(system.forceManager.get(), coordinates));
 
-  apo_test::CheckNativeError(
-      apo_force_manager_set_periodic_boundary_condition(
-          system.forceManager.get(), APO_PBC_P21),
-      APO_STATUS_INVALID_ARGUMENT, "InvalidArgument", SET_PBC_FUNCTION_NAME,
-      "Subscribed force does not support periodic boundary condition value 2",
-      FORCE_MANAGER_SOURCE_FILE, "checkPBCCompatibility");
-  CheckManagerOutput(unequal, unequal.phases[0], baseline,
-                     EvaluateManager(system.forceManager.get(), coordinates));
-
+  // The manager's setter and the context's setter accept P21 while the
+  // restraint is subscribed, and each one's value shows in the other.
+  apo_pbc managerPbc = APO_PBC_UNSET;
   apo_pbc contextPbc = APO_PBC_UNSET;
-  apo_test::CheckNativeError(
-      apo_charmm_context_set_periodic_boundary_condition(system.context.get(),
-                                                         APO_PBC_P21),
-      APO_STATUS_INVALID_ARGUMENT, "InvalidArgument",
-      "apo_charmm_context_set_periodic_boundary_condition",
-      "Subscribed force does not support periodic boundary condition value 2",
-      FORCE_MANAGER_SOURCE_FILE, "checkPBCCompatibility");
+  REQUIRE(apo_force_manager_set_periodic_boundary_condition(
+              system.forceManager.get(), APO_PBC_P21) == APO_STATUS_OK);
+  REQUIRE(apo_charmm_context_get_periodic_boundary_condition(
+              &contextPbc, system.context.get()) == APO_STATUS_OK);
+  CHECK(contextPbc == APO_PBC_P21);
+  REQUIRE(apo_charmm_context_set_periodic_boundary_condition(
+              system.context.get(), APO_PBC_P1) == APO_STATUS_OK);
+  REQUIRE(apo_charmm_context_set_periodic_boundary_condition(
+              system.context.get(), APO_PBC_P21) == APO_STATUS_OK);
+  REQUIRE(apo_force_manager_get_periodic_boundary_condition(
+              &managerPbc, system.forceManager.get()) == APO_STATUS_OK);
+  CHECK(managerPbc == APO_PBC_P21);
+  REQUIRE(apo_charmm_context_set_periodic_boundary_condition(
+              system.context.get(), APO_PBC_P1) == APO_STATUS_OK);
   REQUIRE(apo_charmm_context_get_periodic_boundary_condition(
               &contextPbc, system.context.get()) == APO_STATUS_OK);
   CHECK(contextPbc == APO_PBC_P1);
+  CheckManagerOutput(unequal, unequal.phases[0], baseline,
+                     EvaluateManager(system.forceManager.get(), coordinates));
 
   REQUIRE(apo_force_manager_unsubscribe_geometric_restraint_force(
               system.forceManager.get(), restraint.get()) == APO_STATUS_OK);

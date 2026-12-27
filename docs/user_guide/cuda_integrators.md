@@ -144,7 +144,10 @@ completed.
 
 A successful restart import also clears the run origin of every attached
 subscriber, so the next `propagate()` begins a new CHARMM-style run at the
-imported step.
+imported step. A force calculation that follows the import first centers the
+images and rebuilds the neighbor list, as the next `propagate()` does. Under
+`PeriodicBoundaryCondition.P21` the import halves the cell of the file along X
+(see [Subscriber](@ref subscriber)).
 
 Attaching a context initializes the concrete integrator automatically.
 `initialize()` repeats concrete initialization and can overwrite derived

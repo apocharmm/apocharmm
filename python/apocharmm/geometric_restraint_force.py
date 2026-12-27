@@ -237,25 +237,27 @@ class GeometricRestraintForce(_ApoObject):
     clearing: existing force, energy, and virial values are left for the force
     manager's next clearing or evaluation.
 
-    `ForceManager.subscribe()` accepts this restraint only under
-    `PeriodicBoundaryCondition.P1`, uses `default_force_tag` unless a tag is
-    given, and rejects a later change to `P21` while the restraint is
-    subscribed. Under P1, atom positions, `RCM` centers, and reference
-    displacements come from the raw Cartesian coordinates the manager supplies,
-    without unwrapping or minimum-image replacement, as in CHARMM. A
-    `CharmmContext` moves bond-connected groups of atoms whose bounding box
-    has its center outside the box to the image closest to the origin, by
-    whole box lengths, in the force calculation that follows a coordinate
-    update and at every image update of a minimization or a dynamics run, and
-    the restraint sees those coordinates. The manager retains this Python
-    wrapper while it is subscribed, and the native subscription retains
-    independent shared ownership of the restraint and its calculation
-    resources, so term addition, `setMasses()`, and `reset()` remain available
-    after subscription and take effect at the next manager evaluation without
-    resubscription. Unsubscribe before calling `close()`: closing a subscribed
-    wrapper destroys its C handle but does not remove the native subscription,
-    and the closed wrapper can no longer identify that subscription for
-    `ForceManager.unsubscribe()`.
+    `ForceManager.subscribe()` accepts this restraint under
+    `PeriodicBoundaryCondition.P1` and `P21` and uses `default_force_tag`
+    unless a tag is given. The condition may change while the restraint is
+    subscribed. Atom positions, `RCM` centers, and reference displacements come
+    from the raw Cartesian coordinates the manager supplies, without unwrapping
+    or minimum-image replacement, as in CHARMM. A `CharmmContext` moves
+    bond-connected groups of atoms whose bounding box has its center outside
+    the box to the image closest to the origin, by whole box lengths, in the
+    force calculation that follows a coordinate update and at every image
+    update of a minimization or a dynamics run, and the restraint sees those
+    coordinates. Under `P21` the restraint reads the raw coordinates, as under
+    `P1`. Image centering moves a bond-connected group across an X face with
+    the screw operation: X changes by one box length, and Y and Z change sign.
+    The manager retains this Python wrapper while it is subscribed, and the
+    native subscription retains independent shared ownership of the restraint
+    and its calculation resources, so term addition, `setMasses()`, and
+    `reset()` remain available after subscription and take effect at the next
+    manager evaluation without resubscription. Unsubscribe before calling
+    `close()`: closing a subscribed wrapper destroys its C handle but does not
+    remove the native subscription, and the closed wrapper can no longer
+    identify that subscription for `ForceManager.unsubscribe()`.
 
     `close()`, `destroy()`, context-manager exit, and finalization release the
     owned C handle. Explicit closure is idempotent. Methods that access
@@ -779,8 +781,8 @@ class GeometricRestraintForce(_ApoObject):
         `ForceManager.subscribe()` method retains this Python wrapper only after
         the callback succeeds.
 
-        @param[in] force_manager Live `ForceManager` receiving the restraint.
-        Its periodic boundary condition must be `PeriodicBoundaryCondition.P1`.
+        @param[in] force_manager Live `ForceManager` receiving the restraint,
+        under `PeriodicBoundaryCondition.P1` or `P21`.
         @param[in] force_tag Python `str` tag, or `None` to use `"mmfp"`.
         @throws TypeError If `force_manager` is not a `ForceManager` or a
         non-`None` tag is not a `str`.
@@ -788,12 +790,11 @@ class GeometricRestraintForce(_ApoObject):
         @throws RuntimeError If this wrapper or `force_manager` has been closed.
         @throws ApoCharmmError With native status
         `APO_STATUS_INVALID_ARGUMENT` if the tag is empty, this restraint is
-        already subscribed to the manager, the manager's periodic boundary
-        condition is not `P1`, or immediate initialization finds a different
-        manager atom count; `APO_STATUS_CUDA_ERROR` if immediate initialization
-        fails while synchronizing, allocating, or transferring term data; or
-        `APO_STATUS_RUNTIME_ERROR` if copying the tag or growing manager storage
-        fails.
+        already subscribed to the manager, or immediate initialization finds a
+        different manager atom count. With `APO_STATUS_CUDA_ERROR` if
+        immediate initialization fails while synchronizing, allocating, or
+        transferring term data. With `APO_STATUS_RUNTIME_ERROR` if copying
+        the tag or growing manager storage fails.
 
         @warning An embedded NUL character terminates the C string, so native
         code observes only the preceding prefix and rejects a tag that starts
@@ -842,8 +843,7 @@ class GeometricRestraintForce(_ApoObject):
         `APO_STATUS_RUNTIME_ERROR` if an unexpected native failure occurs.
 
         @post On success, the restraint no longer participates in manager
-        evaluation or box propagation and no longer constrains the manager's
-        periodic boundary condition.
+        evaluation or box propagation.
         """
         _initialize_prototypes()
 

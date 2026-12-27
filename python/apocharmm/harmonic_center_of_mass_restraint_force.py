@@ -118,6 +118,10 @@ class HarmonicCenterOfMassRestraintForce(_ApoObject):
     follows CHARMM `CONS HMCM` and builds the center from the raw coordinates,
     as described on the subsystem page.
 
+    Under `P21` the restraint reads the raw coordinates, as under `P1`. Image
+    centering moves a bond-connected group across an X face with the screw
+    operation: X changes by one box length, and Y and Z change sign.
+
     This wrapper owns one C handle for the native
     `HarmonicCenterOfMassRestraintForce<long long int, float>` specialization.
     Construction borrows a `CharmmPsf` only for the call: native code copies its

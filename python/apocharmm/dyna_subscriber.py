@@ -80,7 +80,9 @@ class DynaSubscriber(Subscriber):
     before. Restraints appear in CHARMM's lines, and fields that apoCHARMM does
     not compute print as zero. Every block has the internal pressure, `VIRI`,
     and `VIRKe`; only the Langevin piston adds the surface tension and the
-    crystal-parameter lines.
+    crystal-parameter lines. These name the context's crystal type, and under
+    `P21` their lengths are those of the full cell, which is twice the box
+    along X.
 
     The wrapper owns the concrete C handle. Its `subscriber_handle` property is
     a borrowed view into that handle. Use the object as a context manager or

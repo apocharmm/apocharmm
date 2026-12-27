@@ -87,7 +87,10 @@
  * @warning `CharmmContext` recenters every bond-connected group whose bounding
  * box has its center outside the box. A selection spanning several groups, or
  * a reference point outside the centered cell, can therefore move the raw
- * center by a box length, as CHARMM's image centering can.
+ * center by a box length, as CHARMM's image centering can. Under `PBC::P21`
+ * the restraint reads the raw coordinates, as under `PBC::P1`. Image centering
+ * moves a bond-connected group across an X face with the screw operation: X
+ * changes by one box length, and Y and Z change sign.
  *
  * @see harmonic_center_of_mass_restraint_force
  * @see AtomSelection

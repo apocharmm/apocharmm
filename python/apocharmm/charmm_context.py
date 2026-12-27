@@ -1591,6 +1591,7 @@ class CharmmContext(_ApoObject):
         standard output. When a setter changed the coordinates, the box, the
         periodic boundary condition, or the manager since the images were last
         centered, the call first centers them and rebuilds the neighbor list.
+        It does the same after an integrator loaded a restart file.
 
         @param[in] print_energy Boolean selecting native energy-table output.
 
@@ -1624,8 +1625,9 @@ class CharmmContext(_ApoObject):
         `os.fsencode()`. It must encode to a nonempty native path.
         @throws TypeError If `path` cannot be encoded as a filesystem path.
         @throws RuntimeError If this context is closed.
-        @throws ApoCharmmError If the path is empty, no PSF or coordinates are
-        set, the file cannot be written, or the device copy fails.
+        @throws ApoCharmmError If the path is empty, no PSF is set, the
+        context has no coordinates from a setter or a restart load, the file
+        cannot be written, or the device copy fails.
         """
         _initialize_prototypes()
 

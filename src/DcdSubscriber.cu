@@ -378,9 +378,13 @@ void DcdSubscriber::writeHeader(void) {
 }
 
 void DcdSubscriber::writeXtalData(void) {
+  // Under P21 the record holds the full cell, which is twice the box along X.
   const std::vector<double> &boxDims = m_CharmmContext->getBoxDimensions();
-  const std::array<double, 6> cell = {boxDims[0], 0.0, boxDims[1],
-                                      0.0,        0.0, boxDims[2]};
+  const bool isP21 =
+      (m_CharmmContext->getPeriodicBoundaryCondition() == PBC::P21);
+  const double cellFactorX = isP21 ? 2.0 : 1.0;
+  const std::array<double, 6> cell = {
+      cellFactorX * boxDims[0], 0.0, boxDims[1], 0.0, 0.0, boxDims[2]};
   const std::int32_t blockSizeBytes = 48;
 
   m_FileStream.write(reinterpret_cast<const char *>(&blockSizeBytes),

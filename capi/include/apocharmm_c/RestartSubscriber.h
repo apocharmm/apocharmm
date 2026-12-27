@@ -32,7 +32,7 @@ extern "C" {
  * @ref apo_subscriber view for frequency changes and integrator attachment.
  *
  * Updates occur indirectly during integrator propagation and replace the file
- * with current context and supported-integrator state. Box lengths and
+ * with current context and supported-integrator state. Cell lengths and
  * coordinates use angstroms, context velocities use angstroms per AKMA time
  * unit, and average temperature uses kelvin. The standard core uses CHARMM
  * version-52 sizes and D22.15 precision, with native RNG data in a trailing
@@ -46,8 +46,15 @@ extern "C" {
  * thermostat/piston configuration in both programs. Configure a new RNG seed
  * before a foreign import; foreign RNG data is not restored. Set the context
  * crystal type with @ref apo_charmm_context_set_crystal_type before writing or
- * loading. The context type supplies the output label and must match the label
- * on import; it is never inferred from box lengths.
+ * loading. Under `APO_PBC_P1` the context type supplies the output label and
+ * must match the label on import. It is never inferred from box lengths.
+ *
+ * Under `APO_PBC_P21` the file holds the full cell, which is twice the box
+ * along X, and carries the ORTH label for every context type. A load under
+ * `APO_PBC_P21` accepts CUBI, TETR, and ORTH files, halves the cell along X,
+ * and requires the result to fit the context type. A file carries no mark of
+ * the periodic boundary condition, so load it under the condition it was
+ * written under.
  *
  * Do not overlap destruction, subscription, propagation, or frequency changes
  * involving the same handle from multiple threads.

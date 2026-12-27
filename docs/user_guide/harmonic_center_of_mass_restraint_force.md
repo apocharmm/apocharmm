@@ -139,6 +139,16 @@ CHARMM's image centering can. Keep such selections within one group or choose
 the reference accordingly. Reference positions are not wrapped or rescaled
 when box dimensions change.
 
+Under `P21` the restraint reads the raw coordinates, as under `P1`. Image
+centering moves a bond-connected group across an X face with the screw
+operation: X changes by one box length, and Y and Z change sign. The restraint
+sees the group at its new place. When that group holds the whole selection,
+the center moves with it, and the energy stays the same when the X component
+of the reference mask is inactive and the reference position has zero Y and Z
+in the active components. A selection that spans several groups changes its
+center whenever one of them crosses. In every other case, keep the groups that
+hold restrained atoms from crossing an X face.
+
 A zero force constant is a complete no-op.
 
 At exactly zero displacement the gradient is zero. CHARMM divides by zero there

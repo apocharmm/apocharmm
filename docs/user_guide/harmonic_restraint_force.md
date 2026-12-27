@@ -140,6 +140,13 @@ the external virial, which apoCHARMM does not implement.
 Box dimensions are stored but are not read by the current kernel. Box changes
 do not rescale references, and displacements are not minimum-image wrapped.
 
+Under `P21` the restraint reads the raw coordinates, as under `P1`. Image
+centering moves a bond-connected group across an X face with the screw
+operation: X changes by one box length, and Y and Z change sign. The restraint
+sees the group at its new place. An atom that crosses lands far from its
+reference position, so keep the groups that hold restrained atoms from
+crossing an X face.
+
 ## Related Examples
 
 - [Harmonic Positional Restraints](@ref example_cons_harm) restrains both ions

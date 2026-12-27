@@ -999,7 +999,8 @@ APOCHARMM_C_API apo_status apo_charmm_context_assign_velocities_at_temperature(
  *
  * When a setter changed the coordinates, the box, the periodic boundary
  * condition, or the manager since the images were last centered, the call
- * first centers them and rebuilds the neighbor list.
+ * first centers them and rebuilds the neighbor list. It does the same after
+ * an integrator loaded a restart file.
  *
  * @param[in,out] context Borrowed non-NULL context handle.
  * @param[in] reset Requests force reset behavior. The current native
@@ -1034,8 +1035,8 @@ APOCHARMM_C_API apo_status apo_charmm_context_calculate_potential_energy(
  * @retval APO_STATUS_OK The file was written.
  * @retval APO_STATUS_INVALID_ARGUMENT The handle or native object is NULL, or
  * `path` is NULL or empty.
- * @retval APO_STATUS_NOT_INITIALIZED No PSF is attached or coordinates have
- * not been set.
+ * @retval APO_STATUS_NOT_INITIALIZED No PSF is attached, or the context has no
+ * coordinates from a setter or a restart load.
  * @retval APO_STATUS_RUNTIME_ERROR The file could not be opened or written.
  * @retval APO_STATUS_CUDA_ERROR The device-to-host copy failed.
  */

@@ -184,13 +184,12 @@ public:
    * stream there, allocates the buffers of the integrator and its components
    * there and uploads their host values (see `allocateDevice()`), sizes the
    * per-atom work arrays, builds the constraint helper when the context uses
-   * holonomic constraints, zeroes the motion of fixed atoms, centers images
-   * that a context setter marked, invokes the concrete `initializeImpl()`
-   * hook, and registers the integrator with the context, whose image centering
-   * then reflects the integrator's displacements under P21 (see
-   * getImageCenteringArrays()). Only an integrator that a `std::shared_ptr`
-   * owns can be registered, and `propagate()` requires the registration under
-   * P21.
+   * holonomic constraints, zeroes the motion of fixed atoms, centers marked
+   * images, invokes the concrete `initializeImpl()` hook, and registers the
+   * integrator with the context, whose image centering then reflects the
+   * integrator's displacements under P21 (see getImageCenteringArrays()).
+   * Only an integrator that a `std::shared_ptr` owns can be registered, and
+   * `propagate()` requires the registration under P21.
    *
    * The context's holonomic-constraint setting is not fixed here:
    * `propagate()`, `initialize()`, and `initializeFromRestartFile()` follow a
@@ -756,6 +755,19 @@ public:
    * The method first follows the context's holonomic-constraint setting, as
    * `initialize()` does, so the restored displacements continue under the
    * context's setting at the time of the call.
+   *
+   * Under `PBC::P21` the file holds the full cell, which is twice the box
+   * along X. The load accepts CUBI, TETR, and ORTH files, halves the cell and
+   * its displacement along X, and requires the result to fit the context's
+   * crystal type (see `apo::ConvertRestartCell()`). A file carries no mark
+   * of the periodic boundary condition, so load it under the condition it
+   * was written under.
+   *
+   * The load marks the images, so the next force calculation of the context
+   * centers them and rebuilds the neighbor list, as the next `propagate()`
+   * does at its start. Until then the coordinates are those of the file,
+   * except after a CHARMM file that asks for a fresh start, which the load
+   * centers and starts up itself.
    *
    * @param[in] rstFilePath Borrowed file-system path used only for this call.
    * The path is not canonicalized or retained.
@@ -1428,12 +1440,13 @@ private:
   void synchronizeHolonomicConstraints(void);
 
   /**
-   * @brief Centers images that a context setter marked.
+   * @brief Centers marked images.
    *
-   * A context setter stores its value and marks the images, and a force
-   * calculation of the context centers marked images. The integrator centers
-   * them first, through resetNeighborList(), where it holds no copy of the
-   * coordinates: before a start-up and before every step.
+   * A context setter stores its value and marks the images, a restart load
+   * marks them as well, and a force calculation of the context centers
+   * marked images. The integrator centers them first, through
+   * resetNeighborList(), where it holds no copy of the coordinates: before a
+   * start-up and before every step.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the
    * centering or the neighbor-list rebuild fails.

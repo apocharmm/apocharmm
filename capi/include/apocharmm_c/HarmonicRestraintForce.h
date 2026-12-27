@@ -44,6 +44,11 @@ extern "C" {
  * invocation or output access. Use `ForceManager` or `CharmmContext` to drive
  * calculation.
  *
+ * Under `APO_PBC_P21` the restraint reads the raw coordinates, as under
+ * `APO_PBC_P1`. Image centering moves a bond-connected group across an X face
+ * with the screw operation: X changes by one box length, and Y and Z change
+ * sign.
+ *
  * A non-NULL pointer must designate a live handle created by apoCHARMM.
  * Passing a dangling, already-destroyed, or foreign pointer has undefined
  * behavior. The handle and associated native object provide no internal

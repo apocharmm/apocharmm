@@ -74,6 +74,14 @@ For restart import or export, select the context's crystal type with
 [setCrystalType()](@ref CharmmContext::setCrystalType); natively the accepted
 types are `CRYSTAL::CUBIC`, `CRYSTAL::TETRAGONAL`, and `CRYSTAL::ORTHORHOMBIC`.
 
+Under `PBC::P21` the three writers put the full cell, which is twice the box
+along X, into their files: `DcdSubscriber::writeXtalData()`, the restart cell
+with its `ORTH` label and one `HDOT` entry per cell length, and the `A` length
+of the DYNA crystal lines. When a restart file is loaded,
+`apo::ConvertRestartCell()` (`include/RestartIO.h`) turns the file's cell into
+the context's box and piston displacements. Under `PBC::P1` it only requires
+the file's crystal type to be the context's.
+
 Native `CudaIntegrator::subscribe()` requires the integrator itself to be owned
 by `std::shared_ptr`. It calls `Subscriber::setCharmmContext()` with the
 integrator's current context, then `Subscriber::setIntegrator()`, then appends

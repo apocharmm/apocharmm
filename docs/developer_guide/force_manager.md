@@ -502,12 +502,14 @@ calculation path when possible.
   It also compares the energies and the full virial tensor of a water box and
   a POPC bilayer with CHARMM under P1 and P21 and of the doubled water box
   under P1, and the forces of the water box under both conditions and of the
-  bilayer under P21, each through a manager alone. One case compares the P21
-  water box with half of its doubled P1 cell, and one checks that the P21
-  reciprocal energy survives force-only calls. Three cases cover the shared
-  state: the manager's setters for the PSF, the parameters, the box, and the
-  PBC reach its context, the nonbonded distances are checked when forces are
-  calculated, and an FFT grid that was never set follows the box.
+  bilayer under P21, each through a manager alone. An ion pair whose ions
+  interact across an X face is compared with CHARMM under P21 in the same
+  way. One case compares the P21 water box with half of its doubled P1 cell,
+  and one checks that the P21 reciprocal energy survives force-only calls.
+  Three cases cover the shared state: the manager's setters for the PSF, the
+  parameters, the box, and the PBC reach its context, the nonbonded distances
+  are checked when forces are calculated, and an FFT grid that was never set
+  follows the box.
 - `test/unittests/unittest-capiForceManager.cpp` covers C ABI ownership,
   validation, output state, status mapping, thread-local diagnostic
   behavior, and output getters that copy the native energy, negated force,

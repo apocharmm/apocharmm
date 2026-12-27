@@ -52,7 +52,9 @@
  * pressure. With `CudaNoseHooverIntegrator` and
  * `CudaLangevinPistonIntegrator`, the subscriber fills the energies of the
  * extended system; with the piston, it also fills the surface tension and
- * the piston temperature and writes CHARMM's crystal-parameter lines.
+ * the piston temperature and writes CHARMM's crystal-parameter lines. These
+ * name the crystal type of the context. Under `PBC::P21` their lengths are
+ * those of the full cell, which is twice the box along X.
  *
  * A subscriber constructed without a path writes its blocks to `std::cout`.
  *

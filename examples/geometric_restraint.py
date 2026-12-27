@@ -23,8 +23,8 @@ def main(argc: int, argv: list[str]) -> int:
     psf = apo.CharmmPsf("test/data/nacl_pair.psf")
     crd = apo.CharmmCrd("test/data/nacl_pair.cor")
 
-    # Setup the CharmmContext. Geometric restraints require P1, which is also
-    # the default. Setting it here makes the requirement explicit.
+    # Setup the CharmmContext. The example runs under P1, which is also the
+    # default. Setting it here makes the choice explicit.
     ctx = apo.CharmmContext(psf, prm)
     ctx.setPeriodicBoundaryCondition(apo.PeriodicBoundaryCondition.P1)
     ctx.setBoxDimensions(box_dims)

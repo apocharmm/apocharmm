@@ -2076,9 +2076,9 @@ protected:
    * Whether the neighbor list may not match the system. The flag is set at
    * construction, by an initialization, by a box that a caller sets, by a
    * changed periodic boundary condition, and by the context when coordinates
-   * are set or when it takes this manager. The context then centers the
-   * images and rebuilds the neighbor list before its next force calculation,
-   * and clears the flag.
+   * are set, when it takes this manager, or when an integrator loaded a
+   * restart file. The context then centers the images and rebuilds the
+   * neighbor list before its next force calculation, and clears the flag.
    */
   bool m_ImagesStale;
 

@@ -253,7 +253,8 @@ protected:
    * The base implementation rejects piston displacements and Nose-Hoover
    * thermostat state.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * the snapshot carries state the integrator cannot restore.
@@ -267,7 +268,8 @@ protected:
    * The base implementation does nothing. It is called before any coordinate
    * is restored.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    */
   virtual void restoreRestartRng(const apo::RestartSnapshot &snapshot);
 
@@ -277,7 +279,8 @@ protected:
    * The base implementation does nothing. It is called last, after any
    * regeneration of the displacements.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    */
   virtual void
   restoreRestartExtendedState(const apo::RestartSnapshot &snapshot);

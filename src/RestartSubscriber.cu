@@ -122,27 +122,41 @@ void RestartSubscriber::update(void) {
                     "32-bit integer range");
 
   // XTLTYP and the number of piston degrees of freedom follow the context's
-  // crystal type: CUBI 1, TETR 2 (a, c), ORTH 3 (a, b, c)
+  // crystal type: CUBI 1, TETR 2 (a, c), ORTH 3 (a, b, c). Each box length
+  // moves with one of these degrees of freedom.
   std::string_view crystal;
   std::size_t pistonDegreesOfFreedom = 0;
+  std::array<std::size_t, 3> lengthDegreesOfFreedom{};
   switch (m_CharmmContext->getCrystalType()) {
   case CRYSTAL::CUBIC:
     crystal = "CUBI";
     pistonDegreesOfFreedom = 1;
+    lengthDegreesOfFreedom = {0, 0, 0};
     break;
   case CRYSTAL::TETRAGONAL:
     crystal = "TETR";
     pistonDegreesOfFreedom = 2;
+    lengthDegreesOfFreedom = {0, 0, 1};
     break;
   case CRYSTAL::ORTHORHOMBIC:
     crystal = "ORTH";
     pistonDegreesOfFreedom = 3;
+    lengthDegreesOfFreedom = {0, 1, 2};
     break;
   default:
     APOCHARMM_THROW(
         ApoCharmmErrorCode::NotImplemented,
         "RestartSubscriber requires CUBIC, TETRAGONAL, or ORTHORHOMBIC");
   }
+
+  // Under P21 the file holds the full cell, which is twice the box along X.
+  // CUBI and TETR cells have equal X and Y lengths, so the full cell is an
+  // ORTH cell whatever the context's crystal type is.
+  const bool isP21 =
+      (m_CharmmContext->getPeriodicBoundaryCondition() == PBC::P21);
+  const double cellFactorX = isP21 ? 2.0 : 1.0;
+  if (isP21)
+    crystal = "ORTH";
 
   // NSAVC is the coordinate-saving interval of the attached DCD output, or zero
   // when no trajectory is written. The integrator schedules each subscriber
@@ -191,8 +205,16 @@ void RestartSubscriber::update(void) {
     pnh = position[0];
     pnhv = velocity[0];
     pnhf = force[0];
-    for (std::size_t i = 0; i < pistonDegreesOfFreedom; i++)
-      hdot[i] = delta[i];
+    // HDOT holds one displacement per piston degree of freedom. The ORTH
+    // file of a P21 cell holds one per length, doubled along X.
+    if (isP21) {
+      for (std::size_t i = 0; i < lengthDegreesOfFreedom.size(); i++)
+        hdot[i] = delta[lengthDegreesOfFreedom[i]];
+      hdot[0] *= cellFactorX;
+    } else {
+      for (std::size_t i = 0; i < pistonDegreesOfFreedom; i++)
+        hdot[i] = delta[i];
+    }
     nativeKind = "LANGEVIN_PISTON";
     rngKind = "PHILOX4_32_10";
     rngSeed = lp->getPistonRngSeed();
@@ -229,7 +251,8 @@ void RestartSubscriber::update(void) {
   constexpr std::size_t lenent = 192;
   constexpr std::size_t lenenv = 50;
   constexpr double fmark = -999.0;
-  const std::array<double, 6> xtlabc{box[0], 0.0, box[1], 0.0, 0.0, box[2]};
+  const std::array<double, 6> xtlabc{
+      cellFactorX * box[0], 0.0, box[1], 0.0, 0.0, box[2]};
   const std::array<double, 3> thermostat{pnh, pnhv, pnhf};
   const std::array<double, 3> fit{0.0, 0.0, avetem}; // FITA, FITP, AVETEM
   // (EPROP(I),EPRPP(I),EPRP2P(I),I=1,LENENP): CHARMM recomputes the previous

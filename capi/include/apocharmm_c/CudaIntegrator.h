@@ -805,6 +805,13 @@ APOCHARMM_C_API apo_status apo_cuda_integrator_propagate(
 /**
  * @brief Initializes concrete integrator state from a restart file.
  *
+ * Under `APO_PBC_P21` the file holds the full cell, which is twice the box
+ * along X. The load accepts CUBI, TETR, and ORTH files, halves the cell along
+ * X, and requires the result to fit the context's crystal type. Load a file
+ * under the periodic boundary condition it was written under. A force
+ * calculation that follows the load first centers the images and rebuilds
+ * the neighbor list, as the next propagation does.
+ *
  * @param[in] integrator Borrowed live base view. The pointer may not be `NULL`.
  * @param[in] path Borrowed non-`NULL`, null-terminated path. The string is
  * converted to a native file-system path for the call and is not retained. An

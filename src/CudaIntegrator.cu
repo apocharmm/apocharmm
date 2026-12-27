@@ -454,6 +454,12 @@ void CudaIntegrator::initializeFromRestartFile(
   m_CoordinatesVelocitiesRevision =
       m_Context->getCoordinatesVelocitiesRevision();
 
+  // The load wrote the coordinates without a coordinate setter, so the
+  // context records them and marks the images here: its next force
+  // calculation centers them and rebuilds the neighbor list, as propagate()
+  // does at its start.
+  m_Context->markImages();
+
   // The restored state replaces the one the latest pressure and the
   // high-frequency terms describe.
   m_PressureCalculator.clearPressure();

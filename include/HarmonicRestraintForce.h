@@ -62,6 +62,11 @@
  * current coordinates are compared directly without minimum-image wrapping.
  * As in CHARMM, per-atom force constants and masses may have either sign.
  *
+ * Under `PBC::P21` the restraint reads the raw coordinates, as under
+ * `PBC::P1`. Image centering moves a bond-connected group across an X face
+ * with the screw operation: X changes by one box length, and Y and Z change
+ * sign.
+ *
  * Construction copies the atom count of a CharmmPSF and fills the per-atom
  * host parameter mirrors. It does no CUDA work. The first `initialize()`,
  * `clear()`, or `calcForce()` creates the private CUDA stream, the fixed-point

@@ -1215,6 +1215,13 @@ class CudaIntegrator(_ApoObject):
         `os.PathLike[bytes]`. It is encoded with `os.fsencode()`, passed as a
         temporary null-terminated byte string, and not retained.
 
+        Under `P21` the file holds the full cell, which is twice the box along
+        X. The load accepts CUBI, TETR, and ORTH files, halves the cell along
+        X, and requires the result to fit the context's crystal type. Load a
+        file under the periodic boundary condition it was written under. A
+        force calculation that follows the load first centers the images and
+        rebuilds the neighbor list, as the next `propagate()` does.
+
         @param[in] path Restart-file path.
         @return `None`.
         @throws TypeError If `path` is not accepted by `os.fsencode()`.

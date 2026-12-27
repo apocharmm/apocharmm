@@ -25,8 +25,8 @@
  * integrators listed below, with CUBI, TETR, or ORTH cells and default CHARMM
  * energy-selection flags.
  *
- * Coordinates and box lengths use angstroms; velocities use angstroms per AKMA
- * time unit. HDOT, PNHV, and PNHF retain the integrators' native
+ * Coordinates and cell lengths use angstroms. Velocities use angstroms per
+ * AKMA time unit. HDOT, PNHV, and PNHF retain the integrators' native
  * CHARMM-compatible units. The X/Y/Z section contains the leapfrog
  * displacements to the next coordinates (`LDYNA=1`) or the velocity Verlet
  * coordinates before the last step (`LDYNA=-1`). Numeric fields use CHARMM
@@ -56,8 +56,18 @@
  * Different simultaneous DCD saving frequencies cannot be represented by one
  * CHARMM NSAVC and are rejected. The crystal type comes exclusively from
  * CharmmContext::getCrystalType(). Set the context's crystal type explicitly
- * before writing or loading a restart. Loading requires that the configured
- * type match the file, including an equal-sided ORTH cell.
+ * before writing or loading a restart. Under `PBC::P1` the file carries that
+ * type's label and the box, and loading requires that the configured type
+ * match the file, including an equal-sided ORTH cell.
+ *
+ * Under `PBC::P21` the file holds the full cell, which is twice the box along
+ * X. CUBI and TETR cells have equal X and Y lengths, so the file always
+ * carries the ORTH label, with one HDOT entry per cell length. A load under
+ * `PBC::P21` accepts CUBI, TETR, and ORTH files, halves the cell and its
+ * displacement along X, and requires the result to fit the configured type
+ * (`apo::ConvertRestartCell()`). A file carries no mark of the periodic
+ * boundary condition, so the context's condition decides how its cell is
+ * read: load a file under the condition it was written under.
  *
  * @warning Updates support only CudaLeapFrogIntegrator, the integrators
  * derived from it (CudaLangevinThermostatIntegrator, CudaNoseHooverIntegrator,

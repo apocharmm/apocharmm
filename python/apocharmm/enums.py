@@ -18,11 +18,12 @@ class CrystalType(IntEnum):
     uses one coupled X/Y degree of freedom and one Z degree of freedom.
     `ORTHORHOMBIC` uses independent X, Y, and Z degrees of freedom.
     `UNSET` represents an unusable crystal configuration, not an aperiodic
-    system, and is rejected by `CharmmContext.setCrystalType()`. The type also
-    labels restart cells and is not inferred from instantaneous box
-    dimensions. Compatible changes on the context are allowed between
-    completed propagation calls; attached piston integrators must then be
-    reinitialized before their state is used.
+    system, and is rejected by `CharmmContext.setCrystalType()`. Under `P1`
+    the type also labels restart cells, while a restart written under `P21`
+    carries the ORTH label for every type. The type is not inferred from
+    instantaneous box dimensions. Compatible changes on the context are
+    allowed between completed propagation calls. Attached piston integrators
+    must then be reinitialized before their state is used.
 
     @anchor python_crystal_type
     @see charmm_context

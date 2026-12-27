@@ -7,14 +7,25 @@
 //
 // ENDLICENSE
 
+#include "CharmmContext.h"
+#include "CharmmCrd.h"
+#include "CharmmPSF.h"
+#include "CharmmParameters.h"
 #include "apo_test_helpers.h"
+#include "apocharmm_c/CudaIntegrator.h"
+#include "apocharmm_c/CudaLeapFrogIntegrator.h"
 #include "apocharmm_c/DcdSubscriber.h"
 #include "apocharmm_c/Error.h"
 #include "apocharmm_c/Status.h"
 #include "apocharmm_c/Subscriber.h"
+#include "apocharmm_c/detail/CudaLeapFrogIntegratorHandle.h"
 #include "apocharmm_c/detail/DcdSubscriberHandle.h"
 #include "catch.hpp"
 
+#include <array>
+#include <cstdint>
+#include <fstream>
+#include <ios>
 #include <memory>
 #include <string>
 
@@ -284,4 +295,73 @@ TEST_CASE("CapiDcdSubscriberDestroyIsNoexcept") {
   CHECK(std::string(apo_last_error()).empty() == true);
 
   apo_test::RemoveIfExists(fileName);
+}
+
+TEST_CASE("CapiDcdSubscriberWritesTheFullCellUnderP21") {
+  const std::string path = "tmpCapiDcdSubscriberP21.dcd";
+  apo_test::RemoveIfExists(path);
+
+  // The waterbox under P21 in the box of the CHARMM P21 references.
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions({50.2, 50.2, 50.2});
+  ctx->setCoordinates(crd);
+
+  apo_cuda_leap_frog_integrator *integrator = nullptr;
+  REQUIRE(apo_cuda_leap_frog_integrator_create(&integrator, 0.001) ==
+          APO_STATUS_OK);
+  apo_cuda_integrator *base = nullptr;
+  REQUIRE(apo_cuda_leap_frog_integrator_as_cuda_integrator(&base, integrator) ==
+          APO_STATUS_OK);
+  REQUIRE(apo_cuda_integrator_set_remove_center_of_mass_frequency(base, 1000) ==
+          APO_STATUS_OK);
+  integrator->object->setCharmmContext(ctx);
+
+  // The subscriber writes the frame of the first step.
+  {
+    apo_dcd_subscriber *rawSubscriber = nullptr;
+    REQUIRE(apo_dcd_subscriber_create_with_report_frequency(
+                &rawSubscriber, path.c_str(), 1) == APO_STATUS_OK);
+    DcdSubscriberHandle subscriber(rawSubscriber);
+    apo_subscriber *subscriberBase = nullptr;
+    REQUIRE(apo_dcd_subscriber_as_subscriber(
+                &subscriberBase, subscriber.get()) == APO_STATUS_OK);
+    REQUIRE(apo_cuda_integrator_subscribe(base, subscriberBase) ==
+            APO_STATUS_OK);
+    REQUIRE(apo_cuda_integrator_propagate(base, 1) == APO_STATUS_OK);
+    REQUIRE(apo_cuda_integrator_unsubscribe(base, subscriberBase) ==
+            APO_STATUS_OK);
+  }
+
+  // Three header records precede the unit-cell record of the first frame: the
+  // control block, the titles, and the atom count. Each record sits between
+  // two copies of its size in bytes.
+  std::ifstream input(path, std::ios::binary);
+  REQUIRE(input.is_open());
+  for (int record = 0; record < 3; record++) {
+    std::int32_t size = 0;
+    input.read(reinterpret_cast<char *>(&size), sizeof(size));
+    REQUIRE(input.good());
+    input.seekg(size + 4, std::ios::cur);
+  }
+  std::int32_t cellSize = 0;
+  std::array<double, 6> cell{};
+  input.read(reinterpret_cast<char *>(&cellSize), sizeof(cellSize));
+  input.read(reinterpret_cast<char *>(cell.data()), sizeof(cell));
+  REQUIRE(input.good());
+  input.close();
+
+  // The record holds the full cell, which is twice the box along X.
+  CHECK(cellSize == 48);
+  CHECK((cell == std::array<double, 6>{100.4, 0.0, 50.2, 0.0, 0.0, 50.2}));
+
+  CHECK_NOTHROW(apo_cuda_leap_frog_integrator_destroy(integrator));
+  apo_test::RemoveIfExists(path);
 }

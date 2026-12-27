@@ -11,6 +11,7 @@
 #pragma once
 
 #include "Crystal.h"
+#include "PBC.h"
 
 #include <array>
 #include <cstdint>
@@ -28,6 +29,10 @@ namespace apo {
  * `source/dynamc/dynio.F90`. Values are retained even when apoCHARMM does not
  * use them, so a file can be inspected or carried forward without reparsing.
  * Units follow the file: angstroms and AKMA time.
+ *
+ * ReadRestartFile() fills every member from the file. ConvertRestartCell()
+ * then rewrites `crystal`, `box`, and `hdot` for a context, and leaves
+ * `crystalLabel` and `xtlabc` as the file has them.
  */
 struct RestartSnapshot {
   // Header record (A4,2I6,2X,A4,2X,A4)
@@ -39,7 +44,7 @@ struct RestartSnapshot {
 
   // !CRYSTAL PARAMETERS
   std::array<double, 6> xtlabc{}; //`XTLABC` (symmetric shape matrix)
-  std::array<double, 3> box{};    // Diagonal of `XTLABC` (the box lengths)
+  std::array<double, 3> box{};    // `XTLABC` diagonal, then the context's box
   std::array<double, 6> hdot{};   //`HDOT` (compact crystal displacements)
   double pnh = 0.0;               // `PNH` (thermal-piston position)
   double pnhv = 0.0;              //`PNHV` (thermal-piston velocity)
@@ -100,5 +105,39 @@ struct RestartSnapshot {
 // returned state.
 RestartSnapshot ReadRestartFile(const std::filesystem::path &path,
                                 const int expectedAtoms);
+
+/**
+ * @brief Converts the cell of a restart file to the box and the piston
+ * displacements of a context.
+ *
+ * Under `PBC::P1` the file's crystal type must be `crystalType`, and the
+ * snapshot is returned as it is. Under `PBC::P21` the file holds the full
+ * cell, which is twice the context's box along X, with one displacement per
+ * step for each length that the file's crystal type leaves free. `CUBI`,
+ * `TETR`, and `ORTH` files are accepted. The X length and its displacement
+ * are halved, and the result must fit `crystalType`: the lengths and the
+ * displacements that it couples (X and Y for `CRYSTAL::TETRAGONAL`, all three
+ * for `CRYSTAL::CUBIC`) must agree within a relative 1e-12, which covers the
+ * rounding of the file's 15 digits, and then take the Y value.
+ *
+ * @param[in] snapshot State that ReadRestartFile() returned.
+ * @param[in] pbc Periodic boundary condition of the context.
+ * @param[in] crystalType Crystal type of the context.
+ *
+ * @return The snapshot with `crystal` set to `crystalType`, `box` holding the
+ * context's box, and `hdot` holding one displacement per piston degree of
+ * freedom of `crystalType`, followed by zeros. `crystalLabel` and `xtlabc`
+ * stay as the file has them.
+ *
+ * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
+ * the file's crystal type differs from `crystalType` under `PBC::P1`, if
+ * `crystalType` is none of the three crystal types, or if the halved cell or
+ * its displacements do not fit `crystalType` under `PBC::P21`.
+ * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotImplemented` if,
+ * under `PBC::P21`, the file holds displacements beyond those of its own
+ * crystal type.
+ */
+RestartSnapshot ConvertRestartCell(RestartSnapshot snapshot, const PBC pbc,
+                                   const CRYSTAL crystalType);
 
 } // namespace apo

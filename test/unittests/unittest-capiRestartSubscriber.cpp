@@ -7,14 +7,24 @@
 //
 // ENDLICENSE
 
+#include "CharmmContext.h"
+#include "CharmmCrd.h"
+#include "CharmmPSF.h"
+#include "CharmmParameters.h"
+#include "Crystal.h"
+#include "RestartIO.h"
 #include "apo_test_helpers.h"
+#include "apocharmm_c/CudaIntegrator.h"
+#include "apocharmm_c/CudaLeapFrogIntegrator.h"
 #include "apocharmm_c/Error.h"
 #include "apocharmm_c/RestartSubscriber.h"
 #include "apocharmm_c/Status.h"
 #include "apocharmm_c/Subscriber.h"
+#include "apocharmm_c/detail/CudaLeapFrogIntegratorHandle.h"
 #include "apocharmm_c/detail/RestartSubscriberHandle.h"
 #include "catch.hpp"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -250,4 +260,53 @@ TEST_CASE("CapiRestartSubscriberDestroyIsNoexcept") {
   CHECK(std::string(apo_last_error()).empty() == true);
 
   apo_test::RemoveIfExists(fileName);
+}
+
+TEST_CASE("CapiRestartSubscriberWritesTheFullCellUnderP21") {
+  const std::string path = "tmpCapiRestartSubscriberP21.rst";
+  apo_test::RemoveIfExists(path);
+
+  // The waterbox under P21 in the box of the CHARMM P21 references.
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions({50.2, 50.2, 50.2});
+  ctx->setCrystalType(CRYSTAL::CUBIC);
+  ctx->setCoordinates(crd);
+
+  apo_cuda_leap_frog_integrator *integrator = nullptr;
+  REQUIRE(apo_cuda_leap_frog_integrator_create(&integrator, 0.001) ==
+          APO_STATUS_OK);
+  apo_cuda_integrator *base = nullptr;
+  REQUIRE(apo_cuda_leap_frog_integrator_as_cuda_integrator(&base, integrator) ==
+          APO_STATUS_OK);
+  REQUIRE(apo_cuda_integrator_set_remove_center_of_mass_frequency(base, 1000) ==
+          APO_STATUS_OK);
+  integrator->object->setCharmmContext(ctx);
+
+  // The subscriber writes its file when the propagation ends.
+  RestartSubscriberHandle subscriber = CreateRestartSubscriber(path);
+  apo_subscriber *subscriberBase = nullptr;
+  REQUIRE(apo_restart_subscriber_as_subscriber(
+              &subscriberBase, subscriber.get()) == APO_STATUS_OK);
+  REQUIRE(apo_cuda_integrator_subscribe(base, subscriberBase) == APO_STATUS_OK);
+  REQUIRE(apo_cuda_integrator_propagate(base, 1) == APO_STATUS_OK);
+
+  // The file names the crystal ORTH and holds twice the box along X.
+  const apo::RestartSnapshot snapshot =
+      apo::ReadRestartFile(path, ctx->getNumAtoms());
+  CHECK(snapshot.crystalLabel == "ORTH");
+  CHECK((snapshot.xtlabc ==
+         std::array<double, 6>{100.4, 0.0, 50.2, 0.0, 0.0, 50.2}));
+
+  REQUIRE(apo_cuda_integrator_unsubscribe(base, subscriberBase) ==
+          APO_STATUS_OK);
+  CHECK_NOTHROW(apo_cuda_leap_frog_integrator_destroy(integrator));
+  apo_test::RemoveIfExists(path);
 }

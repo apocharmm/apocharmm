@@ -68,9 +68,12 @@ enum class DistanceRestraintCondition : int {
  * moves to another GPU calls.
  *
  * Like CHARMM, the force uses raw primary-coordinate pair distances for
- * nonperiodic systems and orthorhombic P1 boxes. Stored box dimensions exist
- * for the `ForceManager` lifecycle and never cause minimum-image replacement of
- * those pair distances.
+ * nonperiodic systems and orthorhombic P1 and P21 boxes. Stored box dimensions
+ * exist for the `ForceManager` lifecycle and never cause minimum-image
+ * replacement of those pair distances. Under `PBC::P21` the restraint reads
+ * the raw coordinates, as under `PBC::P1`. Image centering moves a
+ * bond-connected group across an X face with the screw operation: X changes by
+ * one box length, and Y and Z change sign.
  *
  * @tparam AT Device force-accumulator representation. The supported public
  * specializations use apoCHARMM's fixed-point force representation.
@@ -81,8 +84,9 @@ enum class DistanceRestraintCondition : int {
  *
  * @warning Only exponent values whose CHARMM behavior has been verified are
  * accepted, although CHARMM itself accepts a wider range.
- * @warning Nonorthorhombic, non-P1, and other periodic or image configurations
- * whose CHARMM behavior has not been verified are unsupported.
+ * @warning Nonorthorhombic cells, cells with symmetry operations other than
+ * the P21 screw axis, and other periodic or image configurations whose CHARMM
+ * behavior has not been verified are unsupported.
  * @warning Every evaluated exact zero-distance pair is rejected before
  * exponentiation or gradient formation.
  * @warning The class provides no internal host-thread synchronization. Callers

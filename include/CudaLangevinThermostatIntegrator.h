@@ -236,7 +236,8 @@ protected:
    * @brief Restores the RNG states of an apoCHARMM restart file, or starts a
    * new sequence with the configured seed for a CHARMM file.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * the restored state count does not equal the atom count.

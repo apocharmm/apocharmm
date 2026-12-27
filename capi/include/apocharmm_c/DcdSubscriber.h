@@ -32,8 +32,10 @@ extern "C" {
  * @ref apo_subscriber view for frequency changes and integrator attachment.
  *
  * Native coordinate frames contain single-precision X, Y, and Z coordinates in
- * atom order and box lengths in angstroms. Updates are requested indirectly by
- * subscribing the base view to an integrator and propagating dynamics.
+ * atom order and cell lengths in angstroms. Under `APO_PBC_P21` the cell is
+ * the full cell, which is twice the box along X. Updates are requested
+ * indirectly by subscribing the base view to an integrator and propagating
+ * dynamics.
  *
  * Do not overlap destruction, subscription, propagation, or frequency changes
  * involving the same handle from multiple threads.

@@ -26,7 +26,9 @@
  * not determine or change the type. An attached piston must be explicitly
  * initialized after a type change before its state is used again.
  * Langevin-piston degrees of freedom and restart crystal labels use this same
- * context value.
+ * context value. Under @ref PBC::P21 a restart file carries the ORTH label
+ * for every type, because it holds the full cell, which is twice the box
+ * along X.
  *
  * @see charmm_context
  * @see cuda_integrators

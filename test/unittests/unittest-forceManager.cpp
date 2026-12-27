@@ -1746,6 +1746,24 @@ TEST_CASE("ForceManagerWaterboxMatchesCharmmUnderP21") {
                                        gradients.getCoordinatesDP(), 0.012);
 }
 
+TEST_CASE("ForceManagerIonPairMatchesCharmmUnderP21") {
+  // The sodium sits at (23, 2, 1) and the chloride at (-23, 1, -2) in the
+  // 50 A box, so each ion is 5.1 A from the screw image of the other one
+  // across an X face, in a system with almost empty neighbor-list cells.
+  const ReferenceEvaluation evaluation = EvaluateReferenceSystem(
+      {apo_test::GetTopparDir() / "toppar_water_ions.str"}, "nacl_pair.psf",
+      "nacl_pair_p21.crd", {50.0, 50.0, 50.0}, {50, 50, 50}, PBC::P21);
+
+  CheckEnergiesAndVirialAgainstCharmm(evaluation, "nacl_pair_p21_charmm.ene",
+                                      5.0e-5, 1.3e-4);
+
+  const CharmmCrd gradients(apo_test::GetDataDir() /
+                            "nacl_pair_p21_charmm_forces.crd");
+  apo_test::CheckVectorsClose<Double3>("ion pair P21 gradients",
+                                       evaluation.gradients,
+                                       gradients.getCoordinatesDP(), 7.0e-5);
+}
+
 TEST_CASE("ForceManagerDoubledWaterboxMatchesCharmmUnderP1") {
   // The doubled waterbox is waterbox_p21.crd followed by its screw copies at
   // (x + 50.2, -y, -z), which is the P21 system written out as a P1 cell.

@@ -215,10 +215,10 @@ __global__ static void ReconstructOldDisplacementsKernel(
 void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
     const std::filesystem::path &rstFilePath) {
   const int numAtoms = m_Context->getNumAtoms();
-  const apo::RestartSnapshot snapshot =
+  const apo::RestartSnapshot fileSnapshot =
       apo::ReadRestartFile(rstFilePath, numAtoms);
 
-  APOCHARMM_REQUIRE(snapshot.dynamicsType == 1,
+  APOCHARMM_REQUIRE(fileSnapshot.dynamicsType == 1,
                     ApoCharmmErrorCode::NotImplemented,
                     "Only ordinary leapfrog (LDYNA=1) restarts are supported "
                     "in restart file \"" +
@@ -226,10 +226,12 @@ void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
 
   m_Context->requireCrystalBox();
 
-  APOCHARMM_REQUIRE(
-      snapshot.crystal == m_Context->getCrystalType(),
-      ApoCharmmErrorCode::InvalidArgument,
-      "Restart crystal type does not match the configured CharmmContext");
+  // Under P1 the file's crystal type must be the context's. Under P21 the
+  // file holds the full cell, and the conversion halves it along X and fits
+  // the box and the cell displacements to the context's crystal type.
+  const apo::RestartSnapshot snapshot = apo::ConvertRestartCell(
+      fileSnapshot, m_Context->getPeriodicBoundaryCondition(),
+      m_Context->getCrystalType());
 
   APOCHARMM_REQUIRE(snapshot.nativeKind.empty() ||
                         snapshot.nativeKind == this->getRestartKind(),
@@ -308,9 +310,9 @@ void CudaLeapFrogIntegrator::initializeFromRestartFileImpl(
     // A CHARMM restart written with JHSTRT=0 asks for a fresh start: the
     // displacements are regenerated from the velocities and forces rather than
     // taken from the !X, Y, Z block. Native apoCHARMM files always keep their
-    // displacements. The neighbor list still describes the pre-restart
-    // coordinates and calculateForces() does not rebuild it, so rebuild it
-    // first.
+    // displacements. The neighbor list still describes the coordinates from
+    // before the load, and the images are marked only when the load ends, so
+    // rebuild it first.
     m_Context->resetNeighborList();
     this->initialize();
   }

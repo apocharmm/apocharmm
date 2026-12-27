@@ -25,10 +25,12 @@
  *
  * Each frame contains one six-`double` unit-cell record followed by separate
  * X, Y, and Z blocks of single-precision coordinates in atom order. Coordinates
- * and box lengths use angstroms. Charges are not written. Coordinate output
- * copies the complete single-precision coordinate/charge container from the
- * CUDA device to host memory on the legacy default stream and synchronizes that
- * stream.
+ * and cell lengths use angstroms. Under `PBC::P1` the cell is the context's
+ * box. Under `PBC::P21` it is the full cell, which is twice the box along X,
+ * while the coordinates are those of the box. Charges are not written.
+ * Coordinate output copies the complete single-precision coordinate/charge
+ * container from the CUDA device to host memory on the legacy default stream
+ * and synchronizes that stream.
  *
  * Integer fields and record markers are signed 32-bit values. Coordinates use
  * IEEE binary32 and unit-cell entries use IEEE binary64. The byte order is
@@ -217,8 +219,9 @@ private:
    * @brief Writes one six-value periodic-cell record.
    *
    * The CHARMM symmetric shape matrix has diagonal entries at elements 0, 2,
-   * and 5. These receive the context's X, Y, and Z box lengths in angstroms;
-   * the other elements are zero for the supported orthogonal cells.
+   * and 5. These receive the context's X, Y, and Z box lengths in angstroms,
+   * with twice the X length under `PBC::P21`, where the record holds the full
+   * cell. The other elements are zero for the supported orthogonal cells.
    *
    * @pre The context contains exactly three valid box lengths and the stream is
    * open.

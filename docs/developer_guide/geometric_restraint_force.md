@@ -85,15 +85,16 @@ supplies a matching atom count and three finite positive box lengths through
 output owners or clear outputs. A direct calculation uses raw coordinates and
 does not require stored box lengths for its geometry.
 
-The manager accepts this force only under `PBC::P1`. Its
-`ForceManager::setPeriodicBoundaryCondition()` validates compatibility before
-changing its state, so a rejected PBC mutation preserves the manager's previous
-configuration. `CharmmContext::setPeriodicBoundaryCondition()` stores the
-value in its manager through the same check, and
-`CharmmContext::setForceManager()` applies a condition that was set on the
-replaced manager to the incoming manager first, so a rejection leaves the
-context unchanged as well. `PBC::UNSET` is an invalid sentinel, not an
-aperiodic mode.
+The manager accepts this force under `PBC::P1` and `PBC::P21`. The class
+declares no `supportsPBC()`, so `ForceView` treats it as compatible with every
+periodic boundary condition, like the other restraints, and the manager's own
+check of `ForceManager::setPeriodicBoundaryCondition()` is the one that
+applies: it accepts `PBC::P1` and `PBC::P21` and rejects every other value
+before it changes its state. `PBC::UNSET` is an invalid sentinel, not an
+aperiodic mode. Under `PBC::P21` the force reads the raw coordinates as under
+`PBC::P1`, so a bond-connected group that image centering moves across an X
+face, by one box length along X with the signs of Y and Z changed, is
+restrained at its new place.
 
 ## Ownership and Lifetime
 
@@ -143,8 +144,8 @@ Getters perform no implicit device-to-host transfer or synchronization.
 
 Native failures use [ApoCharmmError](@ref ApoCharmmError). `InvalidArgument`
 covers invalid shapes, indices, enums, finite-value requirements, box lengths,
-unsupported PBC, invalid nonempty RCM mass totals or fractions, and a use on
-another GPU than the one the CUDA resources were created on.
+invalid nonempty RCM mass totals or fractions, and a use on another GPU than
+the one the CUDA resources were created on.
 Construction also rejects atom counts beyond the existing force-storage
 representation limit. An uninitialized PSF is `NotInitialized`. An inconsistent
 PSF mass count is `Runtime`.
@@ -222,10 +223,10 @@ copies a nonempty tag and makes the manager retain shared owners of the native
 restraint, its stream holder, its force array, and its energy-virial object.
 Neither C handle is retained. Subscription is accepted before or after manager
 initialization; an initialized manager immediately initializes the restraint
-with its atom count and box. The manager must use `APO_PBC_P1`; while the
-restraint is subscribed, changing the manager to `APO_PBC_P21` is rejected and
-leaves the manager unchanged. The same restraint cannot be subscribed twice to
-one manager, although tags need not be unique.
+with its atom count and box. The manager may use `APO_PBC_P1` or
+`APO_PBC_P21`, and it may change between them while the restraint is
+subscribed. The same restraint cannot be subscribed twice to one manager,
+although tags need not be unique.
 [apo_force_manager_unsubscribe_geometric_restraint_force](@ref apo_force_manager_unsubscribe_geometric_restraint_force)
 removes the subscription by restraint identity without resetting the restraint,
 which can then be subscribed again.
@@ -340,10 +341,11 @@ gradients and term energies. Output staging sums gradients per atom and checks
 conversion and addition. A checked host synchronization precedes commitment to
 public outputs.
 
-`contributesVirial` is false. ForceView dispatches selective clearing, P1
-compatibility, initialization, box propagation, and calculation. ForceManager
-neither converts this force's fixed-point gradients for virial reconstruction
-nor adds its virial storage to the aggregate.
+`contributesVirial` is false. ForceView dispatches selective clearing,
+initialization, box propagation, and calculation, and it reports the force as
+compatible with every periodic boundary condition. ForceManager neither
+converts this force's fixed-point gradients for virial reconstruction nor adds
+its virial storage to the aggregate.
 
 ### Tests and extension constraints
 
@@ -358,17 +360,17 @@ finite differences) run for `CT = double` only.
 `test/unittests/unittest-capiGeometricRestraintForce.cpp` covers C ABI
 construction, ownership, borrowing, typed atom inputs, enumeration and array
 validation, status mapping, mass replacement, reset, manager subscription, tags,
-P1 enforcement, ownership and lifecycle, and comparisons with CHARMM c52a1
-energies and forces, with an unchanged aggregate virial, evaluated through
-`ForceManager` in a twelve-atom system with no other interactions and also read
-through the C ABI output functions.
+acceptance under P1 and P21, ownership and lifecycle, and comparisons with
+CHARMM c52a1 energies and forces, with an unchanged aggregate virial, evaluated
+through `ForceManager` in a twelve-atom system with no other interactions and
+also read through the C ABI output functions.
 `test/pytest/python_api_geometric_restraint_force.py` covers Python
 construction, ownership and closure, typed atom inputs, enumeration and
 argument validation, mass conversion and replacement, reset, `ForceManager`
 subscription with default, explicit, and invalid tags, wrapper and native
-retention, lifecycle and P1 enforcement, more than 100 terms, and comparisons
-with CHARMM c52a1 energies and forces, with an unchanged aggregate virial, read
-through `ForceManager`.
+retention, lifecycle, acceptance under P1 and P21, more than 100 terms, and
+comparisons with CHARMM c52a1 energies and forces, with an unchanged aggregate
+virial, read through `ForceManager`.
 `examples/geometric_restraint.py` is the user-facing Python example.
 The public potential enum contains only `HARMONIC`. Changes to representations,
 imaging, ordering, or virial handling require corresponding numerical and

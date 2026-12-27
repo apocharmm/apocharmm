@@ -417,6 +417,64 @@ TEST_CASE("DynaSubscriberPrintsPistonPressureAndCrystalParameters") {
   apo_test::RemoveIfExists(path);
 }
 
+TEST_CASE("DynaSubscriberPrintsTheFullCellUnderP21") {
+  const std::filesystem::path path = "tmpDynaSubscriberP21.out";
+  apo_test::RemoveIfExists(path);
+
+  // The waterbox under P21 with a tetragonal Langevin piston, in the box of
+  // the CHARMM P21 references.
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setBoxDimensions({50.2, 50.2, 50.2});
+  ctx->setCrystalType(CRYSTAL::TETRAGONAL);
+  ctx->setCoordinates(crd);
+  ctx->setRandomSeed(RANDOM_SEED);
+  ctx->assignVelocitiesAtTemperature(REFERENCE_TEMPERATURE);
+
+  auto integrator = CreateLangevinPistonIntegrator(ctx);
+  integrator->setPistonMass(
+      std::vector<double>(integrator->getPistonMass().size(), 1400.0));
+  auto subscriber = std::make_shared<DynaSubscriber>(path, 2);
+
+  integrator->subscribe(subscriber);
+  integrator->propagate(2);
+  integrator->unsubscribe(subscriber);
+
+  // Each block names the crystal type of the context. Its lengths are those
+  // of the full cell, which is twice the box along X.
+  const std::vector<std::string> lines = ReadLines(path);
+  std::vector<std::string> cellLines;
+  for (std::size_t i = 0; i + 1 < lines.size(); i++) {
+    if (lines[i] == " Crystal Parameters : Crystal Type = TETR")
+      cellLines.push_back(lines[i + 1]);
+  }
+  REQUIRE(cellLines.size() == 2);
+
+  // The block of the starting state shows the box as it was set.
+  CHECK(cellLines[0] == "      DYNA A     =  100.40000 B    =   50.20000"
+                        " C     =   50.20000");
+
+  // The block after the steps shows the box that the piston left.
+  const std::vector<double> box = ctx->getBoxDimensions();
+  REQUIRE(cellLines[1].size() == 66);
+  CHECK(std::stod(cellLines[1].substr(19, 10)) ==
+        Approx(2.0 * box[0]).margin(FIELD_TOLERANCE));
+  CHECK(std::stod(cellLines[1].substr(37, 10)) ==
+        Approx(box[1]).margin(FIELD_TOLERANCE));
+  CHECK(std::stod(cellLines[1].substr(56, 10)) ==
+        Approx(box[2]).margin(FIELD_TOLERANCE));
+  CHECK(box[0] == box[1]);
+
+  apo_test::RemoveIfExists(path);
+}
+
 TEST_CASE("DynaSubscriberShowsCurrentEnergiesForEachIntegrator") {
   const std::filesystem::path path = "tmpDynaSubscriberIntegrators.out";
 

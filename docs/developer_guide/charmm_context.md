@@ -228,8 +228,11 @@ whatever depends on several values is done where they are used:
 - `ForceManager::initialize()` runs as soon as the PSF, the parameters, and
   the box exist, in whatever order they arrive.
 - The force manager marks the images when it is initialized, when a caller
-  sets its box, and when its periodic boundary condition changes, and the
-  context marks them when coordinates are set or the manager is replaced.
+  sets its box, and when its periodic boundary condition changes. The context
+  marks them when coordinates are set, when the manager is replaced, and when
+  an integrator has loaded a restart file. The coordinate setters and the
+  load do so through the private `markImages()`, which also records that the
+  context holds coordinates.
   `calculateForces()` and `calculatePotentialEnergy()` center marked images
   and rebuild the neighbor list before they evaluate, so coordinates that are
   read back earlier are the ones that were set. The integrators center marked

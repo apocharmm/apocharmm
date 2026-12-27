@@ -13,10 +13,10 @@ Scientific Explanation.
 ## Restrictions
 
 - Only the harmonic potential is available.
-- The force manager accepts the restraint only under the `P1` periodic boundary
-  condition, which is the default.
 - Evaluations use the raw coordinates, without unwrapping or minimum-image
-  displacement (see Behavior and Limitations).
+  displacement. Under the `P21` periodic boundary condition, image centering
+  changes the signs of Y and Z when it moves atoms across an X face, so a
+  restraint can find them on its other side (see Behavior and Limitations).
 - The restraint is not part of the virial, so it does not enter the pressure.
 - From Python, the geometry, the centers, the gradients, and the energy of each
   atom or center are evaluated in single precision.
@@ -63,7 +63,7 @@ force_manager.unsubscribe(restraint)
 restraint.close()
 ```
 
-Setting `P1` before the box makes the requirement explicit; `P1` is also the
+Setting `P1` before the box makes the choice explicit. `P1` is also the
 default. The context initializes its force manager once it has the box.
 Subscription then initializes the restraint with the manager's atom count and
 box. Normal manager evaluation clears the requested outputs and includes the
@@ -88,10 +88,9 @@ cylinder, the force constant, the offset, the activation, and the selection
 mode.
 
 A restraint may be subscribed before or after the force manager is
-initialized. The manager accepts it only under
-`PeriodicBoundaryCondition.P1`; while the restraint is subscribed, a change of
-the context or the manager to `P21` is rejected and leaves the previous
-configuration in place. `UNSET` is an invalid sentinel, not an aperiodic mode.
+initialized, under `PeriodicBoundaryCondition.P1` or `P21`, and the periodic
+boundary condition of the context or the manager may change while the
+restraint is subscribed. `UNSET` is an invalid sentinel, not an aperiodic mode.
 Unsubscribing does not reset the restraint, which can be subscribed again.
 
 ## Data and Units
@@ -118,11 +117,11 @@ kilocalories per mole.
 
 ### Coordinates and imaging
 
-The supported manager configuration is orthorhombic `P1`. Evaluations use the
-supplied raw Cartesian coordinates: selected atoms are not unwrapped, and
-atom-to-reference or center-to-reference displacements are not minimum-imaged.
-Changing only the stored box lengths leaves the geometric contribution
-unchanged. Other force-field contributions can still change with the box.
+Evaluations use the supplied raw Cartesian coordinates: selected atoms are not
+unwrapped, and atom-to-reference or center-to-reference displacements are not
+minimum-imaged. Changing only the stored box lengths leaves the geometric
+contribution unchanged. Other force-field contributions can still change with
+the box.
 
 Through [CharmmContext](@ref charmm_context), the force calculation that
 follows a coordinate update and every image update of a minimization or a
@@ -132,6 +131,19 @@ box lengths, so the restraint sees those image-centered coordinates. CHARMM
 moves primary coordinates this way only when image centering is requested with
 `IMAGE BYSEG`, `IMAGE BYRES`, `IMAGE BYGROUP`, or `IMAGE BYATOM`. Otherwise its
 GEO terms use the coordinates as given.
+
+Under `P21` the restraint reads the raw coordinates, as under `P1`. Image
+centering moves a bond-connected group across an X face with the screw
+operation: X changes by one box length, and Y and Z change sign. The restraint
+sees the group at its new place. An atom keeps its energy there when the screw
+operation maps the shape onto itself: a cylinder whose axis is the X axis, or
+an `INSIDE` or `OUTSIDE` plane that contains the X axis, each with any offset.
+A `SYMMETRIC` plane that contains the X axis does so only with a zero offset,
+because it uses the signed distance. No sphere is such a shape, because the
+operation moves its center by one box length. An `RCM` term keeps its energy
+only when, in addition, the group that moves holds all of its atoms. In every
+other case, keep the groups that hold restrained atoms from crossing an X
+face.
 
 ### Virial
 

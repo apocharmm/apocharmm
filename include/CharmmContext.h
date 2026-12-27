@@ -1480,7 +1480,8 @@ public: // Specialized functions
    * When a setter changed the coordinates, the box, the periodic boundary
    * condition, or the manager since the images were last centered, the call
    * first centers them and rebuilds the neighbor list (see
-   * resetNeighborList()).
+   * resetNeighborList()). It does the same after an integrator loaded a
+   * restart file.
    *
    * The call delegates to `ForceManager::calcForce()` with energy and virial
    * calculation enabled and then zeroes the forces on fixed atoms. The virial,
@@ -1514,7 +1515,7 @@ public: // Specialized functions
    * @brief Computes forces with selectable energy and virial accumulation.
    *
    * The forces on fixed atoms are zeroed after the evaluation (see
-   * @ref setFixedAtoms). Images that a setter marked are centered first, as in
+   * @ref setFixedAtoms). Marked images are centered first, as in
    * calculatePotentialEnergy().
    *
    * @param[in] reset Requests the force-manager reset mode. The current
@@ -1556,7 +1557,8 @@ public: // Specialized functions
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * `filePath` is empty.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotInitialized` if no
-   * PSF is attached or coordinates have not been set.
+   * PSF is attached, or if the context has no coordinates from a setter or a
+   * restart load.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Runtime` if the file
    * cannot be opened or written.
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::Cuda` if the
@@ -1706,8 +1708,9 @@ protected:
 
 private:
   // CudaIntegrator hands a box that a barostat scaled, or that a restart file
-  // holds, to updateBoxDimensions(), asks hasMarkedImages() before it takes
-  // copies of the coordinates, and registers itself with registerIntegrator().
+  // holds, to updateBoxDimensions(), calls markImages() after it loaded a
+  // restart file, asks hasMarkedImages() before it takes copies of the
+  // coordinates, and registers itself with registerIntegrator().
   friend class CudaIntegrator;
 
   /**
@@ -1742,6 +1745,20 @@ private:
   void updateBoxDimensions(const std::vector<double> &boxDimensions);
 
   /**
+   * @brief Records that the context holds new coordinates and marks the
+   * images, so that the next force calculation centers them and rebuilds the
+   * neighbor list.
+   *
+   * setCoordinatesCharges() and setCoordinates() call this method, and their
+   * other overloads forward to these two. A restart load writes the
+   * coordinates of the file into the arrays directly, so
+   * CudaIntegrator::initializeFromRestartFile() calls it once the file is
+   * loaded. Unless the file asked for a fresh start, the coordinates stay as
+   * loaded until that force calculation or the next propagate().
+   */
+  void markImages(void);
+
+  /**
    * @brief Reports whether the images wait for centering.
    *
    * The force manager records the mark. calculateForces() and
@@ -1750,7 +1767,7 @@ private:
    * every step and centers them itself, because a force calculation inside a
    * step must not move the coordinates.
    *
-   * @return `true` when coordinates were set, the force manager is
+   * @return `true` when coordinates were set or loaded, the force manager is
    * initialized, and the images were marked since they were last centered.
    */
   bool hasMarkedImages(void) const;

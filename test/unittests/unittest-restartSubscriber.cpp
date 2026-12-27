@@ -132,6 +132,14 @@ CreateVelocityVerletIntegrator(std::shared_ptr<CharmmContext> ctx) {
   return integrator;
 }
 
+std::shared_ptr<CudaLeapFrogIntegrator>
+CreateLeapFrogIntegrator(std::shared_ptr<CharmmContext> ctx) {
+  auto integrator = std::make_shared<CudaLeapFrogIntegrator>(TIME_STEP);
+  integrator->setRemoveCenterOfMassFrequency(1000);
+  integrator->setCharmmContext(ctx);
+  return integrator;
+}
+
 void WriteRestartFile(const std::filesystem::path &filePath,
                       const std::shared_ptr<CharmmContext> &ctx,
                       const std::shared_ptr<CudaIntegrator> &integrator) {
@@ -1318,4 +1326,591 @@ TEST_CASE("RestartSubscriberTakesNsavcFromTheDcdSubscriber") {
   dcd.reset();
   apo_test::RemoveIfExists(path);
   apo_test::RemoveIfExists(dcdPath);
+}
+
+namespace {
+
+constexpr double WATER_PISTON_MASS = 1400.0;
+
+// Angstroms for coordinates and angstroms per AKMA time unit for velocities.
+constexpr double WATER_ATOM_TOLERANCE = 1.0e-5;
+
+const std::vector<double> WATER_BOX_DIMENSIONS = {50.2, 50.2, 50.2};
+
+// The cell of a restart file as ReadRestartFile() returns it.
+apo::RestartSnapshot MakeCellSnapshot(const CRYSTAL crystal,
+                                      const std::string &label,
+                                      const std::array<double, 3> &cell,
+                                      const std::array<double, 6> &hdot) {
+  apo::RestartSnapshot snapshot;
+  snapshot.crystal = crystal;
+  snapshot.crystalLabel = label;
+  snapshot.xtlabc = {cell[0], 0.0, cell[1], 0.0, 0.0, cell[2]};
+  snapshot.box = cell;
+  snapshot.hdot = hdot;
+  return snapshot;
+}
+
+// The waterbox under P21 with rigid waters, at the coordinates, in the box,
+// and with the FFT grid of the CHARMM P21 references.
+std::shared_ptr<CharmmContext> CreateWaterContext(const bool assignVelocities,
+                                                  const CRYSTAL crystalType) {
+  auto prm = std::make_shared<CharmmParameters>(apo_test::GetTopparDir() /
+                                                "toppar_water_ions.str");
+  auto psf =
+      std::make_shared<CharmmPSF>(apo_test::GetDataDir() / "waterbox.psf");
+  auto crd =
+      std::make_shared<CharmmCrd>(apo_test::GetDataDir() / "waterbox_p21.crd");
+
+  auto ctx = std::make_shared<CharmmContext>(psf, prm);
+  ctx->setPeriodicBoundaryCondition(PBC::P21);
+  ctx->setFFTGrid(50, 50, 50);
+  ctx->setBoxDimensions(WATER_BOX_DIMENSIONS);
+  ctx->setCrystalType(crystalType);
+  ctx->setCoordinates(crd);
+  ctx->useHolonomicConstraints(true);
+
+  if (assignVelocities == true) {
+    ctx->setRandomSeed(RANDOM_SEED);
+    ctx->assignVelocitiesAtTemperature(REFERENCE_TEMPERATURE);
+  }
+
+  return ctx;
+}
+
+// Compares values that a restart file carries with its 15 digits.
+void CheckFileValuesMatch(const std::string &label,
+                          const std::vector<double> &source,
+                          const std::vector<double> &destination) {
+  INFO("values: " << label);
+  REQUIRE(destination.size() == source.size());
+  for (std::size_t i = 0; i < source.size(); i++)
+    CHECK(destination[i] == Approx(source[i]).epsilon(1.0e-13));
+  return;
+}
+
+// Writes a restart file of `source` under P21, checks its ORTH label and its
+// full cell, and loads it into `destination`, whose context then holds the
+// state of the file.
+apo::RestartSnapshot
+WriteAndLoadUnderP21(const std::filesystem::path &path,
+                     const std::shared_ptr<CharmmContext> &sourceContext,
+                     const std::shared_ptr<CudaIntegrator> &source,
+                     const std::shared_ptr<CharmmContext> &destinationContext,
+                     const std::shared_ptr<CudaIntegrator> &destination) {
+  WriteRestartFile(path, sourceContext, source);
+  const apo::RestartSnapshot snapshot =
+      apo::ReadRestartFile(path, sourceContext->getNumAtoms());
+
+  // The file names the crystal ORTH and holds twice the box along X.
+  const std::vector<double> box = sourceContext->getBoxDimensions();
+  CHECK(snapshot.crystalLabel == "ORTH");
+  CHECK(snapshot.xtlabc[0] == Approx(2.0 * box[0]).epsilon(1.0e-13));
+  CHECK(snapshot.xtlabc[2] == Approx(box[1]).epsilon(1.0e-13));
+  CHECK(snapshot.xtlabc[5] == Approx(box[2]).epsilon(1.0e-13));
+
+  // The loaded box has the equal lengths of the context's crystal type and
+  // the lengths of the source to the digits of the file.
+  destination->initializeFromRestartFile(path);
+  CHECK_NOTHROW(destinationContext->requireCrystalBox());
+  CheckFileValuesMatch("Box dimensions", sourceContext->getBoxDimensions(),
+                       destinationContext->getBoxDimensions());
+  CheckCharmmContextStateMatches(sourceContext, destinationContext);
+  CHECK(destination->getTotNumSteps() == source->getTotNumSteps());
+
+  return snapshot;
+}
+
+// Advances the uninterrupted run and the restarted run by one step. Both make
+// the same calls, so both center their images at the same steps. The
+// restarted run starts from the 15 digits of the file, and one
+// single-precision coordinate can round differently in the two runs, so the
+// atoms get an absolute margin next to the relative tolerance of the
+// comparison.
+void StepAndCompareUnderP21(
+    const std::shared_ptr<CharmmContext> &sourceContext,
+    const std::shared_ptr<CudaIntegrator> &source,
+    const std::shared_ptr<CharmmContext> &destinationContext,
+    const std::shared_ptr<CudaIntegrator> &destination) {
+  source->propagate(1);
+  destination->propagate(1);
+  CHECK(destination->getTotNumSteps() == source->getTotNumSteps());
+
+  apo_test::CheckVectorsClose<Double4>(
+      "Coordinates/charges one step later",
+      apo_test::CopyToHost<Double4>(
+          destinationContext->getCoordinatesChargesDP()),
+      apo_test::CopyToHost<Double4>(sourceContext->getCoordinatesChargesDP()),
+      WATER_ATOM_TOLERANCE);
+  apo_test::CheckVectorsClose<Double4>(
+      "Velocities/masses one step later",
+      apo_test::CopyToHost<Double4>(
+          destinationContext->getVelocitiesInverseMasses()),
+      apo_test::CopyToHost<Double4>(
+          sourceContext->getVelocitiesInverseMasses()),
+      WATER_ATOM_TOLERANCE);
+  apo_test::CheckVectorsClose<double>(
+      "Box dimensions one step later", destinationContext->getBoxDimensions(),
+      sourceContext->getBoxDimensions(), TOLERANCE);
+  return;
+}
+
+} // namespace
+
+TEST_CASE("RestartCellConversionFitsTheContextUnderP21") {
+  SECTION("P1KeepsTheFileAndRequiresItsCrystalType") {
+    const apo::RestartSnapshot file =
+        MakeCellSnapshot(CRYSTAL::TETRAGONAL, "TETR", {50.0, 50.0, 40.0},
+                         {0.01, 0.03, 0.0, 0.0, 0.0, 0.0});
+    const apo::RestartSnapshot converted =
+        apo::ConvertRestartCell(file, PBC::P1, CRYSTAL::TETRAGONAL);
+    CHECK(converted.crystal == CRYSTAL::TETRAGONAL);
+    CHECK((converted.box == file.box));
+    CHECK((converted.hdot == file.hdot));
+
+    apo_test::CheckApoCharmmError(
+        [&](void) {
+          apo::ConvertRestartCell(file, PBC::P1, CRYSTAL::ORTHORHOMBIC);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Restart crystal type does not match the configured CharmmContext");
+  }
+
+  SECTION("OrthFileIsHalvedAlongXForEachCrystalType") {
+    // The full cell 100 x 50 x 40 changes by 0.02, 0.01, and 0.03 per step.
+    const apo::RestartSnapshot file =
+        MakeCellSnapshot(CRYSTAL::ORTHORHOMBIC, "ORTH", {100.0, 50.0, 40.0},
+                         {0.02, 0.01, 0.03, 0.0, 0.0, 0.0});
+
+    const apo::RestartSnapshot orthorhombic =
+        apo::ConvertRestartCell(file, PBC::P21, CRYSTAL::ORTHORHOMBIC);
+    CHECK(orthorhombic.crystal == CRYSTAL::ORTHORHOMBIC);
+    CHECK((orthorhombic.box == std::array<double, 3>{50.0, 50.0, 40.0}));
+    CHECK((orthorhombic.hdot ==
+           std::array<double, 6>{0.01, 0.01, 0.03, 0.0, 0.0, 0.0}));
+
+    // The file's label and cell stay as written.
+    CHECK(orthorhombic.crystalLabel == "ORTH");
+    CHECK((orthorhombic.xtlabc == file.xtlabc));
+
+    // X and Y share one piston degree of freedom.
+    const apo::RestartSnapshot tetragonal =
+        apo::ConvertRestartCell(file, PBC::P21, CRYSTAL::TETRAGONAL);
+    CHECK(tetragonal.crystal == CRYSTAL::TETRAGONAL);
+    CHECK((tetragonal.box == std::array<double, 3>{50.0, 50.0, 40.0}));
+    CHECK((tetragonal.hdot ==
+           std::array<double, 6>{0.01, 0.03, 0.0, 0.0, 0.0, 0.0}));
+
+    // All three lengths share one piston degree of freedom.
+    const apo::RestartSnapshot cubicFile =
+        MakeCellSnapshot(CRYSTAL::ORTHORHOMBIC, "ORTH", {100.0, 50.0, 50.0},
+                         {0.02, 0.01, 0.01, 0.0, 0.0, 0.0});
+    const apo::RestartSnapshot cubic =
+        apo::ConvertRestartCell(cubicFile, PBC::P21, CRYSTAL::CUBIC);
+    CHECK(cubic.crystal == CRYSTAL::CUBIC);
+    CHECK((cubic.box == std::array<double, 3>{50.0, 50.0, 50.0}));
+    CHECK((cubic.hdot == std::array<double, 6>{0.01, 0.0, 0.0, 0.0, 0.0, 0.0}));
+  }
+
+  SECTION("TetrAndCubiFilesGiveABoxWithTwiceTheYLength") {
+    // A full cell with equal X and Y lengths is an asymmetric box whose Y
+    // length is twice its X length, which only ORTHORHOMBIC holds.
+    const apo::RestartSnapshot tetrFile =
+        MakeCellSnapshot(CRYSTAL::TETRAGONAL, "TETR", {60.0, 60.0, 40.0},
+                         {0.02, 0.03, 0.0, 0.0, 0.0, 0.0});
+    const apo::RestartSnapshot fromTetr =
+        apo::ConvertRestartCell(tetrFile, PBC::P21, CRYSTAL::ORTHORHOMBIC);
+    CHECK((fromTetr.box == std::array<double, 3>{30.0, 60.0, 40.0}));
+    CHECK((fromTetr.hdot ==
+           std::array<double, 6>{0.01, 0.02, 0.03, 0.0, 0.0, 0.0}));
+
+    const apo::RestartSnapshot cubiFile =
+        MakeCellSnapshot(CRYSTAL::CUBIC, "CUBI", {60.0, 60.0, 60.0},
+                         {0.02, 0.0, 0.0, 0.0, 0.0, 0.0});
+    const apo::RestartSnapshot fromCubi =
+        apo::ConvertRestartCell(cubiFile, PBC::P21, CRYSTAL::ORTHORHOMBIC);
+    CHECK((fromCubi.box == std::array<double, 3>{30.0, 60.0, 60.0}));
+    CHECK((fromCubi.hdot ==
+           std::array<double, 6>{0.01, 0.02, 0.02, 0.0, 0.0, 0.0}));
+
+    apo_test::CheckApoCharmmError(
+        [&](void) {
+          apo::ConvertRestartCell(tetrFile, PBC::P21, CRYSTAL::TETRAGONAL);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Restart cell (0.600000000000000D+02, 0.600000000000000D+02, "
+        "0.400000000000000D+02) of the TETR file is the box "
+        "(0.300000000000000D+02, 0.600000000000000D+02, "
+        "0.400000000000000D+02) under PBC::P21, which is incompatible with "
+        "the tetragonal (X == Y) crystal type of the CharmmContext");
+  }
+
+  SECTION("CoupledValuesAgreeToTheDigitsOfTheFile") {
+    // A file keeps 15 digits. The equal lengths 53.01134567043944 are written
+    // as 2 Lx = 0.106022691340879D+03 and Ly = 0.530113456704394D+02, and an
+    // equal displacement of 1.234567890123456e-05 as 0.246913578024691D-04
+    // and 0.123456789012346D-04. Halving the first of each pair misses the
+    // second in the last digit.
+    const apo::RestartSnapshot file = MakeCellSnapshot(
+        CRYSTAL::ORTHORHOMBIC, "ORTH",
+        {106.022691340879, 53.0113456704394, 40.0},
+        {2.46913578024691e-05, 1.23456789012346e-05, 0.0, 0.0, 0.0, 0.0});
+    REQUIRE(0.5 * file.box[0] != file.box[1]);
+    REQUIRE(0.5 * file.hdot[0] != file.hdot[1]);
+
+    // The coupled values take the Y entry, which the file holds directly.
+    const apo::RestartSnapshot converted =
+        apo::ConvertRestartCell(file, PBC::P21, CRYSTAL::TETRAGONAL);
+    CHECK((converted.box ==
+           std::array<double, 3>{53.0113456704394, 53.0113456704394, 40.0}));
+    CHECK((converted.hdot == std::array<double, 6>{1.23456789012346e-05, 0.0,
+                                                   0.0, 0.0, 0.0, 0.0}));
+
+    // A relative difference of 2e-12 is beyond that rounding.
+    const apo::RestartSnapshot looseFile = MakeCellSnapshot(
+        CRYSTAL::ORTHORHOMBIC, "ORTH", {100.0000000002, 50.0, 40.0},
+        {0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
+    apo_test::CheckApoCharmmError(
+        [&](void) {
+          apo::ConvertRestartCell(looseFile, PBC::P21, CRYSTAL::TETRAGONAL);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Restart cell (0.100000000000200D+03, 0.500000000000000D+02, "
+        "0.400000000000000D+02) of the ORTH file is the box "
+        "(0.500000000001000D+02, 0.500000000000000D+02, "
+        "0.400000000000000D+02) under PBC::P21, which is incompatible with "
+        "the tetragonal (X == Y) crystal type of the CharmmContext");
+  }
+
+  SECTION("LengthsAndDisplacementsMustFitTheCoupling") {
+    const apo::RestartSnapshot unequalLengths =
+        MakeCellSnapshot(CRYSTAL::ORTHORHOMBIC, "ORTH", {100.4, 50.2, 50.3},
+                         {0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
+    apo_test::CheckApoCharmmError(
+        [&](void) {
+          apo::ConvertRestartCell(unequalLengths, PBC::P21, CRYSTAL::CUBIC);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Restart cell (0.100400000000000D+03, 0.502000000000000D+02, "
+        "0.503000000000000D+02) of the ORTH file is the box "
+        "(0.502000000000000D+02, 0.502000000000000D+02, "
+        "0.503000000000000D+02) under PBC::P21, which is incompatible with "
+        "the cubic (X == Y == Z) crystal type of the CharmmContext");
+
+    // The lengths fit, and X and Y have different displacements.
+    const apo::RestartSnapshot unequalDisplacements =
+        MakeCellSnapshot(CRYSTAL::ORTHORHOMBIC, "ORTH", {100.0, 50.0, 40.0},
+                         {0.02, 0.015, 0.03, 0.0, 0.0, 0.0});
+    apo_test::CheckApoCharmmError(
+        [&](void) {
+          apo::ConvertRestartCell(unequalDisplacements, PBC::P21,
+                                  CRYSTAL::TETRAGONAL);
+        },
+        ApoCharmmErrorCode::InvalidArgument,
+        "Restart cell displacements (0.200000000000000D-01, "
+        "0.150000000000000D-01, 0.300000000000000D-01) of the ORTH file are "
+        "the box displacements (0.100000000000000D-01, 0.150000000000000D-01, "
+        "0.300000000000000D-01) under PBC::P21, which are incompatible with "
+        "the tetragonal (X == Y) crystal type of the CharmmContext");
+    CHECK_NOTHROW(apo::ConvertRestartCell(unequalDisplacements, PBC::P21,
+                                          CRYSTAL::ORTHORHOMBIC));
+
+    // A TETR file has two displacements. A third one is not its own.
+    const apo::RestartSnapshot extraDisplacement =
+        MakeCellSnapshot(CRYSTAL::TETRAGONAL, "TETR", {60.0, 60.0, 40.0},
+                         {0.02, 0.03, 0.01, 0.0, 0.0, 0.0});
+    apo_test::CheckApoCharmmError(
+        [&](void) {
+          apo::ConvertRestartCell(extraDisplacement, PBC::P21,
+                                  CRYSTAL::ORTHORHOMBIC);
+        },
+        ApoCharmmErrorCode::NotImplemented,
+        "Restart contains unsupported cell-displacement components");
+  }
+}
+
+TEST_CASE("RestartSubscriberRoundTripsUnderP21") {
+  const std::filesystem::path path = "tmpRestartP21RoundTrip.rst";
+  apo_test::RemoveIfExists(path);
+
+  SECTION("LeapFrog") {
+    auto sourceContext = CreateWaterContext(true, CRYSTAL::CUBIC);
+    auto destinationContext = CreateWaterContext(false, CRYSTAL::CUBIC);
+    auto source = CreateLeapFrogIntegrator(sourceContext);
+    auto destination = CreateLeapFrogIntegrator(destinationContext);
+    source->propagate(NUM_STEPS);
+
+    const apo::RestartSnapshot snapshot = WriteAndLoadUnderP21(
+        path, sourceContext, source, destinationContext, destination);
+    CHECK((snapshot.hdot == std::array<double, 6>{}));
+    StepAndCompareUnderP21(sourceContext, source, destinationContext,
+                           destination);
+  }
+
+  SECTION("VelocityVerlet") {
+    auto sourceContext = CreateWaterContext(true, CRYSTAL::CUBIC);
+    auto destinationContext = CreateWaterContext(false, CRYSTAL::CUBIC);
+    auto source = CreateVelocityVerletIntegrator(sourceContext);
+    auto destination = CreateVelocityVerletIntegrator(destinationContext);
+    source->propagate(NUM_STEPS);
+
+    const apo::RestartSnapshot snapshot = WriteAndLoadUnderP21(
+        path, sourceContext, source, destinationContext, destination);
+    CHECK(snapshot.dynamicsType == -1);
+    StepAndCompareUnderP21(sourceContext, source, destinationContext,
+                           destination);
+  }
+
+  SECTION("NoseHoover") {
+    auto sourceContext = CreateWaterContext(true, CRYSTAL::CUBIC);
+    auto destinationContext = CreateWaterContext(false, CRYSTAL::CUBIC);
+    auto source = CreateNoseHooverIntegrator(sourceContext);
+    auto destination = CreateNoseHooverIntegrator(destinationContext);
+    source->propagate(NUM_STEPS);
+
+    WriteAndLoadUnderP21(path, sourceContext, source, destinationContext,
+                         destination);
+    CheckFileValuesMatch(
+        "Nose-Hoover position",
+        apo_test::CopyToHost<double>(source->getThermostatPosition()),
+        apo_test::CopyToHost<double>(destination->getThermostatPosition()));
+    CheckFileValuesMatch(
+        "Nose-Hoover velocity",
+        apo_test::CopyToHost<double>(source->getThermostatVelocity()),
+        apo_test::CopyToHost<double>(destination->getThermostatVelocity()));
+    CheckFileValuesMatch(
+        "Nose-Hoover force",
+        apo_test::CopyToHost<double>(source->getThermostatForce()),
+        apo_test::CopyToHost<double>(destination->getThermostatForce()));
+    StepAndCompareUnderP21(sourceContext, source, destinationContext,
+                           destination);
+  }
+
+  SECTION("LangevinThermostat") {
+    auto sourceContext = CreateWaterContext(true, CRYSTAL::CUBIC);
+    auto destinationContext = CreateWaterContext(false, CRYSTAL::CUBIC);
+    auto source = CreateLangevinThermostatIntegrator(sourceContext);
+    auto destination = CreateLangevinThermostatIntegrator(destinationContext);
+    source->propagate(NUM_STEPS);
+
+    // The file restores the random-number state, so both runs draw the same
+    // random forces in the next step.
+    WriteAndLoadUnderP21(path, sourceContext, source, destinationContext,
+                         destination);
+    CHECK(destination->getRngSequencePos() == source->getRngSequencePos());
+    StepAndCompareUnderP21(sourceContext, source, destinationContext,
+                           destination);
+  }
+
+  SECTION("LangevinPiston") {
+    for (const CRYSTAL crystalType :
+         {CRYSTAL::CUBIC, CRYSTAL::TETRAGONAL, CRYSTAL::ORTHORHOMBIC}) {
+      INFO("crystal type=" << static_cast<int>(crystalType));
+      auto sourceContext = CreateWaterContext(true, crystalType);
+      auto destinationContext = CreateWaterContext(false, crystalType);
+      auto source = CreateLangevinPistonIntegrator(sourceContext);
+      auto destination = CreateLangevinPistonIntegrator(destinationContext);
+      for (const auto &piston : {source, destination}) {
+        piston->setPistonMass(std::vector<double>(
+            piston->getPistonMass().size(), WATER_PISTON_MASS));
+      }
+      source->propagate(NUM_STEPS);
+
+      // The piston has one displacement per degree of freedom: one for the
+      // three lengths (CUBIC), one for X and Y and one for Z (TETRAGONAL), or
+      // one for each length (ORTHORHOMBIC).
+      const std::vector<double> delta =
+          apo_test::CopyToHost<double>(source->getPistonDelta());
+      std::array<double, 3> lengthDelta{};
+      if (crystalType == CRYSTAL::CUBIC)
+        lengthDelta = {delta[0], delta[0], delta[0]};
+      else if (crystalType == CRYSTAL::TETRAGONAL)
+        lengthDelta = {delta[0], delta[0], delta[1]};
+      else
+        lengthDelta = {delta[0], delta[1], delta[2]};
+      REQUIRE(lengthDelta[0] != 0.0);
+
+      const apo::RestartSnapshot snapshot = WriteAndLoadUnderP21(
+          path, sourceContext, source, destinationContext, destination);
+
+      // HDOT of the ORTH file holds one displacement per length, twice the
+      // box's along X.
+      CHECK(snapshot.hdot[0] == Approx(2.0 * lengthDelta[0]).epsilon(1.0e-13));
+      CHECK(snapshot.hdot[1] == Approx(lengthDelta[1]).epsilon(1.0e-13));
+      CHECK(snapshot.hdot[2] == Approx(lengthDelta[2]).epsilon(1.0e-13));
+      CHECK(snapshot.hdot[3] == 0.0);
+      CHECK(snapshot.hdot[4] == 0.0);
+      CHECK(snapshot.hdot[5] == 0.0);
+
+      // The load gives the piston its displacements and the thermostat its
+      // state back.
+      CheckFileValuesMatch(
+          "Langevin piston displacements", delta,
+          apo_test::CopyToHost<double>(destination->getPistonDelta()));
+      CheckFileValuesMatch(
+          "Nose-Hoover position",
+          apo_test::CopyToHost<double>(source->getThermostatPosition()),
+          apo_test::CopyToHost<double>(destination->getThermostatPosition()));
+      CheckFileValuesMatch(
+          "Nose-Hoover velocity",
+          apo_test::CopyToHost<double>(source->getThermostatVelocity()),
+          apo_test::CopyToHost<double>(destination->getThermostatVelocity()));
+      CheckFileValuesMatch(
+          "Nose-Hoover force",
+          apo_test::CopyToHost<double>(source->getThermostatForce()),
+          apo_test::CopyToHost<double>(destination->getThermostatForce()));
+      CHECK(destination->getRngSequencePos() == source->getRngSequencePos());
+      StepAndCompareUnderP21(sourceContext, source, destinationContext,
+                             destination);
+
+      if (crystalType != CRYSTAL::ORTHORHOMBIC)
+        continue;
+
+      // The three lengths of this file moved on their own, so a tetragonal
+      // context, which couples X and Y, refuses it and keeps its box.
+      auto tetragonalContext = CreateWaterContext(false, CRYSTAL::TETRAGONAL);
+      auto tetragonal = CreateLangevinPistonIntegrator(tetragonalContext);
+      bool wasRejected = false;
+      try {
+        tetragonal->initializeFromRestartFile(path);
+      } catch (const ApoCharmmError &error) {
+        wasRejected = true;
+        CHECK(error.getCode() == ApoCharmmErrorCode::InvalidArgument);
+        CHECK(error.getMessage().find(
+                  "tetragonal (X == Y) crystal type of the CharmmContext") !=
+              std::string_view::npos);
+      }
+      CHECK(wasRejected);
+      CHECK(tetragonalContext->getBoxDimensions() == WATER_BOX_DIMENSIONS);
+    }
+  }
+
+  apo_test::RemoveIfExists(path);
+}
+
+TEST_CASE("RestartSubscriberContinuesCharmmLeapfrogRunUnderP21") {
+  // CHARMM c52a1, built without COLFFT, ran the waterbox under P21 from
+  // waterbox_p21.crd for 20 leapfrog steps of 1 fs with rigid waters, in the
+  // crystal orthorhombic 100.4 x 50.2 x 50.2 with the operation (X+1/2,-Y,-Z),
+  // wrote this file, and continued for 10 steps. Its potential energies, in
+  // kcal/mol, are those of the coordinates in the file and of the coordinates
+  // 10 steps later.
+  const std::filesystem::path path =
+      apo_test::GetDataDir() / "waterbox_p21_charmm_leapfrog.rst";
+  const double charmmEnergyAtRestart = -43877.08029981;
+  const double charmmEnergyAfterSteps = -44121.95805416;
+
+  auto context = CreateWaterContext(false, CRYSTAL::CUBIC);
+  auto integrator = CreateLeapFrogIntegrator(context);
+
+  // CHARMM's file names the crystal ORTH and holds the full cell.
+  const apo::RestartSnapshot snapshot =
+      apo::ReadRestartFile(path, context->getNumAtoms());
+  CHECK(snapshot.nativeKind.empty());
+  CHECK(snapshot.crystalLabel == "ORTH");
+  CHECK((snapshot.xtlabc ==
+         std::array<double, 6>{100.4, 0.0, 50.2, 0.0, 0.0, 50.2}));
+  CHECK(snapshot.completedSteps == 20ULL);
+
+  // The load halves the cell along X, which gives the cubic box.
+  integrator->initializeFromRestartFile(path);
+  CHECK(context->getBoxDimensions() == WATER_BOX_DIMENSIONS);
+  CHECK(integrator->getTotNumSteps() == 20ULL);
+
+  context->calculatePotentialEnergy();
+  CHECK(apo_test::CopyScalarToHost(context->getPotentialEnergy()) ==
+        Approx(charmmEnergyAtRestart).epsilon(0.0).margin(0.05));
+
+  integrator->propagate(10);
+  CHECK(integrator->getTotNumSteps() == 30ULL);
+  context->calculatePotentialEnergy();
+  CHECK(apo_test::CopyScalarToHost(context->getPotentialEnergy()) ==
+        Approx(charmmEnergyAfterSteps).epsilon(0.0).margin(0.05));
+}
+
+TEST_CASE("RestartSubscriberReadsCharmmPistonRestartUnderP21") {
+  // CHARMM c52a1, built without COLFFT, ran the waterbox under P21 from
+  // waterbox_p21.crd for 20 CPT steps of 1 fs with rigid waters, the Langevin
+  // piston, and the Hoover thermostat, in the crystal orthorhombic
+  // 100.4 x 50.2 x 50.2 with the operation (X+1/2,-Y,-Z), and wrote this file.
+  const std::filesystem::path path =
+      apo_test::GetDataDir() / "waterbox_p21_charmm_cpt.rst";
+
+  auto context = CreateWaterContext(false, CRYSTAL::ORTHORHOMBIC);
+  auto integrator = CreateLangevinPistonIntegrator(context);
+  integrator->setPistonMass(std::vector<double>(
+      integrator->getPistonMass().size(), WATER_PISTON_MASS));
+
+  // The file holds the full cell, one displacement per cell length, and the
+  // thermostat state.
+  const apo::RestartSnapshot snapshot =
+      apo::ReadRestartFile(path, context->getNumAtoms());
+  CHECK(snapshot.nativeKind.empty());
+  CHECK(snapshot.crystalLabel == "ORTH");
+  REQUIRE(snapshot.hdot[0] != 0.0);
+  REQUIRE(snapshot.hdot[1] != 0.0);
+  REQUIRE(snapshot.hdot[2] != 0.0);
+  REQUIRE(snapshot.pnhv != 0.0);
+
+  // The load halves the X length and its displacement and keeps the others.
+  integrator->initializeFromRestartFile(path);
+  apo_test::CheckVectorsEqual<double>(
+      "Box dimensions", context->getBoxDimensions(),
+      {0.5 * snapshot.xtlabc[0], snapshot.xtlabc[2], snapshot.xtlabc[5]});
+  apo_test::CheckVectorsEqual<double>(
+      "Piston displacements",
+      apo_test::CopyToHost<double>(integrator->getPistonDelta()),
+      {0.5 * snapshot.hdot[0], snapshot.hdot[1], snapshot.hdot[2]});
+  apo_test::CheckVectorsEqual<double>(
+      "Thermostat position",
+      apo_test::CopyToHost<double>(integrator->getThermostatPosition()),
+      {snapshot.pnh});
+  apo_test::CheckVectorsEqual<double>(
+      "Thermostat velocity",
+      apo_test::CopyToHost<double>(integrator->getThermostatVelocity()),
+      {snapshot.pnhv});
+  apo_test::CheckVectorsEqual<double>(
+      "Thermostat force",
+      apo_test::CopyToHost<double>(integrator->getThermostatForce()),
+      {snapshot.pnhf});
+  CHECK(integrator->getTotNumSteps() == snapshot.completedSteps);
+
+  // The run continues from the loaded state.
+  integrator->propagate(5);
+  CHECK(integrator->getTotNumSteps() == snapshot.completedSteps + 5ULL);
+  apo_test::CheckFiniteVector(context->getBoxDimensions());
+  apo_test::CheckFiniteTemperature(integrator->getInstantaneousTemperature());
+}
+
+TEST_CASE("RestartLoadMarksTheImagesForTheNextForceCalculation") {
+  const std::filesystem::path path = "tmpRestartMarksImages.rst";
+  apo_test::RemoveIfExists(path);
+
+  auto sourceContext = CreateContext(true);
+  auto source = CreateLeapFrogIntegrator(sourceContext);
+  WriteRestartFile(path, sourceContext, source);
+  sourceContext->calculatePotentialEnergy();
+  const double sourceEnergy =
+      apo_test::CopyScalarToHost(sourceContext->getPotentialEnergy());
+
+  // The destination starts with the ions 20 A apart, beyond the cutoff, so its
+  // neighbor list holds no pair. The second ion is off the X axis, because
+  // the neighbor list needs atoms that span all three directions.
+  auto destinationContext = CreateContext(false);
+  destinationContext->setCoordinates(std::vector<Double3>{
+      MakeDouble3(0.0, 0.0, 0.0), MakeDouble3(20.0, 1.0, 2.0)});
+  auto destination = CreateLeapFrogIntegrator(destinationContext);
+  destinationContext->calculatePotentialEnergy();
+  REQUIRE(std::abs(apo_test::CopyScalarToHost(
+                       destinationContext->getPotentialEnergy()) -
+                   sourceEnergy) > 1.0);
+
+  // The load brings the ions of the file, which are 4.9 A apart. The force
+  // calculation that follows needs a new neighbor list to see the pair.
+  destination->initializeFromRestartFile(path);
+  destinationContext->calculatePotentialEnergy();
+  CHECK(apo_test::CopyScalarToHost(destinationContext->getPotentialEnergy()) ==
+        Approx(sourceEnergy).epsilon(0.0).margin(1.0e-8));
+
+  apo_test::RemoveIfExists(path);
 }

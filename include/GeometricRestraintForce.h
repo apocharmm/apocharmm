@@ -16,7 +16,6 @@
 #include "CudaContainer.h"
 #include "CudaEnergyVirial.h"
 #include "Force.h"
-#include "PBC.h"
 #include "cuda_utils.h"
 
 #include <array>
@@ -84,12 +83,14 @@
  * owner is retained. A valid empty selection adds no term. Separate terms may
  * overlap or repeat.
  *
- * Only orthorhombic `PBC::P1` is supported through ForceManager. Atom
- * positions, RCM construction, and reference displacements use raw Cartesian
- * coordinates without unwrapping or minimum-image replacement. Stored box
- * lengths serve the manager lifecycle and do not alter this geometry.
- * Positions and offsets are in angstroms, masses normally in atomic mass
- * units, and `K` in kilocalories per mole per angstrom squared.
+ * Atom positions, RCM construction, and reference displacements use raw
+ * Cartesian coordinates without unwrapping or minimum-image replacement.
+ * Stored box lengths serve the manager lifecycle and do not alter this
+ * geometry. Under `PBC::P21` the restraint reads the raw coordinates, as
+ * under `PBC::P1`. Image centering moves a bond-connected group across an X
+ * face with the screw operation: X changes by one box length, and Y and Z
+ * change sign. Positions and offsets are in angstroms, masses normally in
+ * atomic mass units, and `K` in kilocalories per mole per angstrom squared.
  *
  * Gradients are summed at each atom in term insertion order before conversion
  * to fixed point. Energy uses the named term `mmfp`, in kilocalories per mole.
@@ -735,7 +736,6 @@ public:
    * @post On success, the stored box is replaced. Validation failure preserves
    * the previous box and all terms and outputs.
    * @see initialize
-   * @see supportsPBC
    */
   void setBoxDimensions(const std::vector<double> &boxDimensions);
 
@@ -869,21 +869,6 @@ public:
    */
   void calcForce(const Float4 *xyzq, const bool calcEnergy,
                  const bool calcVirial);
-
-  /**
-   * @brief Reports the P1-only compatibility of geometric restraints.
-   *
-   * ForceView uses this query during manager subscription and PBC mutation. The
-   * query does not change state or perform CUDA work.
-   *
-   * @param[in] pbc Periodic-boundary value to inspect.
-   * @return `true` only for `PBC::P1`; `false` for `PBC::UNSET`, `PBC::P21`,
-   * and unnamed enum values. UNSET is an invalid sentinel, not an aperiodic
-   * configuration.
-   * @see ForceView::supportsPBC
-   * @see ForceManager::setPeriodicBoundaryCondition
-   */
-  bool supportsPBC(const PBC pbc) const noexcept;
 
   /**
    * @brief Frees the GPU state. The next use creates it again.

@@ -71,8 +71,11 @@ Establish state in this order:
 
 1. Construct and initialize the [CharmmContext](@ref charmm_context). For
    restart import or export, explicitly select its crystal type with
-   `setCrystalType()`. Choose the same type in the receiving simulation; equal
-   box lengths do not change the selection.
+   `setCrystalType()`. Choose the same type in the receiving simulation.
+   Under `P1` a load requires it, and under `P21` a file always fits the type
+   of the context that wrote it. Equal box lengths do not change the
+   selection. Read a file under the periodic boundary condition it was
+   written under.
 2. Construct the concrete integrator and attach the context.
 3. Construct the subscriber with its final path and report frequency.
 4. Subscribe it to the integrator.
@@ -111,6 +114,30 @@ consistent with that selection. The type comes exclusively from the context.
 DCD output requires valid box dimensions but does not require a configured
 crystal label.
 
+Under `PeriodicBoundaryCondition.P21` the files hold the full cell, which is
+twice the box along X: the DCD unit-cell record, the restart cell, and the `A`
+length of the DYNA crystal lines. The full cell is the cell that CHARMM uses
+for the same system: an orthorhombic crystal with twice the X box length and
+the operation `(X+1/2,-Y,-Z)`. A restart file then carries the `ORTH` label
+for every crystal type, with one cell displacement per length: `CUBI` and
+`TETR` cells have equal X and Y lengths, and the full cell of a cubic or
+tetragonal box does not. A load under `P21` accepts `CUBI`, `TETR`, and `ORTH`
+files, halves the cell and its displacement along X, and requires the result
+to fit the context's crystal type: the lengths and displacements that the type
+couples must agree to 12 digits, which allows for the rounding of the 15
+digits that the file keeps. A `CUBI` or `TETR` file gives a box whose Y length
+is twice its X length, which only an orthorhombic context accepts.
+
+A restart file carries no mark of the periodic boundary condition, so read it
+under the condition it was written under. A file written under `P1` and read
+under `P21` has its X length halved, and an orthorhombic context can accept
+the result without a message. A file written under `P21` and read under `P1`
+keeps the full cell as its box, which is twice too long along X. An
+orthorhombic context can accept it without a message, and a cubic or
+tetragonal context rejects its `ORTH` label. A restart file that an earlier
+version of apoCHARMM wrote under `P21` holds the box, not the full cell. Read
+now under `P21`, its X length is halved as well.
+
 Apart from the steps that its pressure frequency selects and the Langevin
 piston's pressure in every step and at every run start that has none, an
 integrator computes the pressure only in the steps that a subscriber needing it
@@ -126,13 +153,16 @@ value to AKMA time units.
 
 `DcdSubscriber` writes:
 
-- one six-`double` unit-cell record per frame, with X, Y, and Z box lengths in
+- one six-`double` unit-cell record per frame, with X, Y, and Z cell lengths in
   elements 0, 2, and 5;
 - three Fortran-style coordinate records containing all X values, all Y values,
   and all Z values;
 - one IEEE-like native `float` per coordinate component in atom order;
-- coordinates and box lengths in angstroms;
 - no charge, velocity, mass, force, or energy values.
+
+Coordinates and cell lengths are in angstroms. The cell lengths are the box
+lengths under `P1`. Under `P21` the X cell length is twice the X box length,
+and the coordinates are those of the box.
 
 DCD record markers and integer fields use signed 32-bit integers; coordinates
 use IEEE binary32 and cell entries use IEEE binary64. Output uses native byte
@@ -149,7 +179,7 @@ extension whenever the marker is present. Quantities include:
 
 | Section or value | Shape and order | Unit |
 | --- | --- | --- |
-| Box lengths | Three diagonal lengths in X, Y, Z order | Angstrom |
+| Cell lengths | Three diagonal lengths in X, Y, Z order, with twice the X box length under `P21` | Angstrom |
 | `XOLD, YOLD, ZOLD` | One double-precision XYZ row per atom | Angstrom |
 | `VX, VY, VZ` | One double-precision velocity row per atom | Angstrom per AKMA time unit |
 | `X, Y, Z` | One XYZ row per atom: the displacement to the next coordinates (leapfrog) or the coordinates before the last step (velocity Verlet) | Angstrom |
@@ -219,8 +249,9 @@ apoCHARMM must still match.
   extended-system energies of the `XTLE>` line, to which the piston adds its
   temperature; the correction at the start of the step computes these for the
   coordinates the step started from. Only the piston adds the surface tension
-  and the crystal lines. DYNA output
-  requires `CudaLeapFrogIntegrator`, an integrator derived from it, or
+  and the crystal lines, which name the context's crystal type and, under
+  `P21`, show the lengths of the full cell. DYNA output requires
+  `CudaLeapFrogIntegrator`, an integrator derived from it, or
   `CudaVelocityVerletIntegrator`.
 - A `DynaSubscriber` constructed with `path=None`, the default, writes its
   blocks to standard output.

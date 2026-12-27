@@ -66,7 +66,7 @@ class RestartSubscriber(Subscriber):
 
     Construction immediately creates or truncates the text output. During
     propagation, each scheduled native update rewrites the complete file with
-    current context state and supported-integrator state. Box lengths and
+    current context state and supported-integrator state. Cell lengths and
     coordinates use angstroms, velocities use angstroms per AKMA time unit, and
     average temperature uses kelvin. The standard core uses CHARMM version-52
     field sizes and D22.15 precision. A trailing apoCHARMM RNG extension retains
@@ -82,8 +82,16 @@ class RestartSubscriber(Subscriber):
     foreign RNG state is never interpreted as apoCHARMM Philox state.
 
     Call `CharmmContext.setCrystalType()` before writing or loading a restart.
-    The context's explicit crystal type supplies the output label and must
-    match the label on import. Box lengths do not select or change that type.
+    Under `P1` the context's explicit crystal type supplies the output label
+    and must match the label on import. Box lengths do not select or change
+    that type.
+
+    Under `P21` the file holds the full cell, which is twice the box along X,
+    and carries the ORTH label for every crystal type. A load under `P21`
+    accepts CUBI, TETR, and ORTH files, halves the cell along X, and requires
+    the result to fit the context's crystal type. A file carries no mark of the
+    periodic boundary condition, so load it under the condition it was written
+    under.
 
     Native updates support `CudaLeapFrogIntegrator`, the integrators derived
     from it (`CudaLangevinThermostatIntegrator`, `CudaNoseHooverIntegrator`, and

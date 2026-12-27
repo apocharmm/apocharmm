@@ -750,7 +750,8 @@ protected:
    * @brief Rejects piston displacements beyond the active degrees of freedom
    * and thermostat state that a disabled thermostat cannot hold.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::NotImplemented` if
    * the snapshot has displacements for inactive cell components.
@@ -764,7 +765,8 @@ protected:
    * @brief Restores the piston RNG states of an apoCHARMM restart file, or
    * starts a new sequence with the configured seed for a CHARMM file.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    *
    * @throws ApoCharmmError With code `ApoCharmmErrorCode::InvalidArgument` if
    * the restored state count does not equal the piston degrees of freedom.
@@ -772,10 +774,11 @@ protected:
   void restoreRestartRng(const apo::RestartSnapshot &snapshot) override;
 
   /**
-   * @brief Installs the file's piston displacements and the position,
+   * @brief Installs the snapshot's piston displacements and the position,
    * velocity, and velocity change of the Nose-Hoover extended variable.
    *
-   * @param[in] snapshot Parsed restart file.
+   * @param[in] snapshot Restart snapshot, with its cell converted for the
+   * context.
    */
   void
   restoreRestartExtendedState(const apo::RestartSnapshot &snapshot) override;
